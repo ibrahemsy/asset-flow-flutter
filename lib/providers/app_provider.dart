@@ -1,25 +1,22 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/models.dart';
 import '../services/catalog_service.dart';
 import '../services/excel_service.dart';
 import '../services/sheets_service.dart';
-import '../services/supabase_service.dart';
+import '../services/local_database_service.dart';
 
 class AppProvider extends ChangeNotifier {
-  final SupabaseService _supabase = SupabaseService();
+  final LocalDatabaseService _local = LocalDatabaseService();
   final CatalogService catalog = CatalogService();
   final ExcelService _excel = ExcelService();
   final SheetsService _sheets = SheetsService();
 
-  User? currentUser;
+  LocalUser? currentUser;
   UserRoleType currentRole = UserRoleType.technician;
   String headEmail = '';
   String departmentName = 'دائرة الاتصالات - وزارة الطوارئ وإدارة الكوارث';
-  bool isLoading = true;
-  bool isSyncing = false;
-  bool isOffline = false;
+  bool isLoading = true, isSyncing = false, isOffline = true, needsInitialAdmin = false;
   String? loadError;
   bool _isAdmin = false;
   String activeTab = 'dashboard';
@@ -35,68 +32,50 @@ class AppProvider extends ChangeNotifier {
   List<Map<String, dynamic>> networkSwitches = [];
   List<PendingRequest> pendingRequests = [];
 
-  StreamSubscription<AuthState>? _authSubscription;
   bool get isLoggedIn => currentUser != null;
-  String get currentUserName => currentUser?.userMetadata?['display_name'] as String? ?? currentUser?.email?.split('@').first ?? '';
+  String get currentUserName => currentUser?.displayName ?? 'مستخدم';
   bool get isHeadOfDept => _isAdmin;
   bool get isSystemAdmin => _isAdmin;
-  bool get isSupabaseBackend => true;
+  bool get isSupabaseBackend => false;
+  String get storageModeLabel => 'قاعدة بيانات محلية SQLite';
 
   AppProvider() { _init(); }
-
   void openAddDevice() { requestOpenAddDevice = true; activeTab = 'devices'; notifyListeners(); }
   void clearOpenAddDevice() { requestOpenAddDevice = false; }
   void setActiveTab(String tab) { activeTab = tab; notifyListeners(); }
 
-  /// Reloads the signed-in user's dashboard data when they pull to refresh.
+  Future<void> _init() async {
+    try {
+      await catalog.load();
+      currentUser = _local.currentUser;
+      needsInitialAdmin = await _local.needsInitialAdmin();
+      if (currentUser != null) await _loadSettingsAndData();
+    } catch (e, st) {
+      loadError = 'تعذر تهيئة قاعدة البيانات المحلية: $e';
+      debugPrint('$e\n$st');
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> refreshData() async {
     if (currentUser == null || isLoading || isSyncing) return;
     await _loadSettingsAndData();
   }
 
-  Future<void> _init() async {
-    await catalog.load();
-    currentUser = _supabase.currentUser;
-    _authSubscription = _supabase.authStateChanges.listen((state) async {
-      currentUser = state.session?.user;
-      if (currentUser == null) {
-        _clearData();
-        _isAdmin = false;
-        isLoading = false;
-        notifyListeners();
-      } else {
-        await _loadSettingsAndData();
-      }
-    });
-    if (currentUser == null) {
-      isLoading = false;
-      notifyListeners();
-    } else {
-      await _loadSettingsAndData();
-    }
-  }
-
   Future<void> _loadSettingsAndData() async {
-    isLoading = true;
-    loadError = null;
-    notifyListeners();
+    isLoading = true; loadError = null; notifyListeners();
     try {
       final results = await Future.wait([
-        _supabase.currentAppRole(),
-        _supabase.isSystemAdmin(),
-        _supabase.fetchDevices(),
-        _supabase.fetchCustodyCards(),
-        _supabase.fetchMovements(),
-        _supabase.fetchTickets(),
-        _supabase.fetchAuditLogs(),
-        _supabase.fetchPhones(),
-        _supabase.fetchNetworks(),
-        _supabase.fetchPendingRequests(),
+        _local.currentAppRole(), _local.isSystemAdmin(), _local.fetchDevices(),
+        _local.fetchCustodyCards(), _local.fetchMovements(), _local.fetchTickets(),
+        _local.fetchAuditLogs(), _local.fetchPhones(), _local.fetchNetworks(),
+        _local.fetchPendingRequests(), _local.fetchNetworkSwitches(),
       ]);
       final role = results[0] as String?;
       _isAdmin = results[1] as bool;
-      currentRole = role == 'primary_admin' || role == 'admin'
-          ? UserRoleType.director : UserRoleType.technician;
+      currentRole = role == 'admin' ? UserRoleType.director : UserRoleType.technician;
       devices = results[2] as List<Device>;
       custodyCards = results[3] as List<CustodyCard>;
       movements = results[4] as List<Movement>;
@@ -105,123 +84,99 @@ class AppProvider extends ChangeNotifier {
       phoneDirectory = results[7] as List<PhoneDirectoryEntry>;
       telecomNetworks = results[8] as List<TelecomNetworkInfo>;
       pendingRequests = results[9] as List<PendingRequest>;
-      try {
-        networkSwitches = await _supabase.fetchNetworkSwitches();
-      } catch (e) {
-        // A switch-table permission/schema issue must not block the core inventory.
-        networkSwitches = [];
-        debugPrint('Network switches load error: $e');
-      }
+      networkSwitches = results[10] as List<Map<String, dynamic>>;
       catalog.syncFromDevices(devices);
     } catch (e, st) {
-      loadError = 'تعذر تحميل بيانات النظام من Supabase. تحقق من الاتصال وصلاحيات الحساب ثم أعد المحاولة.';
-      debugPrint('Supabase load error: $e\n$st');
+      loadError = 'تعذر قراءة البيانات من قاعدة SQLite المحلية: $e';
+      debugPrint('$e\n$st');
     } finally {
-      isLoading = false;
-      notifyListeners();
+      isLoading = false; notifyListeners();
     }
   }
 
   void _clearData() {
     devices = []; custodyCards = []; movements = []; tickets = [];
-    auditLogs = []; phoneDirectory = []; telecomNetworks = []; networkSwitches = []; pendingRequests = [];
+    auditLogs = []; phoneDirectory = []; telecomNetworks = [];
+    networkSwitches = []; pendingRequests = [];
+  }
+
+  Future<void> createInitialAdmin({required String email, required String password, required String displayName}) async {
+    isSyncing = true; notifyListeners();
+    try {
+      await _local.createInitialAdmin(email: email, password: password, displayName: displayName);
+      currentUser = _local.currentUser; needsInitialAdmin = false;
+      await _loadSettingsAndData();
+    } finally { isSyncing = false; notifyListeners(); }
   }
 
   Future<void> loginWithEmail(String email, String password) async {
     isSyncing = true; notifyListeners();
-    try { await _supabase.signInWithEmail(email.trim(), password); }
-    finally { isSyncing = false; notifyListeners(); }
+    try {
+      await _local.signInWithEmail(email.trim(), password);
+      currentUser = _local.currentUser; needsInitialAdmin = false;
+      await _loadSettingsAndData();
+    } finally { isSyncing = false; notifyListeners(); }
   }
 
-  Future<void> loginWithGoogle() async {
-    isSyncing = true; notifyListeners();
-    try { await _supabase.signInWithGoogle(); }
-    finally { isSyncing = false; notifyListeners(); }
+  Future<void> loginWithGoogle() async => throw UnsupportedError('تسجيل الدخول عبر Google غير متاح في وضع قاعدة البيانات المحلية.');
+
+  Future<void> logout() async {
+    await _local.signOut(); currentUser = null; _isAdmin = false; _clearData(); notifyListeners();
   }
 
-  Future<void> logout() => _supabase.signOut();
-
-  Future<String?> _run(Future<void> Function() action, {String success = 'تم إرسال الطلب لرئيس الدائرة للاعتماد'}) async {
+  Future<String?> _run(Future<void> Function() action, {String success = 'تم إرسال الطلب للاعتماد'}) async {
     if (currentUser == null) return 'يجب تسجيل الدخول';
     isSyncing = true; notifyListeners();
     try {
-      await action();
-      await _loadSettingsAndData();
+      await action(); await _loadSettingsAndData();
       return _isAdmin ? null : success;
-    } on PostgrestException catch (e) {
-      if (e.code == '23505') {
-        final details = '${e.message} ${e.details ?? ''}';
-        if (details.contains('devices_barcode_unique_nonblank_idx')) {
-          return 'خطأ: هذا الباركود مسجل مسبقاً لجهاز آخر.';
-        }
-        if (details.contains('devices_asset_number_unique_nonblank_idx')) {
-          return 'خطأ: رقم الأصل مسجل مسبقاً لجهاز آخر.';
-        }
-        return 'خطأ: توجد قيمة مكررة. تحقق من رقم الجهاز أو السجل قبل الحفظ.';
-      }
-      return 'خطأ: ${e.message}';
-    } catch (e) {
-      return 'خطأ: $e';
-    } finally {
-      isSyncing = false;
-      notifyListeners();
-    }
+    } catch (e) { return 'خطأ: $e'; }
+    finally { isSyncing = false; notifyListeners(); }
   }
 
-  Future<String?> saveDevice(Device d) => _run(() async { await _supabase.saveDevice(d); });
+  Future<String?> saveDevice(Device d) => _run(() => _local.saveDevice(d));
   Future<String?> deleteDevice(String id) {
     final d = devices.where((x) => x.id == id).firstOrNull;
-    return _run(() => _supabase.deleteDevice(id, d?.name ?? id), success: 'تم إرسال طلب الحذف لرئيس الدائرة');
+    return _run(() => _local.deleteDevice(id, d?.name ?? id));
   }
-  Future<String?> saveCustodyCard(CustodyCard c) => _run(() => _supabase.saveCustodyCard(c));
+  Future<String?> saveCustodyCard(CustodyCard c) => _run(() => _local.saveCustodyCard(c));
   Future<String?> deleteCustodyCard(String id) {
     final c = custodyCards.where((x) => x.id == id).firstOrNull;
-    return _run(() => _supabase.deleteCustodyCard(id, c?.cardNumber ?? id), success: 'تم إرسال طلب الحذف لرئيس الدائرة');
+    return _run(() => _local.deleteCustodyCard(id, c?.cardNumber ?? id));
   }
-  Future<String?> saveMovement(Movement m) => _run(() => _supabase.saveMovement(m));
-  Future<String?> saveTicket(MaintenanceTicket t) => _run(() => _supabase.saveTicket(t));
+  Future<String?> saveMovement(Movement m) => _run(() => _local.saveMovement(m));
+  Future<String?> saveTicket(MaintenanceTicket t) => _run(() => _local.saveTicket(t));
   Future<String?> deleteTicket(String id) {
     final t = tickets.where((x) => x.id == id).firstOrNull;
-    return _run(() => _supabase.deleteTicket(id, t?.ticketNumber ?? id), success: 'تم إرسال طلب الحذف لرئيس الدائرة');
+    return _run(() => _local.deleteTicket(id, t?.ticketNumber ?? id));
   }
-  Future<String?> savePhoneEntry(PhoneDirectoryEntry e) => _run(() => _supabase.savePhone(e));
+  Future<String?> savePhoneEntry(PhoneDirectoryEntry e) => _run(() => _local.savePhone(e));
   Future<String?> deletePhoneEntry(String id) {
     final e = phoneDirectory.where((x) => x.id == id).firstOrNull;
-    return _run(() => _supabase.deletePhone(id, e?.employeeName ?? id), success: 'تم إرسال طلب الحذف لرئيس الدائرة');
+    return _run(() => _local.deletePhone(id, e?.employeeName ?? id));
   }
-  Future<String?> saveTelecomNetwork(TelecomNetworkInfo n) => _run(() => _supabase.saveNetwork(n));
-  Future<String?> saveNetworkSwitch(Map<String, dynamic> item) => _run(() => _supabase.saveNetworkSwitch(item));
-  Future<String?> deleteNetworkSwitch(String id, String name) => _run(() => _supabase.deleteNetworkSwitch(id, name), success: 'تم إرسال طلب حذف السويتش للاعتماد');
+  Future<String?> saveTelecomNetwork(TelecomNetworkInfo n) => _run(() => _local.saveNetwork(n));
+  Future<String?> saveNetworkSwitch(Map<String, dynamic> item) => _run(() => _local.saveNetworkSwitch(item));
+  Future<String?> deleteNetworkSwitch(String id, String name) => _run(() => _local.deleteNetworkSwitch(id, name));
   Future<String?> deleteTelecomNetwork(String id) {
     final n = telecomNetworks.where((x) => x.id == id).firstOrNull;
-    return _run(() => _supabase.deleteNetwork(id, n?.name ?? id), success: 'تم إرسال طلب الحذف لرئيس الدائرة');
+    return _run(() => _local.deleteNetwork(id, n?.name ?? id));
   }
+
   Future<void> approveRequest(PendingRequest req) async {
     if (!_isAdmin) throw Exception('صلاحية مدير النظام فقط');
-    await _supabase.approveRequest(req); await _loadSettingsAndData();
+    await _local.approveRequest(req); await _loadSettingsAndData();
   }
   Future<void> rejectRequest(String id, String reason) async {
     if (!_isAdmin) throw Exception('صلاحية مدير النظام فقط');
-    await _supabase.rejectRequest(id, reason); await _loadSettingsAndData();
-  }
-  Future<String?> requestAdminHandover({
-    required String proposedAdminEmail,
-    required String targetProjectRef,
-  }) async {
-    if (!_isAdmin) return 'هذه العملية متاحة لمدير النظام الحالي فقط';
-    try {
-      return await _supabase.requestAdminHandover(
-        proposedAdminEmail: proposedAdminEmail,
-        targetProjectRef: targetProjectRef,
-      );
-    } catch (e) {
-      return 'تعذر إنشاء طلب التسليم: $e';
-    }
+    await _local.rejectRequest(id, reason); await _loadSettingsAndData();
   }
 
-  Future<void> updateHeadEmail(String email) async {
-    throw UnsupportedError('تعيين مدير النظام يتم من صلاحيات Supabase وليس بتغيير البريد من التطبيق.');
-  }
+  Future<String?> requestAdminHandover({required String proposedAdminEmail, required String targetProjectRef}) async =>
+      'تسليم الإدارة إلى مشروع سحابي غير متاح لأن البرنامج يعمل محلياً. أنشئ حساباً محلياً جديداً من إدارة المستخدمين.';
+
+  Future<void> updateHeadEmail(String email) async =>
+      throw UnsupportedError('إدارة المستخدمين المحلية لا تعتمد على إعدادات Supabase.');
 
   Future<String?> exportDevicesExcel() async {
     try { return await _excel.exportDevices(devices); } catch (e) { return 'خطأ التصدير: $e'; }
@@ -230,71 +185,40 @@ class AppProvider extends ChangeNotifier {
     try { return await _excel.exportCustodyCards(custodyCards); } catch (e) { return 'خطأ التصدير: $e'; }
   }
   Future<String?> exportFullExcel() async {
-    try { return await _excel.exportFullReport(devices: devices, cards: custodyCards, movements: movements, tickets: tickets, phones: phoneDirectory, networks: telecomNetworks); }
-    catch (e) { return 'خطأ التصدير: $e'; }
+    try {
+      return await _excel.exportFullReport(devices: devices, cards: custodyCards, movements: movements, tickets: tickets, phones: phoneDirectory, networks: telecomNetworks);
+    } catch (e) { return 'خطأ التصدير: $e'; }
   }
   Future<ImportResult<Device>> importDevicesExcel() => _excel.importDevicesFromFile();
   Future<ImportResult<CustodyCard>> importCustodyExcel() => _excel.importCustodyCardsFromFile();
+  Future<String> importDevices(List<Device> items) => _importRecords<Device>(items, _local.saveDevice);
+  Future<String> importCustodyCards(List<CustodyCard> items) => _importRecords<CustodyCard>(items, _local.saveCustodyCard);
 
-  /// Imports records one by one, reports partial failures, and refreshes once.
-  /// Non-admin users create approval requests rather than writing operational rows.
-  Future<String> importDevices(List<Device> items) =>
-      _importRecords<Device>(items, _supabase.saveDevice);
-
-  Future<String> importCustodyCards(List<CustodyCard> items) =>
-      _importRecords<CustodyCard>(items, _supabase.saveCustodyCard);
-
-  Future<String> _importRecords<T>(
-    List<T> items,
-    Future<void> Function(T item) save,
-  ) async {
+  Future<String> _importRecords<T>(List<T> items, Future<void> Function(T) save) async {
     if (currentUser == null) return 'يجب تسجيل الدخول قبل الاستيراد.';
     if (items.isEmpty) return 'لا توجد سجلات صالحة للاستيراد.';
     if (isSyncing) return 'هناك عملية أخرى قيد التنفيذ؛ حاول بعد انتهائها.';
-
-    final wasAdmin = _isAdmin;
-    var succeeded = 0;
-    final failures = <String>[];
-    isSyncing = true;
-    notifyListeners();
+    final wasAdmin = _isAdmin; var succeeded = 0; final failures = <String>[];
+    isSyncing = true; notifyListeners();
     try {
       for (var i = 0; i < items.length; i++) {
-        try {
-          await save(items[i]);
-          succeeded++;
-        } catch (e) {
-          failures.add('السجل ${i + 1}: $e');
-        }
+        try { await save(items[i]); succeeded++; }
+        catch (e) { failures.add('السجل ' + (i + 1).toString() + ': $e'); }
       }
-      if (succeeded > 0) {
-        await _loadSettingsAndData();
-      }
-      final result = wasAdmin
-          ? 'تم حفظ $succeeded من أصل ${items.length} سجل.'
-          : 'تم إرسال $succeeded من أصل ${items.length} طلباً للاعتماد؛ لم تُضف السجلات مباشرة.';
+      if (succeeded > 0) await _loadSettingsAndData();
+      final result = wasAdmin ? 'تم حفظ $succeeded من أصل \${items.length} سجل.' : 'تم إرسال $succeeded من أصل \${items.length} طلباً للاعتماد.';
       if (failures.isEmpty) return result;
-      final details = failures.take(3).join('؛ ');
-      final remaining = failures.length > 3 ? '؛ وأخطاء أخرى (${failures.length - 3})' : '';
-      return '$result فشل ${failures.length}. $details$remaining';
-    } finally {
-      isSyncing = false;
-      notifyListeners();
-    }
+      return result + ' فشل ' + failures.length.toString() + '. ' + failures.take(3).join('؛ ');
+    } finally { isSyncing = false; notifyListeners(); }
   }
 
   Future<SheetsExportResult> exportToGoogleSheets() => _sheets.exportInventoryToGoogleSheets(
-    title: 'جرد الأصول والعهدة - دائرة الاتصالات',
-    devices: devices,
-    custodyCards: custodyCards,
+    title: 'جرد الأصول والعهدة - دائرة الاتصالات', devices: devices, custodyCards: custodyCards,
   );
-
   Future<SheetsExportResult> exportFullToGoogleSheets() => _sheets.exportFullReportToSheets(
-    devices: devices,
-    cards: custodyCards,
-    movements: movements,
-    tickets: tickets,
+    title: 'تقرير الأصول والعهدة', devices: devices, cards: custodyCards, movements: movements, tickets: tickets,
   );
 
   @override
-  void dispose() { _authSubscription?.cancel(); super.dispose(); }
+  void dispose() { super.dispose(); }
 }
