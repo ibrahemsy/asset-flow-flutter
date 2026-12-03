@@ -1,8 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
-import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -49,7 +47,7 @@ class LocalDatabaseService {
     );
     // Shared workstation mode: all local users enter directly with full permissions.
     // Existing account rows are retained for compatibility, but are no longer used.
-    _currentUser = _sharedAccessUser;
+    await LocalDatabaseService()._restoreSession();
   }
 
   Database get _db {
@@ -75,26 +73,12 @@ class LocalDatabaseService {
 
   Future<bool> needsInitialAdmin() async => false;
 
-  String _salt() {
-    final random = Random.secure();
-    return List<int>.generate(24, (_) => random.nextInt(256)).map((v) => v.toRadixString(16).padLeft(2, '0')).join();
-  }
-
-  String _hash(String salt, String password) => sha256.convert(utf8.encode(salt + ':' + password)).toString();
-
   Future<void> createInitialAdmin({required String email, required String password, required String displayName}) async {
     throw UnsupportedError('لا توجد حسابات أو شاشة تسجيل دخول في وضع الاستخدام المشترك.');
   }
 
   Future<void> signInWithEmail(String email, String password) async {
     throw UnsupportedError('تسجيل الدخول غير مستخدم؛ افتح البرنامج مباشرة.');
-  }
-
-  Future<void> _setSession(String id) async {
-    final rows = await _db.query('users', where: 'id = ?', whereArgs: [id], limit: 1);
-    if (rows.isEmpty) throw StateError('المستخدم غير موجود');
-    _currentUser = _fromUser(rows.first);
-    await _db.insert('app_meta', {'key': 'current_user_id', 'value': id}, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<void> signOut() async {
