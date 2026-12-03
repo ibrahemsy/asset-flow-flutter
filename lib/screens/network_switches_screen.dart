@@ -87,7 +87,7 @@ class NetworkSwitchesScreen extends StatelessWidget {
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton.icon(
-                        onPressed: () => setDialogState(() => mappings.add({'portNumber': '${mappings.length + 1}', 'pointNumber': '', 'officeLocation': '', 'connectedDevice': '', 'notes': ''})),
+                        onPressed: () => setDialogState(() => mappings.add({'portNumber': '', 'pointNumber': '', 'officeLocation': '', 'connectedDevice': '', 'notes': ''})),
                         icon: const Icon(Icons.add),
                         label: const Text('إضافة ربط منفذ'),
                       ),
@@ -128,9 +128,13 @@ class NetworkSwitchesScreen extends StatelessWidget {
         return;
       }
       final maxPorts = int.tryParse(ports.text.trim()) ?? 0;
-      final portNumbers = mappings.map((m) => int.tryParse('${m['portNumber'] ?? ''}')).toList();
-      final hasInvalidPorts = portNumbers.any((p) => p == null || p < 1 || p > maxPorts) ||
-          portNumbers.whereType<int>().toSet().length != portNumbers.length;
+      final assignedPortNumbers = mappings
+          .map((m) => '${m['portNumber'] ?? ''}'.trim())
+          .where((value) => value.isNotEmpty)
+          .map(int.tryParse)
+          .toList();
+      final hasInvalidPorts = assignedPortNumbers.any((p) => p == null || p < 1 || p > maxPorts) ||
+          assignedPortNumbers.whereType<int>().toSet().length != assignedPortNumbers.length;
       if (hasInvalidPorts) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('تأكد من أن أرقام المنافذ بين 1 و$maxPorts وغير مكررة')),
@@ -254,7 +258,12 @@ class _PortEditorRow extends StatelessWidget {
               Expanded(child: TextFormField(
                 initialValue: '${mapping['portNumber'] ?? ''}',
                 decoration: const InputDecoration(labelText: 'رقم المنفذ'),
-                validator: (value) { final n = int.tryParse(value?.trim() ?? ''); return n == null || n < 1 ? 'رقم منفذ صحيح مطلوب' : null; },
+                validator: (value) {
+                  final raw = value?.trim() ?? '';
+                  if (raw.isEmpty) return null; // Assign the physical port later if it is not known yet.
+                  final n = int.tryParse(raw);
+                  return n == null || n < 1 ? 'أدخل رقماً صحيحاً أو اتركه فارغاً مؤقتاً' : null;
+                },
                 onChanged: (value) => mapping['portNumber'] = value,
               )),
               const SizedBox(width: 8),
