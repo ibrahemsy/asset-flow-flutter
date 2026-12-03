@@ -217,7 +217,7 @@ class AppProvider extends ChangeNotifier {
         catch (e) { failures.add('السجل ' + (i + 1).toString() + ': $e'); }
       }
       if (succeeded > 0) await _loadSettingsAndData();
-      final result = wasAdmin ? 'تم حفظ $succeeded من أصل ${items.length} سجل.' : 'تم إرسال $succeeded من أصل \${items.length} طلباً للاعتماد.';
+      final result = wasAdmin ? 'تم حفظ $succeeded من أصل ${items.length} سجل.' : 'تم إرسال $succeeded من أصل ${items.length} طلباً للاعتماد.';
       if (failures.isEmpty) return result;
       return result + ' فشل ' + failures.length.toString() + '. ' + failures.take(3).join('؛ ');
     } finally { isSyncing = false; notifyListeners(); }
