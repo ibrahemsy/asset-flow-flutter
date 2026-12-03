@@ -91,11 +91,9 @@ class _UsersScreenState extends State<UsersScreen> {
 
   Future<void> _backup() async {
     try {
-      final path = await FilePicker.platform.saveFile(
+      final path = await FilePicker.saveFile(
         dialogTitle: 'حفظ نسخة احتياطية من قاعدة البيانات',
         fileName: 'asset-flow-backup.sqlite',
-        type: FileType.custom,
-        allowedExtensions: ['sqlite', 'db'],
       );
       if (path == null) return;
       await LocalDatabaseService().backupTo(File(path));
