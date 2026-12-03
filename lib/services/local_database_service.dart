@@ -244,6 +244,58 @@ class LocalDatabaseService {
     await _save('pending_requests', id, found);
   }
 
+
+  Future<List<LocalUser>> fetchUsers() async {
+    final rows = await _db.query('users', orderBy: 'created_at ASC');
+    return rows.map(_fromUser).toList();
+  }
+
+  Future<void> createLocalUser({
+    required String email,
+    required String password,
+    required String displayName,
+    String role = 'technician',
+  }) async {
+    if (!await isSystemAdmin()) throw Exception('صلاحية مدير النظام فقط');
+    final cleanEmail = email.trim().toLowerCase();
+    if (!RegExp(r'^[^@\\s]+@[^@\\s]+\\.[^@\\s]+
+    final support = await getApplicationSupportDirectory();
+    return p.join(support.path, 'AssetFlow', 'asset_flow.sqlite');
+  }
+
+  Future<void> backupTo(File destination) async {
+    await _db.execute('PRAGMA wal_checkpoint(FULL)');
+    await File(await databasePath).copy(destination.path);
+  }
+}
+).hasMatch(cleanEmail)) {
+      throw ArgumentError('يرجى إدخال بريد إلكتروني صحيح');
+    }
+    if (password.length < 10) throw ArgumentError('كلمة المرور يجب ألا تقل عن 10 أحرف');
+    if (!{'technician', 'admin'}.contains(role)) throw ArgumentError('الدور غير صالح');
+    final salt = _salt();
+    final id = 'usr_' + DateTime.now().microsecondsSinceEpoch.toString();
+    await _db.insert('users', {
+      'id': id, 'email': cleanEmail, 'display_name': displayName.trim().isEmpty ? cleanEmail.split('@').first : displayName.trim(),
+      'role': role, 'salt': salt, 'password_hash': _hash(salt, password),
+      'created_at': DateTime.now().toIso8601String(),
+    });
+    await _audit('إنشاء مستخدم محلي', 'users', id, cleanEmail);
+  }
+
+  Future<void> deleteLocalUser(String id) async {
+    if (!await isSystemAdmin()) throw Exception('صلاحية مدير النظام فقط');
+    if (_currentUser?.id == id) throw ArgumentError('لا يمكن حذف الحساب المستخدم حالياً');
+    final rows = await _db.query('users', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rows.isEmpty) return;
+    if (rows.first['role'] == 'admin') {
+      final admins = await _db.query('users', where: 'role = ?', whereArgs: ['admin']);
+      if (admins.length <= 1) throw ArgumentError('يجب الاحتفاظ بمدير نظام واحد على الأقل');
+    }
+    await _db.delete('users', where: 'id = ?', whereArgs: [id]);
+    await _audit('حذف مستخدم محلي', 'users', id, rows.first['email'].toString());
+  }
+
   Future<String> get databasePath async {
     final support = await getApplicationSupportDirectory();
     return p.join(support.path, 'AssetFlow', 'asset_flow.sqlite');
