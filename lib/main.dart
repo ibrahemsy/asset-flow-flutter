@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'providers/app_provider.dart';
-import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
 import 'services/local_database_service.dart';
 import 'utils/app_theme.dart';
@@ -51,7 +50,6 @@ class AuthGate extends StatelessWidget {
     if (app.isLoading && app.currentUser == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    if (app.isLoggedIn) return const HomeScreen();
-    return const LoginScreen();
+    return const HomeScreen();
   }
 }
