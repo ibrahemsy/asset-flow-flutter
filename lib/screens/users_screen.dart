@@ -142,7 +142,7 @@ class _UsersScreenState extends State<UsersScreen> {
           )),
           const SizedBox(height: 12),
           Row(children: [
-            Expanded(child: Text('المستخدمون المحليون (\${app.localUsers.length})', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
+            Expanded(child: Text('المستخدمون المحليون (${app.localUsers.length})', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
             FilledButton.icon(onPressed: _busy ? null : _createUser, icon: const Icon(Icons.person_add_alt_1), label: const Text('إضافة مستخدم')),
           ]),
           const SizedBox(height: 8),
