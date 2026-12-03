@@ -18,7 +18,7 @@ class AppProvider extends ChangeNotifier {
   String departmentName = 'دائرة الاتصالات - وزارة الطوارئ وإدارة الكوارث';
   bool isLoading = true, isSyncing = false, isOffline = true, needsInitialAdmin = false;
   String? loadError;
-  bool _isAdmin = false;
+  bool _isAdmin = true;
   String activeTab = 'dashboard';
   bool requestOpenAddDevice = false;
 
@@ -33,10 +33,10 @@ class AppProvider extends ChangeNotifier {
   List<PendingRequest> pendingRequests = [];
   List<LocalUser> localUsers = [];
 
-  bool get isLoggedIn => currentUser != null;
-  String get currentUserName => currentUser?.displayName ?? 'مستخدم';
-  bool get isHeadOfDept => _isAdmin;
-  bool get isSystemAdmin => _isAdmin;
+  bool get isLoggedIn => true;
+  String get currentUserName => currentUser?.displayName ?? 'مستخدم مشترك';
+  bool get isHeadOfDept => true;
+  bool get isSystemAdmin => true;
   bool get isSupabaseBackend => false;
   String get storageModeLabel => 'قاعدة بيانات محلية SQLite';
 
@@ -49,7 +49,7 @@ class AppProvider extends ChangeNotifier {
     try {
       await catalog.load();
       currentUser = _local.currentUser;
-      needsInitialAdmin = await _local.needsInitialAdmin();
+      needsInitialAdmin = false;
       if (currentUser != null) await _loadSettingsAndData();
     } catch (e, st) {
       loadError = 'تعذر تهيئة قاعدة البيانات المحلية: $e';
@@ -127,7 +127,6 @@ class AppProvider extends ChangeNotifier {
   }
 
   Future<String?> _run(Future<void> Function() action, {String success = 'تم إرسال الطلب للاعتماد'}) async {
-    if (currentUser == null) return 'يجب تسجيل الدخول';
     isSyncing = true; notifyListeners();
     try {
       await action(); await _loadSettingsAndData();
@@ -206,7 +205,6 @@ class AppProvider extends ChangeNotifier {
   Future<String> importCustodyCards(List<CustodyCard> items) => _importRecords<CustodyCard>(items, _local.saveCustodyCard);
 
   Future<String> _importRecords<T>(List<T> items, Future<void> Function(T) save) async {
-    if (currentUser == null) return 'يجب تسجيل الدخول قبل الاستيراد.';
     if (items.isEmpty) return 'لا توجد سجلات صالحة للاستيراد.';
     if (isSyncing) return 'هناك عملية أخرى قيد التنفيذ؛ حاول بعد انتهائها.';
     final wasAdmin = _isAdmin; var succeeded = 0; final failures = <String>[];
