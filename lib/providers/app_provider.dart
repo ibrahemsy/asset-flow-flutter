@@ -227,7 +227,7 @@ class AppProvider extends ChangeNotifier {
     title: 'جرد الأصول والعهدة - دائرة الاتصالات', devices: devices, custodyCards: custodyCards,
   );
   Future<SheetsExportResult> exportFullToGoogleSheets() => _sheets.exportFullReportToSheets(
-    title: 'تقرير الأصول والعهدة', devices: devices, cards: custodyCards, movements: movements, tickets: tickets,
+    devices: devices, cards: custodyCards, movements: movements, tickets: tickets,
   );
 
   @override
