@@ -96,12 +96,6 @@ class AppProvider extends ChangeNotifier {
     }
   }
 
-  void _clearData() {
-    devices = []; custodyCards = []; movements = []; tickets = [];
-    auditLogs = []; phoneDirectory = []; telecomNetworks = [];
-    networkSwitches = []; pendingRequests = []; localUsers = [];
-  }
-
   Future<void> createInitialAdmin({required String email, required String password, required String displayName}) async {
     isSyncing = true; notifyListeners();
     try {
