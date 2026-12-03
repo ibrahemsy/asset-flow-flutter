@@ -258,7 +258,7 @@ class LocalDatabaseService {
   }) async {
     if (!await isSystemAdmin()) throw Exception('صلاحية مدير النظام فقط');
     final cleanEmail = email.trim().toLowerCase();
-    if (!RegExp(r'^[^@\\s]+@[^@\\s]+\\.[^@\\s]+
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+
     final support = await getApplicationSupportDirectory();
     return p.join(support.path, 'AssetFlow', 'asset_flow.sqlite');
   }
