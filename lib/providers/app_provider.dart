@@ -31,6 +31,7 @@ class AppProvider extends ChangeNotifier {
   List<TelecomNetworkInfo> telecomNetworks = [];
   List<Map<String, dynamic>> networkSwitches = [];
   List<PendingRequest> pendingRequests = [];
+  List<LocalUser> localUsers = [];
 
   bool get isLoggedIn => currentUser != null;
   String get currentUserName => currentUser?.displayName ?? 'مستخدم';
@@ -71,7 +72,7 @@ class AppProvider extends ChangeNotifier {
         _local.currentAppRole(), _local.isSystemAdmin(), _local.fetchDevices(),
         _local.fetchCustodyCards(), _local.fetchMovements(), _local.fetchTickets(),
         _local.fetchAuditLogs(), _local.fetchPhones(), _local.fetchNetworks(),
-        _local.fetchPendingRequests(), _local.fetchNetworkSwitches(),
+        _local.fetchPendingRequests(), _local.fetchNetworkSwitches(), _local.fetchUsers(),
       ]);
       final role = results[0] as String?;
       _isAdmin = results[1] as bool;
@@ -85,6 +86,7 @@ class AppProvider extends ChangeNotifier {
       telecomNetworks = results[8] as List<TelecomNetworkInfo>;
       pendingRequests = results[9] as List<PendingRequest>;
       networkSwitches = results[10] as List<Map<String, dynamic>>;
+      localUsers = results[11] as List<LocalUser>;
       catalog.syncFromDevices(devices);
     } catch (e, st) {
       loadError = 'تعذر قراءة البيانات من قاعدة SQLite المحلية: $e';
@@ -97,7 +99,7 @@ class AppProvider extends ChangeNotifier {
   void _clearData() {
     devices = []; custodyCards = []; movements = []; tickets = [];
     auditLogs = []; phoneDirectory = []; telecomNetworks = [];
-    networkSwitches = []; pendingRequests = [];
+    networkSwitches = []; pendingRequests = []; localUsers = [];
   }
 
   Future<void> createInitialAdmin({required String email, required String password, required String displayName}) async {
@@ -161,6 +163,15 @@ class AppProvider extends ChangeNotifier {
   Future<String?> deleteTelecomNetwork(String id) {
     final n = telecomNetworks.where((x) => x.id == id).firstOrNull;
     return _run(() => _local.deleteNetwork(id, n?.name ?? id));
+  }
+
+  Future<void> createLocalUser({required String email, required String password, required String displayName, String role = 'technician'}) async {
+    await _local.createLocalUser(email: email, password: password, displayName: displayName, role: role);
+    await _loadSettingsAndData();
+  }
+  Future<void> deleteLocalUser(String id) async {
+    await _local.deleteLocalUser(id);
+    await _loadSettingsAndData();
   }
 
   Future<void> approveRequest(PendingRequest req) async {
