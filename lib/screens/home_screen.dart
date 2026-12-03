@@ -125,9 +125,6 @@ class _HomeScreenState extends State<HomeScreen> {
               icon: const Icon(Icons.more_vert_rounded),
               onSelected: (value) async {
                 switch (value) {
-                  case 'logout':
-                    await app.logout();
-                    break;
                   case 'audit':
                     app.setActiveTab('audit');
                     break;
@@ -182,7 +179,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  app.isHeadOfDept ? 'رئيس' : 'فني',
+                                  'صلاحيات كاملة',
                                   style: TextStyle(
                                     fontSize: 11,
                                     color: app.isHeadOfDept ? AppTheme.success : AppTheme.primary,
@@ -249,19 +246,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(AppIcons.users, size: 20),
-                      title: Text('الإدارة', style: TextStyle(fontSize: 13)),
+                      title: Text('النسخ الاحتياطي', style: TextStyle(fontSize: 13)),
                     ),
                   ),
-                const PopupMenuDivider(),
-                const PopupMenuItem(
-                  value: 'logout',
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.logout_rounded, size: 20, color: AppTheme.danger),
-                    title: Text('خروج', style: TextStyle(fontSize: 13, color: AppTheme.danger)),
-                  ),
-                ),
               ],
             ),
           ],
@@ -338,7 +325,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (app.isHeadOfDept)
         _DrawerItem(AppIcons.approvals, 'الاعتماد', 'approvals', AppTheme.danger, badge: pendingCount),
       _DrawerItem(AppIcons.audit, 'السجل', 'audit', AppTheme.textSecondary),
-      if (app.isHeadOfDept) _DrawerItem(AppIcons.users, 'الإدارة', 'users', AppTheme.primaryDark),
+      if (app.isHeadOfDept) _DrawerItem(AppIcons.users, 'النسخ الاحتياطي', 'users', AppTheme.primaryDark),
     ];
 
     return Drawer(
@@ -387,7 +374,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            app.isHeadOfDept ? 'رئيس الدائرة' : 'فني',
+                            'صلاحيات كاملة',
                             style: const TextStyle(color: Colors.white70, fontSize: 12),
                           ),
                         ],
@@ -433,12 +420,9 @@ class _HomeScreenState extends State<HomeScreen> {
           const Divider(height: 1),
           ListTile(
             dense: true,
-            leading: const SectionIcon(icon: Icons.logout_rounded, color: AppTheme.danger, size: 36),
-            title: const Text('خروج', style: TextStyle(color: AppTheme.danger, fontWeight: FontWeight.w600)),
-            onTap: () async {
-              Navigator.pop(context);
-              await app.logout();
-            },
+            leading: const Icon(Icons.people_alt_outlined, color: AppTheme.primary),
+            title: const Text('وضع استخدام مشترك'),
+            subtitle: const Text('لا توجد حسابات أو كلمات مرور'),
           ),
           const SizedBox(height: 8),
         ],
