@@ -123,7 +123,11 @@ class AppProvider extends ChangeNotifier {
   Future<void> loginWithGoogle() async => throw UnsupportedError('تسجيل الدخول عبر Google غير متاح في وضع قاعدة البيانات المحلية.');
 
   Future<void> logout() async {
-    await _local.signOut(); currentUser = null; _isAdmin = false; _clearData(); notifyListeners();
+    // Shared workstation mode has no login session to end.
+    await _local.signOut();
+    currentUser = _local.currentUser;
+    _isAdmin = true;
+    notifyListeners();
   }
 
   Future<String?> _run(Future<void> Function() action, {String success = 'تم إرسال الطلب للاعتماد'}) async {
