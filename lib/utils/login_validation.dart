@@ -1,4 +1,4 @@
-/// Shared validation for the Supabase email/password sign-in form.
+/// Shared validation for the local email/password sign-in form.
 bool isValidLoginEmail(String value) {
   final email = value.trim();
   return RegExp(r'^[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+$').hasMatch(email);

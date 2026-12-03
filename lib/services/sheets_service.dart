@@ -7,7 +7,7 @@ class SheetsExportResult {
 }
 
 /// Google Sheets export needs a separate Google OAuth integration.
-/// It is intentionally disabled rather than silently reusing Firebase credentials.
+/// It is intentionally disabled until a separate secure Google Sheets sign-in flow is implemented.
 class SheetsService {
   Future<SheetsExportResult> exportInventoryToGoogleSheets({
     required String title,

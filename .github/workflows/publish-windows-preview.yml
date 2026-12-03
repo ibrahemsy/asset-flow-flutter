@@ -1,0 +1,64 @@
+name: Publish Asset Flow Windows preview
+
+on:
+  push:
+    branches: [feature/local-sqlite-database]
+    paths:
+      - '.github/workflows/publish-windows-preview.yml'
+      - 'lib/**'
+      - 'windows/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: asset-flow-windows-preview-release
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Enable Windows desktop
+        run: flutter config --enable-windows-desktop
+
+      - name: Generate Windows platform scaffolding
+        run: flutter create --platforms=windows --org com.ibrahemsy .
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Build Windows desktop application
+        run: flutter build windows --release
+
+      - name: Package Windows desktop application
+        shell: pwsh
+        run: |
+          $source = "build/windows/x64/runner/Release"
+          if (!(Test-Path "$source/*.exe")) {
+            throw "Windows executable was not produced."
+          }
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          Compress-Archive -Path "$source/*" -DestinationPath "dist/Asset-Flow-Windows-Local-SQLite.zip" -Force
+
+      - name: Publish GitHub prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-v1.0.0-preview.${{ github.run_number }}
+          name: Asset Flow Windows v1.0.0 Preview ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          generate_release_notes: true
+          files: dist/Asset-Flow-Windows-Local-SQLite.zip
