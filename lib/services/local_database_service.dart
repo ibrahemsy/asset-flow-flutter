@@ -24,6 +24,9 @@ class LocalDatabaseService {
   factory LocalDatabaseService() => _instance;
   static Database? _database;
   static LocalUser? _currentUser;
+  static const LocalUser _sharedAccessUser = LocalUser(
+    id: 'shared-local-user', email: '', displayName: 'مستخدم مشترك', role: 'admin',
+  );
 
   static Future<void> initialize() async {
     if (_database != null) return;
@@ -44,7 +47,9 @@ class LocalDatabaseService {
         },
       ),
     );
-    await LocalDatabaseService()._restoreSession();
+    // Shared workstation mode: all local users enter directly with full permissions.
+    // Existing account rows are retained for compatibility, but are no longer used.
+    _currentUser = _sharedAccessUser;
   }
 
   Database get _db {
@@ -65,16 +70,10 @@ class LocalDatabaseService {
   );
 
   Future<void> _restoreSession() async {
-    final meta = await _db.query('app_meta', where: 'key = ?', whereArgs: ['current_user_id'], limit: 1);
-    if (meta.isEmpty) return;
-    final users = await _db.query('users', where: 'id = ?', whereArgs: [meta.first['value']], limit: 1);
-    if (users.isNotEmpty) _currentUser = _fromUser(users.first);
+    _currentUser = _sharedAccessUser;
   }
 
-  Future<bool> needsInitialAdmin() async {
-    final rows = await _db.rawQuery('SELECT COUNT(*) AS total FROM users');
-    return (rows.first['total'] as int? ?? 0) == 0;
-  }
+  Future<bool> needsInitialAdmin() async => false;
 
   String _salt() {
     final random = Random.secure();
@@ -84,27 +83,11 @@ class LocalDatabaseService {
   String _hash(String salt, String password) => sha256.convert(utf8.encode(salt + ':' + password)).toString();
 
   Future<void> createInitialAdmin({required String email, required String password, required String displayName}) async {
-    if (!await needsInitialAdmin()) throw StateError('تم إنشاء المدير الأول مسبقاً');
-    final cleanEmail = email.trim().toLowerCase();
-    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(cleanEmail)) throw ArgumentError('يرجى إدخال بريد إلكتروني صحيح');
-    if (password.length < 10) throw ArgumentError('كلمة المرور يجب ألا تقل عن 10 أحرف');
-    final salt = _salt();
-    final id = 'usr_' + DateTime.now().microsecondsSinceEpoch.toString();
-    await _db.insert('users', {
-      'id': id, 'email': cleanEmail,
-      'display_name': displayName.trim().isEmpty ? 'مدير النظام' : displayName.trim(),
-      'role': 'admin', 'salt': salt, 'password_hash': _hash(salt, password),
-      'created_at': DateTime.now().toIso8601String(),
-    });
-    await _setSession(id);
+    throw UnsupportedError('لا توجد حسابات أو شاشة تسجيل دخول في وضع الاستخدام المشترك.');
   }
 
   Future<void> signInWithEmail(String email, String password) async {
-    final rows = await _db.query('users', where: 'email = ? COLLATE NOCASE', whereArgs: [email.trim()], limit: 1);
-    if (rows.isEmpty) throw StateError('البريد الإلكتروني أو كلمة المرور غير صحيحة');
-    final row = rows.first;
-    if (_hash(row['salt']! as String, password) != row['password_hash']) throw StateError('البريد الإلكتروني أو كلمة المرور غير صحيحة');
-    await _setSession(row['id']! as String);
+    throw UnsupportedError('تسجيل الدخول غير مستخدم؛ افتح البرنامج مباشرة.');
   }
 
   Future<void> _setSession(String id) async {
@@ -115,12 +98,12 @@ class LocalDatabaseService {
   }
 
   Future<void> signOut() async {
-    _currentUser = null;
-    await _db.delete('app_meta', where: 'key = ?', whereArgs: ['current_user_id']);
+    // There is no sign-in session in shared workstation mode.
+    _currentUser = _sharedAccessUser;
   }
 
-  Future<String?> currentAppRole() async => _currentUser?.role;
-  Future<bool> isSystemAdmin() async => _currentUser?.role == 'admin';
+  Future<String?> currentAppRole() async => 'admin';
+  Future<bool> isSystemAdmin() async => true;
 
   Future<void> _save(String bucket, String id, Map<String, dynamic> value) async {
     final data = Map<String, dynamic>.from(value)..['id'] = id;
@@ -152,7 +135,6 @@ class LocalDatabaseService {
     required String table, required String actionType, required String title,
     required String details, required Map<String, dynamic> payload, String? targetDocId,
   }) async {
-    if (_currentUser == null) throw StateError('يجب تسجيل الدخول أولاً');
     const allowed = {'devices','custody_cards','movements','maintenance_tickets','phone_directory','telecom_networks','network_switches'};
     if (!allowed.contains(table)) throw ArgumentError('جدول غير مسموح');
     final id = (payload['id'] ?? targetDocId ?? '').toString();
@@ -229,7 +211,7 @@ class LocalDatabaseService {
   Future<void> deleteNetworkSwitch(String id, String name) => submitOrCommit(table:'network_switches', actionType:'delete_network_switch', title:'حذف سويتش شبكة', details:name, payload:{'id':id});
 
   Future<void> approveRequest(PendingRequest req) async {
-    if (!await isSystemAdmin()) throw Exception('صلاحية مدير النظام فقط');
+    // All local workstation users have full permissions.
     if (req.actionType.startsWith('delete')) {
       await _delete(req.targetCollection, req.targetDocId ?? req.payload['id']?.toString() ?? '');
     } else {
@@ -242,7 +224,7 @@ class LocalDatabaseService {
   }
 
   Future<void> rejectRequest(String id, String reason) async {
-    if (!await isSystemAdmin()) throw StateError('صلاحية مدير النظام فقط');
+    // All local workstation users have full permissions.
     final rows = await _all('pending_requests');
     final found = rows.where((r) => r['id'] == id).firstOrNull;
     if (found == null) throw StateError('الطلب غير موجود');
@@ -267,38 +249,11 @@ class LocalDatabaseService {
     required String displayName,
     String role = 'technician',
   }) async {
-    if (!await isSystemAdmin()) throw StateError('صلاحية مدير النظام فقط');
-    final cleanEmail = email.trim().toLowerCase();
-    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(cleanEmail)) {
-      throw ArgumentError('يرجى إدخال بريد إلكتروني صحيح');
-    }
-    if (password.length < 10) throw ArgumentError('كلمة المرور يجب ألا تقل عن 10 أحرف');
-    if (!{'technician', 'admin'}.contains(role)) throw ArgumentError('الدور غير صالح');
-    final salt = _salt();
-    final id = 'usr_' + DateTime.now().microsecondsSinceEpoch.toString();
-    await _db.insert('users', {
-      'id': id,
-      'email': cleanEmail,
-      'display_name': displayName.trim().isEmpty ? cleanEmail.split('@').first : displayName.trim(),
-      'role': role,
-      'salt': salt,
-      'password_hash': _hash(salt, password),
-      'created_at': DateTime.now().toIso8601String(),
-    });
-    await _audit('إنشاء مستخدم محلي', 'users', id, cleanEmail);
+    throw UnsupportedError('إدارة الحسابات غير مستخدمة في وضع الاستخدام المشترك.');
   }
 
   Future<void> deleteLocalUser(String id) async {
-    if (!await isSystemAdmin()) throw StateError('صلاحية مدير النظام فقط');
-    if (_currentUser?.id == id) throw ArgumentError('لا يمكن حذف الحساب المستخدم حالياً');
-    final rows = await _db.query('users', where: 'id = ?', whereArgs: [id], limit: 1);
-    if (rows.isEmpty) return;
-    if (rows.first['role'] == 'admin') {
-      final admins = await _db.query('users', where: 'role = ?', whereArgs: ['admin']);
-      if (admins.length <= 1) throw ArgumentError('يجب الاحتفاظ بمدير نظام واحد على الأقل');
-    }
-    await _db.delete('users', where: 'id = ?', whereArgs: [id]);
-    await _audit('حذف مستخدم محلي', 'users', id, rows.first['email'].toString());
+    throw UnsupportedError('إدارة الحسابات غير مستخدمة في وضع الاستخدام المشترك.');
   }
 
   Future<String> get databasePath async {
