@@ -183,15 +183,24 @@ class LocalDatabaseService {
     if (maxPorts == null || maxPorts < 1) throw ArgumentError('عدد منافذ السويتش غير صالح');
     final seenPorts = <int>{};
     final seenDevices = <String>{};
-    final mappings = item['portMappings'];
+    final mappings = item['portMappings'] ?? item['port_mappings'];
     if (mappings is! List) return;
     for (final raw in mappings) {
       if (raw is! Map) continue;
       final m = Map<String, dynamic>.from(raw);
-      final port = int.tryParse((m['portNumber'] ?? '').toString());
-      final device = (m['deviceId'] ?? '').toString().trim();
-      if (port == null || port < 1 || port > maxPorts || !seenPorts.add(port)) throw ArgumentError('أرقام المنافذ يجب أن تكون صحيحة وغير مكررة وضمن عدد منافذ السويتش');
-      if (device.isNotEmpty && !seenDevices.add(device)) throw ArgumentError('لا يمكن ربط الجهاز نفسه بأكثر من منفذ');
+      final rawPort = (m['portNumber'] ?? m['port_number'] ?? '').toString().trim();
+      final device = (m['deviceId'] ?? m['device_id'] ?? '').toString().trim();
+      // Empty port numbers are allowed so devices can be registered before
+      // their physical switch port has been assigned.
+      if (rawPort.isNotEmpty) {
+        final port = int.tryParse(rawPort);
+        if (port == null || port < 1 || port > maxPorts || !seenPorts.add(port)) {
+          throw ArgumentError('أرقام المنافذ يجب أن تكون صحيحة وغير مكررة وضمن عدد منافذ السويتش');
+        }
+      }
+      if (device.isNotEmpty && !seenDevices.add(device)) {
+        throw ArgumentError('لا يمكن ربط الجهاز نفسه بأكثر من منفذ');
+      }
     }
   }
 
@@ -233,15 +242,17 @@ class LocalDatabaseService {
   }
 
   Future<void> rejectRequest(String id, String reason) async {
-    if (!await isSystemAdmin()) throw Exception('صلاحية مدير النظام فقط');
+    if (!await isSystemAdmin()) throw StateError('صلاحية مدير النظام فقط');
     final rows = await _all('pending_requests');
     final found = rows.where((r) => r['id'] == id).firstOrNull;
     if (found == null) throw StateError('الطلب غير موجود');
-    found['status']='rejected';
-    found['reviewedAt']=DateTime.now().toIso8601String();
-    found['reviewedBy']=userName;
-    found['rejectionReason']=reason;
+    if (found['status'] != 'pending') throw StateError('تمت مراجعة هذا الطلب مسبقاً');
+    found['status'] = 'rejected';
+    found['reviewedAt'] = DateTime.now().toIso8601String();
+    found['reviewedBy'] = userName;
+    found['rejectionReason'] = reason.trim();
     await _save('pending_requests', id, found);
+    await _audit('رفض طلب', found['targetCollection']?.toString() ?? 'pending_requests', id, reason.trim());
   }
 
 
