@@ -8,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../models/models.dart';
 import '../utils/network_switch_validator.dart';
 import '../utils/device_identity_validator.dart';
+import '../utils/record_identity_validator.dart';
 
 class LocalUser {
   final String id;
@@ -138,6 +139,27 @@ class LocalDatabaseService {
     await _save('audit_logs', entry.id, entry.toMap(), executor: executor);
   }
 
+  Future<void> _validateUniqueRecord(
+    DatabaseExecutor executor,
+    String bucket,
+    Map<String, dynamic> payload,
+    String field,
+    String label,
+  ) async {
+    final rows = await executor.query('records', where: 'bucket = ?', whereArgs: [bucket]);
+    final existing = rows
+        .map((row) => Map<String, dynamic>.from(
+              jsonDecode(row['payload']! as String) as Map,
+            ))
+        .toList();
+    validateUniqueRecordField(
+      candidate: payload,
+      existing: existing,
+      field: field,
+      label: label,
+    );
+  }
+
   Future<void> submitOrCommit({
     required String table, required String actionType, required String title,
     required String details, required Map<String, dynamic> payload, String? targetDocId,
@@ -159,6 +181,18 @@ class LocalDatabaseService {
                     ))
                 .toList();
             validateDeviceIdentity(payload, existing);
+          }
+          const uniqueFields = <String, (String, String)>{
+            'custody_cards': ('cardNumber', 'رقم بطاقة العهدة'),
+            'movements': ('referenceNumber', 'رقم سند الحركة'),
+            'maintenance_tickets': ('ticketNumber', 'رقم بلاغ الصيانة'),
+            'phone_directory': ('phoneNumber', 'رقم الهاتف'),
+          };
+          final uniqueField = uniqueFields[table];
+          if (uniqueField != null) {
+            await _validateUniqueRecord(
+              txn, table, payload, uniqueField.$1, uniqueField.$2,
+            );
           }
           if (table == 'network_switches') validateNetworkSwitch(payload);
           await _save(table, id, payload, executor: txn);
