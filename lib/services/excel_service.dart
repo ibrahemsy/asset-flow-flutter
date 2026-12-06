@@ -1127,6 +1127,73 @@ class ExcelService {
     } catch (error) { return ImportResult(success: false, message: 'تعذر قراءة بيانات الشبكات: $error', items: []); }
   }
 
+
+  ImportResult<Map<String, dynamic>> importNetworkSwitchesFromBytes(Uint8List bytes) {
+    try {
+      final workbook = Excel.decodeBytes(bytes);
+      if (workbook.tables.isEmpty) return ImportResult(success: false, message: 'الملف فارغ أو غير صالح', items: []);
+      final sheet = workbook.tables['السويتشات والمنافذ'];
+      if (sheet == null || sheet.maxRows < 2) return ImportResult(success: false, message: 'لم يتم العثور على ورقة السويتشات والمنافذ', items: []);
+      final headers = <String, int>{};
+      for (var i = 0; i < sheet.rows.first.length; i++) {
+        final value = _cellStr(sheet.rows.first[i]).trim().toLowerCase();
+        if (value.isNotEmpty) headers[value] = i;
+      }
+      int? col(List<String> names) {
+        for (final name in names) { final index = headers[name.toLowerCase()]; if (index != null) return index; }
+        for (final entry in headers.entries) { for (final name in names) { if (entry.key.length >= 3 && entry.key.contains(name.toLowerCase())) return entry.value; } }
+        return null;
+      }
+      String cell(List<Data?> row, List<String> names) { final index = col(names); return index == null || index >= row.length ? '' : _cellStr(row[index]).trim(); }
+      final grouped = <String, Map<String, dynamic>>{};
+      for (var i = 1; i < sheet.maxRows; i++) {
+        final row = sheet.rows[i];
+        final id = cell(row, ['معرّف السجل', 'record id', 'id']);
+        final number = cell(row, ['رقم السويتش', 'switch number', 'switchnumber']);
+        final name = cell(row, ['اسم السويتش', 'switch name', 'name']);
+        if (id.isEmpty && number.isEmpty && name.isEmpty) continue;
+        final key = id.isNotEmpty ? id : number.toLowerCase();
+        if (key.isEmpty) continue;
+        final record = grouped.putIfAbsent(key, () => {
+          'id': id.isNotEmpty ? id : const Uuid().v4(),
+          'switchNumber': number,
+          'name': name,
+          'model': cell(row, ['الموديل', 'model']),
+          'location': cell(row, ['الموقع / الطابق', 'الموقع', 'location']),
+          'portsCount': int.tryParse(cell(row, ['عدد المنافذ', 'ports count', 'portscount'])) ?? 0,
+          'status': cell(row, ['حالة السويتش', 'status']).isEmpty ? 'active' : cell(row, ['حالة السويتش', 'status']),
+          'portMappings': <Map<String, dynamic>>[],
+        });
+        final port = cell(row, ['رقم المنفذ', 'port number', 'portnumber']);
+        final point = cell(row, ['رقم النقطة', 'point number']);
+        final office = cell(row, ['المكتب / الموقع', 'المكتب', 'office location']);
+        final deviceId = cell(row, ['معرّف الجهاز', 'device id', 'deviceid']);
+        final deviceName = cell(row, ['اسم الجهاز', 'device name']);
+        final connectionText = cell(row, ['نوع الاتصال', 'connection type']).toLowerCase();
+        final connectionType = connectionText.contains('خارجي') || connectionText.contains('external')
+            ? 'external'
+            : connectionText.contains('آخر') || connectionText.contains('other') ? 'other' : 'internal';
+        final notes = cell(row, ['ملاحظات المنفذ', 'notes']);
+        if (port.isNotEmpty || point.isNotEmpty || office.isNotEmpty || deviceId.isNotEmpty || deviceName.isNotEmpty || notes.isNotEmpty) {
+          (record['portMappings'] as List<Map<String, dynamic>>).add({
+            'portNumber': port,
+            'pointNumber': point,
+            'officeLocation': office,
+            'deviceId': deviceId,
+            'connectedDevice': deviceName,
+            'connectionType': connectionType,
+            'notes': notes,
+          });
+        }
+      }
+      final items = grouped.values.toList();
+      if (items.isEmpty) return ImportResult(success: false, message: 'لم يتم العثور على سويتشات صالحة', items: []);
+      return ImportResult(success: true, message: 'تمت قراءة ${items.length} سويتش مع توزيع المنافذ', items: items);
+    } catch (error) {
+      return ImportResult(success: false, message: 'تعذر قراءة بيانات السويتشات: $error', items: []);
+    }
+  }
+
   // ============================================================
   // Helpers
   // ============================================================
