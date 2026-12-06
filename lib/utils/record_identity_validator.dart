@@ -13,7 +13,7 @@ String normalizePhoneIdentity(String value) {
       normalized.write(arabicIndex);
     } else if (persianIndex >= 0) {
       normalized.write(persianIndex);
-    } else if (!RegExp(r'[\\s().-]').hasMatch(char)) {
+    } else if (!RegExp(r'[\s().-]').hasMatch(char)) {
       normalized.write(char);
     }
   }
