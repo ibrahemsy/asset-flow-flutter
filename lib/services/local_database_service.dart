@@ -372,17 +372,17 @@ class LocalDatabaseService {
       'telecom_networks',
       'network_switches',
     };
-    if (!supportedCollections.contains(req.targetCollection)) {
+    if (!supportedCollections.contains(pending.targetCollection)) {
       throw ArgumentError('نوع السجل المطلوب اعتماده غير مدعوم');
     }
-    final targetId = (req.targetDocId ?? req.payload['id'] ?? req.id).toString().trim();
+    final targetId = (pending.targetDocId ?? pending.payload['id'] ?? pending.id).toString().trim();
     if (targetId.isEmpty) throw ArgumentError('معرّف السجل المطلوب اعتماده مفقود');
 
     await _db.transaction((txn) async {
       final storedRequests = await txn.query(
         'records',
         where: 'bucket = ? AND id = ?',
-        whereArgs: ['pending_requests', req.id],
+        whereArgs: ['pending_requests', pending.id],
         limit: 1,
       );
       if (storedRequests.isEmpty) throw StateError('الطلب غير موجود');
@@ -392,11 +392,17 @@ class LocalDatabaseService {
       if (storedRequest['status'] != 'pending') {
         throw StateError('تمت مراجعة هذا الطلب مسبقاً');
       }
+      // Use the persisted request as the source of truth. The caller may hold
+      // a stale object or pass altered payload/target fields.
+      final pending = PendingRequest.fromMap(
+        Map<String, dynamic>.from(storedRequest),
+        pending.id,
+      );
 
-      if (req.actionType.startsWith('delete')) {
-        await _delete(req.targetCollection, targetId, executor: txn);
+      if (pending.actionType.startsWith('delete')) {
+        await _delete(pending.targetCollection, targetId, executor: txn);
       } else {
-        if (req.targetCollection == 'devices') {
+        if (pending.targetCollection == 'devices') {
           final rows = await txn.query(
             'records',
             where: 'bucket = ?',
@@ -407,7 +413,7 @@ class LocalDatabaseService {
                     jsonDecode(row['payload']! as String) as Map,
                   ))
               .toList();
-          validateDeviceIdentity(req.payload, existing);
+          validateDeviceIdentity(pending.payload, existing);
         }
 
         const uniqueFields = <String, (String, String)>{
@@ -416,18 +422,18 @@ class LocalDatabaseService {
           'maintenance_tickets': ('ticketNumber', 'رقم بلاغ الصيانة'),
           'phone_directory': ('phoneNumber', 'رقم الهاتف'),
         };
-        final uniqueField = uniqueFields[req.targetCollection];
+        final uniqueField = uniqueFields[pending.targetCollection];
         if (uniqueField != null) {
           await _validateUniqueRecord(
             txn,
-            req.targetCollection,
-            req.payload,
+            pending.targetCollection,
+            pending.payload,
             uniqueField.$1,
             uniqueField.$2,
           );
         }
 
-        if (req.targetCollection == 'network_switches') {
+        if (pending.targetCollection == 'network_switches') {
           final switchRows = await txn.query(
             'records',
             where: 'bucket = ?',
@@ -438,7 +444,7 @@ class LocalDatabaseService {
                     jsonDecode(row['payload']! as String) as Map,
                   ))
               .toList();
-          validateNetworkSwitch(req.payload, existing: switches);
+          validateNetworkSwitch(pending.payload, existing: switches);
           final deviceRows = await txn.query(
             'records',
             where: 'bucket = ?',
@@ -446,23 +452,23 @@ class LocalDatabaseService {
           );
           final knownDeviceIds = deviceRows.map((row) => row['id'].toString()).toSet();
           validateSwitchDeviceReferences(
-            req.payload,
+            pending.payload,
             knownDeviceIds: knownDeviceIds,
           );
         }
         await _save(
-          req.targetCollection,
+          pending.targetCollection,
           targetId,
-          req.payload,
+          pending.payload,
           executor: txn,
         );
       }
-      final updated = req.toMap()
+      final updated = pending.toMap()
         ..['status'] = 'approved'
         ..['reviewedAt'] = DateTime.now().toIso8601String()
         ..['reviewedBy'] = userName;
-      await _save('pending_requests', req.id, updated, executor: txn);
-      await _audit('اعتماد طلب', req.targetCollection, req.targetDocId ?? req.id, req.details, executor: txn);
+      await _save('pending_requests', pending.id, updated, executor: txn);
+      await _audit('اعتماد طلب', pending.targetCollection, pending.targetDocId ?? pending.id, pending.details, executor: txn);
     });
   }
 
