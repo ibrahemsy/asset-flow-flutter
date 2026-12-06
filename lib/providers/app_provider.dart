@@ -247,6 +247,16 @@ class AppProvider extends ChangeNotifier {
         items.map((item) => <String, dynamic>{'id': item.id, ...item.toMap()}).toList(),
       );
 
+  Future<ImportResult<Map<String, dynamic>>> importNetworkSwitchesExcel() async {
+    final bytes = await _pickExcelBytes();
+    return bytes == null
+        ? ImportResult(success: false, message: 'لم يتم اختيار ملف أو تعذرت قراءته', items: [])
+        : _excel.importNetworkSwitchesFromBytes(bytes);
+  }
+
+  Future<String> importNetworkSwitches(List<Map<String, dynamic>> items) =>
+      _importRecordsAtomically('network_switches', items);
+
   Future<String> importNetworks(List<TelecomNetworkInfo> items) => _importRecordsAtomically(
         'telecom_networks',
         items.map((item) => <String, dynamic>{'id': item.id, ...item.toMap()}).toList(),
