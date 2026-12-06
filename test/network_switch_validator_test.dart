@@ -291,6 +291,29 @@ void main() {
       );
     });
 
+    test('detects a deleted device when one alias is empty and the other is populated', () {
+      final updated = detachDeviceFromSwitchMappings(
+        {
+          'portMappings': [
+            {
+              'portNumber': '5',
+              'deviceId': '',
+              'device_id': 'pc-legacy',
+              'connectedDevice': '',
+              'connected_device': 'Historical workstation',
+            },
+          ],
+        },
+        deviceId: 'pc-legacy',
+        fallbackName: 'Office PC',
+      );
+
+      final mapping = (updated['portMappings'] as List).single;
+      expect(mapping['deviceId'], isEmpty);
+      expect(mapping['device_id'], isEmpty);
+      expect(mapping['connected_device'], 'Historical workstation');
+    });
+
     test('updates both mapping aliases when a legacy record contains both', () {
       final updated = detachDeviceFromSwitchMappings(
         {
