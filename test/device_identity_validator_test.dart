@@ -81,5 +81,35 @@ void main() {
         returnsNormally,
       );
     });
+
+    test('rejects duplicate barcodes regardless of case and whitespace', () {
+      expect(
+        () => validateDeviceIdentity(
+          {'id': 'device-2', 'barcode': ' bc-100 '},
+          existing,
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects duplicate asset numbers regardless of case and whitespace', () {
+      expect(
+        () => validateDeviceIdentity(
+          {'id': 'device-2', 'assetNumber': ' asset-100 '},
+          existing,
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('does not reject an identity that belongs to the same record ID', () {
+      expect(
+        () => validateDeviceIdentity(
+          {'id': ' device-1 ', 'serialNumber': 'SN-100'},
+          existing,
+        ),
+        returnsNormally,
+      );
+    });
   });
 }
