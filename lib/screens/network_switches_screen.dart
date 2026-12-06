@@ -343,7 +343,7 @@ class _PortEditorRow extends StatelessWidget {
               onChanged: (value) => mapping['officeLocation'] = value,
             ),
             DropdownButtonFormField<String>(
-              value: const {'internal', 'external', 'other'}.contains(mapping['connectionType'])
+              initialValue: const {'internal', 'external', 'other'}.contains(mapping['connectionType'])
                   ? mapping['connectionType'] as String
                   : 'internal',
               decoration: const InputDecoration(labelText: 'نوع اتصال الجهاز'),
@@ -359,7 +359,7 @@ class _PortEditorRow extends StatelessWidget {
                 final deviceIds = app.devices.map((device) => device.id).toSet();
                 final selected = mapping['deviceId']?.toString();
                 return DropdownButtonFormField<String>(
-                  value: selected != null && deviceIds.contains(selected) ? selected : null,
+                  initialValue: selected != null && deviceIds.contains(selected) ? selected : null,
                   decoration: const InputDecoration(labelText: 'ربط بجهاز مسجل في الأصول'),
                   items: [
                     const DropdownMenuItem<String>(value: null, child: Text('بدون جهاز مرتبط')),
