@@ -185,5 +185,33 @@ void main() {
         contains('لا يطابق'),
       );
     });
+
+    test('rejects duplicate composite record keys in crafted backups', () {
+      expect(
+        validateAssetFlowBackupRecords([
+          {
+            'bucket': 'devices',
+            'id': 'device-1',
+            'payload': '{"id":"device-1","name":"حاسوب"}',
+          },
+          {
+            'bucket': 'devices',
+            'id': 'device-1',
+            'payload': '{"id":"device-1","name":"حاسوب آخر"}',
+          },
+        ]),
+        contains('معرّف سجل مكرر'),
+      );
+    });
+
+    test('allows the same ID in different record buckets', () {
+      expect(
+        validateAssetFlowBackupRecords([
+          {'bucket': 'devices', 'id': 'shared-1', 'payload': '{"id":"shared-1"}'},
+          {'bucket': 'networks', 'id': 'shared-1', 'payload': '{"id":"shared-1"}'},
+        ]),
+        isNull,
+      );
+    });
   });
 }
