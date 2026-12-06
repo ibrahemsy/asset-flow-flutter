@@ -31,9 +31,9 @@ flutter build windows --release
 
 الإصدارات: https://github.com/ibrahemsy/asset-flow-flutter/releases
 
-أحدث حزمة اجتازت التحليل والاختبارات وبناء Windows وفحص ZIP: [Windows Preview 198](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.206). [تنزيل ZIP مباشرة](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.206/Asset-Flow-Windows-Local-SQLite.zip).
+أحدث حزمة اجتازت التحليل والاختبارات وبناء Windows وفحص ZIP: [Windows Preview 206](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.206). [تنزيل ZIP مباشرة](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.206/Asset-Flow-Windows-Local-SQLite.zip).
 
-حزمة Preview 198 مبنية من الالتزام `86a9c8544b39ff8a237304e2df98b3c8c379e17e`، واجتازت 127 اختباراً آلياً والتحليل الثابت وبناء Windows والتحقق من محتويات ZIP. هذا لا يثبت وحده أن البرنامج اختُبر على جهاز Windows فعلي.
+حزمة Preview 206 مبنية من الالتزام `86a9c8544b39ff8a237304e2df98b3c8c379e17e`، واجتازت 127 اختباراً آلياً والتحليل الثابت وبناء Windows والتحقق من محتويات ZIP. هذا لا يثبت وحده أن البرنامج اختُبر على جهاز Windows فعلي.
 
 نجاح التحليل والاختبارات وحده لا يثبت أن البرنامج اختُبر على جهاز Windows فعلي.
 
@@ -100,3 +100,9 @@ flutter build windows --release
 - اجتاز 127 اختباراً آلياً، والتحليل الثابت، وبناء Windows وفحص ZIP.
 - الحجم: `14,354,917` بايت. SHA-256: `c8cf53ad007e1a2de41ce1eaa82b11a8dc64f59bd8eb64bc3e0a6b1ec8c6143f`.
 - لا تزال اختبارات التشغيل اليدوي والماسح USB والاستعادة وترحيل العينة مطلوبة قبل اعتماد الإنتاج.
+
+
+## تحقق أحدث مصدر التطوير
+
+- اجتاز commit `0e97f541ad3338eba2c9dd29d6729796b4d93407` التحليل الثابت وجميع **131 اختباراً آلياً**.
+- هذا لا يعني أن حزمة Preview 206 تحتوي هذه التعديلات؛ بناء Windows ونشر حزمة المصدر الأحدث ما زالا قيد التنفيذ وقت كتابة هذا التحديث.
