@@ -883,6 +883,165 @@ class ExcelService {
     }
   }
 
+
+  /// استيراد سندات الحركة من ملف التصدير الشامل أو ملف الحركات.
+  ImportResult<Movement> importMovementsFromBytes(Uint8List bytes) {
+    try {
+      final workbook = Excel.decodeBytes(bytes);
+      if (workbook.tables.isEmpty) {
+        return ImportResult(success: false, message: 'الملف فارغ أو غير صالح', items: []);
+      }
+      final sheet = workbook.tables['الحركات'] ?? workbook.tables['سجل الحركات'] ?? workbook.tables.values.first;
+      if (sheet.maxRows < 2) {
+        return ImportResult(success: false, message: 'لا توجد بيانات حركات', items: []);
+      }
+      final headers = <String, int>{};
+      for (var i = 0; i < sheet.rows.first.length; i++) {
+        final value = _cellStr(sheet.rows.first[i]).trim().toLowerCase();
+        if (value.isNotEmpty) headers[value] = i;
+      }
+      int? col(List<String> names) {
+        for (final name in names) {
+          final index = headers[name.toLowerCase()];
+          if (index != null) return index;
+        }
+        for (final entry in headers.entries) {
+          for (final name in names) {
+            if (entry.key.length >= 3 && entry.key.contains(name.toLowerCase())) return entry.value;
+          }
+        }
+        return null;
+      }
+      String cell(List<Data?> row, List<String> names) {
+        final index = col(names);
+        return index == null || index >= row.length ? '' : _cellStr(row[index]).trim();
+      }
+      final idCol = col(['معرّف السجل', 'record id', 'id']);
+      final items = <Movement>[];
+      final now = DateTime.now().toIso8601String();
+      for (var i = 1; i < sheet.maxRows; i++) {
+        final row = sheet.rows[i];
+        final reference = cell(row, ['رقم السند', 'reference number', 'referencenumber']);
+        final device = cell(row, ['الجهاز', 'اسم الجهاز', 'device name']);
+        if (reference.isEmpty && device.isEmpty) continue;
+        final typeText = cell(row, ['النوع', 'نوع الحركة', 'type']).toLowerCase();
+        var type = MovementType.handover;
+        if (typeText.contains('إعادة') || typeText.contains('return')) type = MovementType.returnDevice;
+        else if (typeText.contains('موظف') || typeText.contains('transferemployee')) type = MovementType.transferEmployee;
+        else if (typeText.contains('قسم') || typeText.contains('department')) type = MovementType.transferDept;
+        else if (typeText.contains('استبدال') || typeText.contains('replacement')) type = MovementType.replacement;
+        else if (typeText.contains('خدمة') || typeText.contains('decommission')) type = MovementType.decommission;
+        else if (typeText.contains('إدخال') || typeText.contains('intake')) type = MovementType.newIntake;
+        items.add(Movement(
+          id: idCol == null || idCol >= row.length || _cellStr(row[idCol]).trim().isEmpty
+              ? const Uuid().v4() : _cellStr(row[idCol]).trim(),
+          referenceNumber: reference,
+          type: type,
+          deviceId: cell(row, ['معرّف الجهاز', 'device id', 'deviceid']),
+          deviceName: device,
+          serialNumber: cell(row, ['الرقم التسلسلي', 'serial number', 'serialnumber']),
+          barcode: cell(row, ['الباركود', 'barcode']),
+          fromEntity: cell(row, ['من', 'from']),
+          toEntity: cell(row, ['إلى', 'الى', 'to']),
+          executorName: cell(row, ['المنفذ', 'executor']),
+          date: cell(row, ['التاريخ', 'date']).isEmpty ? now.split('T').first : cell(row, ['التاريخ', 'date']),
+          reason: cell(row, ['السبب', 'reason']),
+          notes: cell(row, ['ملاحظات', 'notes']),
+          createdAt: now,
+        ));
+      }
+      if (items.isEmpty) return ImportResult(success: false, message: 'لم يتم العثور على سندات صالحة', items: []);
+      return ImportResult(success: true, message: 'تمت قراءة ${items.length} سند حركة', items: items);
+    } catch (error) {
+      return ImportResult(success: false, message: 'تعذر قراءة ملف الحركات: $error', items: []);
+    }
+  }
+
+  /// استيراد بلاغات الصيانة من ملف التصدير الشامل أو ملف الصيانة.
+  ImportResult<MaintenanceTicket> importTicketsFromBytes(Uint8List bytes) {
+    try {
+      final workbook = Excel.decodeBytes(bytes);
+      if (workbook.tables.isEmpty) {
+        return ImportResult(success: false, message: 'الملف فارغ أو غير صالح', items: []);
+      }
+      final sheet = workbook.tables['الصيانة'] ?? workbook.tables['بلاغات الصيانة'] ?? workbook.tables.values.first;
+      if (sheet.maxRows < 2) {
+        return ImportResult(success: false, message: 'لا توجد بيانات صيانة', items: []);
+      }
+      final headers = <String, int>{};
+      for (var i = 0; i < sheet.rows.first.length; i++) {
+        final value = _cellStr(sheet.rows.first[i]).trim().toLowerCase();
+        if (value.isNotEmpty) headers[value] = i;
+      }
+      int? col(List<String> names) {
+        for (final name in names) {
+          final index = headers[name.toLowerCase()];
+          if (index != null) return index;
+        }
+        for (final entry in headers.entries) {
+          for (final name in names) {
+            if (entry.key.length >= 3 && entry.key.contains(name.toLowerCase())) return entry.value;
+          }
+        }
+        return null;
+      }
+      String cell(List<Data?> row, List<String> names) {
+        final index = col(names);
+        return index == null || index >= row.length ? '' : _cellStr(row[index]).trim();
+      }
+      final idCol = col(['معرّف السجل', 'record id', 'id']);
+      final items = <MaintenanceTicket>[];
+      final now = DateTime.now().toIso8601String();
+      for (var i = 1; i < sheet.maxRows; i++) {
+        final row = sheet.rows[i];
+        final number = cell(row, ['رقم البلاغ', 'ticket number', 'ticketnumber']);
+        final device = cell(row, ['الجهاز', 'اسم الجهاز', 'device name']);
+        if (number.isEmpty && device.isEmpty) continue;
+        final priorityText = cell(row, ['الأولوية', 'priority']).toLowerCase();
+        final statusText = cell(row, ['الحالة', 'status']).toLowerCase();
+        final priority = priorityText.contains('حرج') || priorityText.contains('critical')
+            ? TicketPriority.critical
+            : priorityText.contains('عال') || priorityText.contains('high')
+                ? TicketPriority.high
+                : priorityText.contains('منخفض') || priorityText.contains('low')
+                    ? TicketPriority.low : TicketPriority.normal;
+        final status = statusText.contains('مغلق') || statusText.contains('closed')
+            ? TicketStatus.closed
+            : statusText.contains('إصلاح') || statusText.contains('repaired')
+                ? TicketStatus.repaired
+                : statusText.contains('قطع') || statusText.contains('spare')
+                    ? TicketStatus.waitingSpareParts
+                    : statusText.contains('معالج') || statusText.contains('progress')
+                        ? TicketStatus.inProgress : TicketStatus.newTicket;
+        items.add(MaintenanceTicket(
+          id: idCol == null || idCol >= row.length || _cellStr(row[idCol]).trim().isEmpty
+              ? const Uuid().v4() : _cellStr(row[idCol]).trim(),
+          ticketNumber: number,
+          deviceId: cell(row, ['معرّف الجهاز', 'device id', 'deviceid']),
+          deviceName: device,
+          serialNumber: cell(row, ['الرقم التسلسلي', 'serial number', 'serialnumber']),
+          barcode: cell(row, ['الباركود', 'barcode']),
+          faultDescription: cell(row, ['وصف العطل', 'fault description', 'faultdescription']),
+          stationOrDept: cell(row, ['القسم / المكتب', 'القسم', 'department']),
+          reportDate: cell(row, ['تاريخ البلاغ', 'report date', 'reportdate']).isEmpty
+              ? now.split('T').first : cell(row, ['تاريخ البلاغ', 'report date', 'reportdate']),
+          priority: priority,
+          assignedTech: cell(row, ['الفني المكلف', 'assigned tech', 'assignedtech']),
+          actionsTaken: cell(row, ['الإجراءات المتخذة', 'actions taken', 'actionstaken']),
+          sparePartsUsed: cell(row, ['قطع الغيار', 'spare parts', 'sparepartsused']),
+          resolutionDate: cell(row, ['تاريخ الإصلاح', 'resolution date', 'resolutiondate']),
+          status: status,
+          createdAt: cell(row, ['تاريخ الإنشاء', 'created at', 'createdat']).isEmpty
+              ? now : cell(row, ['تاريخ الإنشاء', 'created at', 'createdat']),
+        ));
+      }
+      if (items.isEmpty) return ImportResult(success: false, message: 'لم يتم العثور على بلاغات صيانة صالحة', items: []);
+      return ImportResult(success: true, message: 'تمت قراءة ${items.length} بلاغ صيانة', items: items);
+    } catch (error) {
+      return ImportResult(success: false, message: 'تعذر قراءة ملف الصيانة: $error', items: []);
+    }
+  }
+
   // ============================================================
   // Helpers
   // ============================================================
