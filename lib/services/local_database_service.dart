@@ -297,6 +297,10 @@ class LocalDatabaseService {
   }
 
   Future<void> saveCatalog(String category, Iterable<String> values) async {
+    const supportedCategories = {'models', 'manufacturers', 'item_names'};
+    if (!supportedCategories.contains(category)) {
+      throw ArgumentError('نوع القائمة غير مدعوم');
+    }
     final cleaned = values.map((value) => value.trim()).where((value) => value.isNotEmpty).toSet();
     await _db.transaction((txn) async {
       await txn.delete('catalog_entries', where: 'category = ?', whereArgs: [category]);
@@ -344,6 +348,12 @@ class LocalDatabaseService {
       if (requiredTables.length != 2) {
         throw FormatException('الملف ليس نسخة احتياطية صالحة من Asset Flow');
       }
+      final recordColumns = await candidate.rawQuery('PRAGMA table_info(records)');
+      final columnNames = recordColumns.map((row) => row['name']?.toString()).toSet();
+      if (!columnNames.containsAll({'bucket', 'id', 'payload', 'updated_at'})) {
+        throw FormatException('بنية جدول السجلات في النسخة الاحتياطية غير مكتملة');
+      }
+      await candidate.rawQuery('SELECT bucket, id, payload, updated_at FROM records LIMIT 1');
     } finally {
       await candidate?.close();
     }
@@ -370,7 +380,45 @@ class LocalDatabaseService {
   }
 
   Future<void> backupTo(File destination) async {
-    await _db.execute('PRAGMA wal_checkpoint(FULL)');
-    await File(await databasePath).copy(destination.path);
+    final livePath = p.normalize(p.absolute(await databasePath));
+    final destinationPath = p.normalize(p.absolute(destination.path));
+    if (livePath == destinationPath) {
+      throw ArgumentError('اختر موقعاً مختلفاً عن ملف قاعدة البيانات الأصلي');
+    }
+
+    final temp = File('${destination.path}.assetflow_tmp');
+    final stamp = DateTime.now().toIso8601String().replaceAll(':', '-');
+    final previous = File('${destination.path}.assetflow_previous_$stamp');
+    var movedPrevious = false;
+
+    // Closing SQLite after a truncate checkpoint produces a self-contained
+    // snapshot without relying on a separately copied WAL file.
+    await _db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+    await _database?.close();
+    _database = null;
+    try {
+      if (await temp.exists()) await temp.delete();
+      await File(livePath).copy(temp.path);
+      if (!await temp.exists() || await temp.length() == 0) {
+        throw FileSystemException('تعذر إنشاء ملف النسخة الاحتياطية', temp.path);
+      }
+
+      if (await destination.exists()) {
+        await destination.rename(previous.path);
+        movedPrevious = true;
+      }
+      try {
+        await temp.rename(destination.path);
+        if (movedPrevious && await previous.exists()) await previous.delete();
+      } catch (_) {
+        if (movedPrevious && !await destination.exists() && await previous.exists()) {
+          await previous.rename(destination.path);
+        }
+        rethrow;
+      }
+    } finally {
+      if (await temp.exists()) await temp.delete();
+      await initialize();
+    }
   }
 }
