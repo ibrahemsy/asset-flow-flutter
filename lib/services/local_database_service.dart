@@ -796,7 +796,12 @@ class LocalDatabaseService {
         rethrow;
       }
     } finally {
-      if (await temp.exists()) await temp.delete();
+      // A locked temporary file must not prevent reopening the live database.
+      try {
+        if (await temp.exists()) await temp.delete();
+      } catch (_) {
+        // Leave the temporary copy for manual cleanup; database recovery wins.
+      }
       await initialize();
     }
   }
