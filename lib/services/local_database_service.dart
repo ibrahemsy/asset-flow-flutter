@@ -244,6 +244,7 @@ class LocalDatabaseService {
               jsonDecode(row['payload']! as String) as Map,
             )).toList();
             validateNetworkSwitch(payload, existing: switches);
+            validateDeviceAssignmentsAcrossSwitches(payload, existingSwitches: switches);
             final deviceRows = await txn.query('records', where: 'bucket = ?', whereArgs: ['devices']);
             final knownDeviceIds = deviceRows.map((row) => row['id'].toString()).toSet();
             validateSwitchDeviceReferences(payload, knownDeviceIds: knownDeviceIds);
@@ -306,6 +307,7 @@ class LocalDatabaseService {
           validateDeviceIdentity(payload, existing);
         } else if (bucket == 'network_switches') {
           validateNetworkSwitch(payload, existing: existing);
+          validateDeviceAssignmentsAcrossSwitches(payload, existingSwitches: existing);
           final deviceRows = await txn.query('records', where: 'bucket = ?', whereArgs: ['devices']);
           final knownDeviceIds = deviceRows.map((row) => row['id'].toString()).toSet();
           validateSwitchDeviceReferences(payload, knownDeviceIds: knownDeviceIds);
