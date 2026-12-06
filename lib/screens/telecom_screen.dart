@@ -15,6 +15,15 @@ class TelecomScreen extends StatefulWidget {
 class _TelecomScreenState extends State<TelecomScreen> {
   String _phoneSearch = '';
   String _networkSearch = '';
+  final TextEditingController _phoneSearchController = TextEditingController();
+  final TextEditingController _networkSearchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _phoneSearchController.dispose();
+    _networkSearchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -46,13 +55,17 @@ class _TelecomScreenState extends State<TelecomScreen> {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
                         child: TextField(
+                          controller: _phoneSearchController,
                           onChanged: (value) => setState(() => _phoneSearch = value),
                           decoration: InputDecoration(
                             hintText: 'ابحث بالاسم أو الرقم أو القسم أو المكتب...',
                             prefixIcon: const Icon(Icons.search),
                             suffixIcon: _phoneSearch.isEmpty ? null : IconButton(
                               tooltip: 'مسح البحث',
-                              onPressed: () => setState(() => _phoneSearch = ''),
+                              onPressed: () {
+                                _phoneSearchController.clear();
+                                setState(() => _phoneSearch = '');
+                              },
                               icon: const Icon(Icons.close),
                             ),
                             isDense: true,
@@ -112,13 +125,17 @@ class _TelecomScreenState extends State<TelecomScreen> {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
                         child: TextField(
+                          controller: _networkSearchController,
                           onChanged: (value) => setState(() => _networkSearch = value),
                           decoration: InputDecoration(
                             hintText: 'ابحث باسم الشبكة أو النوع أو الموقع أو IP...',
                             prefixIcon: const Icon(Icons.search),
                             suffixIcon: _networkSearch.isEmpty ? null : IconButton(
                               tooltip: 'مسح البحث',
-                              onPressed: () => setState(() => _networkSearch = ''),
+                              onPressed: () {
+                                _networkSearchController.clear();
+                                setState(() => _networkSearch = '');
+                              },
                               icon: const Icon(Icons.close),
                             ),
                             isDense: true,
