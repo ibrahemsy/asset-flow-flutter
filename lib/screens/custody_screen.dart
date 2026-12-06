@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../providers/app_provider.dart';
 import '../utils/app_theme.dart';
 import '../utils/app_icons.dart';
+import '../utils/device_lookup.dart';
 
 class CustodyScreen extends StatefulWidget {
   const CustodyScreen({super.key});
@@ -343,6 +344,7 @@ class _CustodyScreenState extends State<CustodyScreen> {
     final serialCtrl = TextEditingController();
     final barcodeCtrl = TextEditingController();
     final qtyCtrl = TextEditingController(text: '1');
+    Device? selectedDevice;
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
@@ -361,6 +363,15 @@ class _CustodyScreenState extends State<CustodyScreen> {
               helperText: 'ضع المؤشر هنا ثم امسح بقارئ USB أو أدخل الرمز يدوياً',
               prefixIcon: Icon(Icons.qr_code_scanner_rounded),
             ),
+            onChanged: (value) {
+              final match = findDeviceByScannedCode(app.devices, value);
+              selectedDevice = match;
+              if (match != null) {
+                nameCtrl.text = match.name;
+                serialCtrl.text = match.serialNumber;
+              }
+              setModal(() {});
+            },
           ),
           const SizedBox(height: 8),
           TextField(controller: qtyCtrl, decoration: const InputDecoration(labelText: 'الكمية'), keyboardType: TextInputType.number),
@@ -384,6 +395,7 @@ class _CustodyScreenState extends State<CustodyScreen> {
               returnDetails: '',
               custodyNumber: card.cardNumber,
               returnDate: '',
+              deviceId: selectedDevice?.id,
               balance: int.tryParse(qtyCtrl.text) ?? 1,
               notes: '',
             );
