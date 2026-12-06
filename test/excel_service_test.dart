@@ -328,4 +328,33 @@ void main() {
     });
   });
 
+  group('Excel device category round-trip', () {
+    test('preserves every Arabic device category label on import', () {
+      for (final category in DeviceCategory.values) {
+        final workbook = Excel.createExcel();
+        final sheet = workbook['الأجهزة'];
+        workbook.delete('Sheet1');
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 0)).value =
+            TextCellValue('اسم الجهاز');
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: 0)).value =
+            TextCellValue('التصنيف');
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 1)).value =
+            TextCellValue('جهاز ' + category.name);
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: 1)).value =
+            TextCellValue(category.labelAr);
+
+        final result = ExcelService().importDevicesFromBytes(
+          Uint8List.fromList(workbook.encode()!),
+        );
+
+        expect(result.success, isTrue, reason: category.name);
+        expect(
+          result.items.single.category,
+          category,
+          reason: 'يجب الحفاظ على تصنيف ' + category.labelAr,
+        );
+      }
+    });
+  });
+
 }
