@@ -32,6 +32,7 @@ class MovementsScreen extends StatelessWidget {
                       child: const Icon(Icons.swap_horiz, color: AppTheme.accent),
                     ),
                     title: Text(m.deviceName, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    onTap: () => _showForm(context, app, existing: m),
                     subtitle: Text('${m.type.labelAr}\nمن: ${m.fromEntity} → إلى: ${m.toEntity}'),
                     isThreeLine: true,
                     trailing: Row(
@@ -92,14 +93,16 @@ class MovementsScreen extends StatelessWidget {
     );
   }
 
-  void _showForm(BuildContext context, AppProvider app) {
-    final refCtrl = TextEditingController();
-    final fromCtrl = TextEditingController();
-    final toCtrl = TextEditingController();
-    final reasonCtrl = TextEditingController();
-    final barcodeCtrl = TextEditingController();
-    MovementType type = MovementType.handover;
-    Device? selectedDevice;
+  void _showForm(BuildContext context, AppProvider app, {Movement? existing}) {
+    final refCtrl = TextEditingController(text: existing?.referenceNumber ?? '');
+    final fromCtrl = TextEditingController(text: existing?.fromEntity ?? '');
+    final toCtrl = TextEditingController(text: existing?.toEntity ?? '');
+    final reasonCtrl = TextEditingController(text: existing?.reason ?? '');
+    final barcodeCtrl = TextEditingController(text: existing?.barcode ?? '');
+    MovementType type = existing?.type ?? MovementType.handover;
+    Device? selectedDevice = existing == null
+        ? null
+        : app.devices.where((device) => device.id == existing.deviceId).firstOrNull;
 
     showModalBottomSheet(
       context: context,
@@ -115,7 +118,7 @@ class MovementsScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('سند حركة جديد', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
+                  Text(existing == null ? 'سند حركة جديد' : 'تعديل سند الحركة', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
                   const SizedBox(height: 16),
                   TextField(controller: refCtrl, decoration: const InputDecoration(labelText: 'رقم السند *')),
                   const SizedBox(height: 10),
@@ -186,22 +189,24 @@ class MovementsScreen extends StatelessWidget {
                   const SizedBox(height: 20),
                   ElevatedButton(
                     onPressed: () async {
-                      if (refCtrl.text.trim().isEmpty || selectedDevice == null) return;
+                      if (refCtrl.text.trim().isEmpty || (selectedDevice == null && existing == null)) return;
                       final now = DateTime.now().toIso8601String();
                       final m = Movement(
-                        id: const Uuid().v4(),
+                        id: existing?.id ?? const Uuid().v4(),
                         referenceNumber: refCtrl.text.trim(),
                         type: type,
-                        deviceId: selectedDevice!.id,
-                        deviceName: selectedDevice!.name,
-                        serialNumber: selectedDevice!.serialNumber,
-                        barcode: selectedDevice!.barcode,
+                        deviceId: selectedDevice?.id ?? existing!.deviceId,
+                        deviceName: selectedDevice?.name ?? existing!.deviceName,
+                        serialNumber: selectedDevice?.serialNumber ?? existing!.serialNumber,
+                        barcode: selectedDevice?.barcode.isNotEmpty == true
+                            ? selectedDevice!.barcode
+                            : (barcodeCtrl.text.trim().isNotEmpty ? barcodeCtrl.text.trim() : existing?.barcode),
                         fromEntity: fromCtrl.text.trim(),
                         toEntity: toCtrl.text.trim(),
                         executorName: app.currentUserName,
-                        date: now.split('T').first,
+                        date: existing?.date ?? now.split('T').first,
                         reason: reasonCtrl.text.trim(),
-                        createdAt: now,
+                        createdAt: existing?.createdAt ?? now,
                       );
                       final msg = await app.saveMovement(m);
                       if (context.mounted) {
@@ -216,7 +221,7 @@ class MovementsScreen extends StatelessWidget {
                         );
                       }
                     },
-                    child: const Text('حفظ السند'),
+                    child: Text(existing == null ? 'حفظ السند' : 'حفظ التعديلات'),
                   ),
                   const SizedBox(height: 20),
                 ],
