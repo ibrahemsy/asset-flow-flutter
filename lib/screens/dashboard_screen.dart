@@ -42,7 +42,7 @@ class DashboardScreen extends StatelessWidget {
                 ),
                 const Spacer(),
                 if (app.isHeadOfDept)
-                  const IconChip(icon: Icons.verified_rounded, label: 'رئيس', color: AppTheme.success)
+                  const IconChip(icon: Icons.people_alt_rounded, label: 'مستخدم مشترك', color: AppTheme.primary)
                 else
                   const IconChip(icon: Icons.engineering_rounded, label: 'فني', color: AppTheme.primary),
               ],
