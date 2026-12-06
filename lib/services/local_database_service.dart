@@ -597,9 +597,10 @@ class LocalDatabaseService {
     final previous = File('$targetPath.before_restore_$stamp');
 
     // Copy first, then validate the staged database before touching live data.
-    await source.copy(staging.path);
+    // Keep the copy inside the guarded block so a failed/partial copy is cleaned up.
     Database? candidate;
     try {
+      await source.copy(staging.path);
       candidate = await databaseFactory.openDatabase(
         staging.path,
         options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
