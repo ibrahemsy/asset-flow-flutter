@@ -31,9 +31,9 @@ flutter build windows --release
 
 الإصدارات: https://github.com/ibrahemsy/asset-flow-flutter/releases
 
-أحدث حزمة اجتازت التحليل والاختبارات وبناء Windows وفحص ZIP: [Windows Preview 198](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.198). [تنزيل ZIP مباشرة](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.198/Asset-Flow-Windows-Local-SQLite.zip).
+أحدث حزمة اجتازت التحليل والاختبارات وبناء Windows وفحص ZIP: [Windows Preview 198](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.206). [تنزيل ZIP مباشرة](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.206/Asset-Flow-Windows-Local-SQLite.zip).
 
-حزمة Preview 198 مبنية من الالتزام `52f0139dcef7fe049cb0544ab2f0e9a424a6341a`، واجتازت 123 اختباراً آلياً والتحليل الثابت وبناء Windows والتحقق من محتويات ZIP. هذا لا يثبت وحده أن البرنامج اختُبر على جهاز Windows فعلي.
+حزمة Preview 198 مبنية من الالتزام `86a9c8544b39ff8a237304e2df98b3c8c379e17e`، واجتازت 127 اختباراً آلياً والتحليل الثابت وبناء Windows والتحقق من محتويات ZIP. هذا لا يثبت وحده أن البرنامج اختُبر على جهاز Windows فعلي.
 
 نجاح التحليل والاختبارات وحده لا يثبت أن البرنامج اختُبر على جهاز Windows فعلي.
 
@@ -88,5 +88,15 @@ flutter build windows --release
 راجع [دليل ترحيل البيانات إلى SQLite المحلية](docs/LOCAL_DATA_MIGRATION_RUNBOOK.md) لمعرفة ترتيب استيراد الأجهزة والعهدة والحركات والصيانة والهواتف والشبكات والسويتشات، وكيفية التحقق من الأعداد والعلاقات وحفظ نسخة رجوع.
 
 
-**سلامة ملف التنزيل (Preview 198):** الحجم `14,353,294` بايت، وبصمة SHA-256:
-`022be2af53461cbeb2712f45eff77e952aac6d2b7faf1a459c74ce2764bb438b`
+**سلامة ملف التنزيل (Preview 198):** الحجم `14,354,917` بايت، وبصمة SHA-256:
+`c8cf53ad007e1a2de41ce1eaa82b11a8dc64f59bd8eb64bc3e0a6b1ec8c6143f`
+
+
+## أحدث حزمة تم التحقق منها — Preview 206
+
+- [Windows Preview 206](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.206)
+- [تنزيل ZIP](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.206/Asset-Flow-Windows-Local-SQLite.zip)
+- commit: `86a9c8544b39ff8a237304e2df98b3c8c379e17e`.
+- اجتاز 127 اختباراً آلياً، والتحليل الثابت، وبناء Windows وفحص ZIP.
+- الحجم: `14,354,917` بايت. SHA-256: `c8cf53ad007e1a2de41ce1eaa82b11a8dc64f59bd8eb64bc3e0a6b1ec8c6143f`.
+- لا تزال اختبارات التشغيل اليدوي والماسح USB والاستعادة وترحيل العينة مطلوبة قبل اعتماد الإنتاج.
