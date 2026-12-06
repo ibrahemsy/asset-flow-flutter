@@ -521,10 +521,10 @@ class ExcelService {
           (mapping['officeLocation'] ?? '').toString(),
           (mapping['deviceId'] ?? '').toString(),
           linked?.name ?? (mapping['connectedDevice'] ?? '').toString(),
-          linked?.serialNumber ?? '',
-          linked?.ipAddress ?? '',
+          linked?.serialNumber ?? (mapping['serialNumber'] ?? mapping['serial_number'] ?? '').toString(),
+          linked?.ipAddress ?? (mapping['ipAddress'] ?? mapping['ip_address'] ?? '').toString(),
           connection,
-          (mapping['connectedDevice'] ?? '').toString(),
+          (mapping['deviceDescription'] ?? mapping['device_description'] ?? mapping['connectedDevice'] ?? '').toString(),
           (mapping['notes'] ?? '').toString(),
         ];
         for (var col = 0; col < values.length; col++) {
@@ -1206,18 +1206,26 @@ class ExcelService {
         final office = cell(row, ['المكتب / الموقع', 'المكتب', 'office location']);
         final deviceId = cell(row, ['معرّف الجهاز', 'device id', 'deviceid']);
         final deviceName = cell(row, ['اسم الجهاز', 'device name']);
+        final serialNumber = cell(row, ['الرقم التسلسلي', 'serial number', 'serialnumber']);
+        final ipAddress = cell(row, ['ip', 'عنوان ip', 'عنوان الجهاز', 'ip address', 'ipaddress']);
+        final deviceDescription = cell(row, ['وصف الجهاز', 'device description', 'description']);
         final connectionText = cell(row, ['نوع الاتصال', 'connection type']).toLowerCase();
         final connectionType = connectionText.contains('خارجي') || connectionText.contains('external')
             ? 'external'
             : connectionText.contains('آخر') || connectionText.contains('other') ? 'other' : 'internal';
         final notes = cell(row, ['ملاحظات المنفذ', 'notes']);
-        if (port.isNotEmpty || point.isNotEmpty || office.isNotEmpty || deviceId.isNotEmpty || deviceName.isNotEmpty || notes.isNotEmpty) {
+        if (port.isNotEmpty || point.isNotEmpty || office.isNotEmpty ||
+            deviceId.isNotEmpty || deviceName.isNotEmpty || serialNumber.isNotEmpty ||
+            ipAddress.isNotEmpty || deviceDescription.isNotEmpty || notes.isNotEmpty) {
           (record['portMappings'] as List<Map<String, dynamic>>).add({
             'portNumber': port,
             'pointNumber': point,
             'officeLocation': office,
             'deviceId': deviceId,
             'connectedDevice': deviceName,
+            'serialNumber': serialNumber,
+            'ipAddress': ipAddress,
+            'deviceDescription': deviceDescription,
             'connectionType': connectionType,
             'notes': notes,
           });
