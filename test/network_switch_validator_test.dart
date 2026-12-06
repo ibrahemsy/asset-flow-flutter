@@ -121,5 +121,34 @@ void main() {
         throwsArgumentError,
       );
     });
+
+    test('rejects switch ports linked to missing inventory devices', () {
+      expect(
+        () => validateSwitchDeviceReferences(
+          {
+            'portMappings': [
+              {'portNumber': '1', 'deviceId': 'missing-device'},
+            ],
+          },
+          knownDeviceIds: {'known-device'},
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('allows unassigned ports and valid inventory device references', () {
+      expect(
+        () => validateSwitchDeviceReferences(
+          {
+            'portMappings': [
+              {'portNumber': '1', 'deviceId': 'known-device'},
+              {'portNumber': '', 'deviceId': ''},
+            ],
+          },
+          knownDeviceIds: {'known-device'},
+        ),
+        returnsNormally,
+      );
+    });
   });
 }
