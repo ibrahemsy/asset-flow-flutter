@@ -81,6 +81,18 @@ class CatalogService {
     if (itemNames.add(name.trim())) await _persist();
   }
 
+  /// Rebuilds item-name suggestions from all saved custody cards.
+  Future<void> syncFromCustodyCards(List<CustodyCard> cards) async {
+    var changed = false;
+    for (final card in cards) {
+      for (final item in card.items) {
+        final name = item.name.trim();
+        if (name.isNotEmpty && itemNames.add(name)) changed = true;
+      }
+    }
+    if (changed) await _persist();
+  }
+
   /// مزامنة من قائمة أجهزة موجودة
   Future<void> syncFromDevices(List<Device> devices) async {
     var changed = false;
