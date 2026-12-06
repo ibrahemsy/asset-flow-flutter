@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../models/models.dart';
+import '../utils/network_switch_validator.dart';
 
 class LocalUser {
   final String id;
@@ -149,7 +150,7 @@ class LocalDatabaseService {
         if (actionType.startsWith('delete')) {
           await _delete(table, id, executor: txn);
         } else {
-          if (table == 'network_switches') _validateSwitch(payload);
+          if (table == 'network_switches') validateNetworkSwitch(payload);
           await _save(table, id, payload, executor: txn);
         }
         await _audit(title, table, id, details, executor: txn);
@@ -167,31 +168,7 @@ class LocalDatabaseService {
     }
   }
 
-  void _validateSwitch(Map<String, dynamic> item) {
-    final maxPorts = int.tryParse((item['portsCount'] ?? item['ports_count'] ?? '').toString());
-    if (maxPorts == null || maxPorts < 1) throw ArgumentError('عدد منافذ السويتش غير صالح');
-    final seenPorts = <int>{};
-    final seenDevices = <String>{};
-    final mappings = item['portMappings'] ?? item['port_mappings'];
-    if (mappings is! List) return;
-    for (final raw in mappings) {
-      if (raw is! Map) continue;
-      final m = Map<String, dynamic>.from(raw);
-      final rawPort = (m['portNumber'] ?? m['port_number'] ?? '').toString().trim();
-      final device = (m['deviceId'] ?? m['device_id'] ?? '').toString().trim();
-      // Empty port numbers are allowed so devices can be registered before
-      // their physical switch port has been assigned.
-      if (rawPort.isNotEmpty) {
-        final port = int.tryParse(rawPort);
-        if (port == null || port < 1 || port > maxPorts || !seenPorts.add(port)) {
-          throw ArgumentError('أرقام المنافذ يجب أن تكون صحيحة وغير مكررة وضمن عدد منافذ السويتش');
-        }
-      }
-      if (device.isNotEmpty && !seenDevices.add(device)) {
-        throw ArgumentError('لا يمكن ربط الجهاز نفسه بأكثر من منفذ');
-      }
-    }
-  }
+
 
   Future<List<Device>> fetchDevices() async => (await _all('devices')).map((m) => Device.fromMap(m, m['id'].toString())).toList();
   Future<List<CustodyCard>> fetchCustodyCards() async => (await _all('custody_cards')).map((m) => CustodyCard.fromMap(m, m['id'].toString())).toList();
@@ -226,7 +203,7 @@ class LocalDatabaseService {
           executor: txn,
         );
       } else {
-        if (req.targetCollection == 'network_switches') _validateSwitch(req.payload);
+        if (req.targetCollection == 'network_switches') validateNetworkSwitch(req.payload);
         await _save(req.targetCollection, req.targetDocId ?? req.id, req.payload, executor: txn);
       }
       final updated = req.toMap()
