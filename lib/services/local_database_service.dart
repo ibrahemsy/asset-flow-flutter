@@ -89,16 +89,25 @@ class LocalDatabaseService {
   Future<String?> currentAppRole() async => 'admin';
   Future<bool> isSystemAdmin() async => true;
 
-  Future<void> _save(String bucket, String id, Map<String, dynamic> value) async {
+  Future<void> _save(
+    String bucket,
+    String id,
+    Map<String, dynamic> value, {
+    DatabaseExecutor? executor,
+  }) async {
     final data = Map<String, dynamic>.from(value)..['id'] = id;
-    await _db.insert('records', {
+    await (executor ?? _db).insert('records', {
       'bucket': bucket, 'id': id, 'payload': jsonEncode(data),
       'updated_at': DateTime.now().toIso8601String(),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
-  Future<void> _delete(String bucket, String id) async {
-    await _db.delete('records', where: 'bucket = ? AND id = ?', whereArgs: [bucket, id]);
+  Future<void> _delete(String bucket, String id, {DatabaseExecutor? executor}) async {
+    await (executor ?? _db).delete(
+      'records',
+      where: 'bucket = ? AND id = ?',
+      whereArgs: [bucket, id],
+    );
   }
 
   Future<List<Map<String, dynamic>>> _all(String bucket) async {
@@ -106,13 +115,19 @@ class LocalDatabaseService {
     return rows.map((r) => Map<String, dynamic>.from(jsonDecode(r['payload']! as String) as Map)).toList();
   }
 
-  Future<void> _audit(String action, String entity, String id, String details) async {
+  Future<void> _audit(
+    String action,
+    String entity,
+    String id,
+    String details, {
+    DatabaseExecutor? executor,
+  }) async {
     final entry = AuditLog(
       id: 'log_' + DateTime.now().microsecondsSinceEpoch.toString(),
       action: action, entity: entity, entityId: id, userName: userName,
       userEmail: userEmail ?? '', timestamp: DateTime.now().toIso8601String(), details: details,
     );
-    await _save('audit_logs', entry.id, entry.toMap());
+    await _save('audit_logs', entry.id, entry.toMap(), executor: executor);
   }
 
   Future<void> submitOrCommit({
@@ -124,13 +139,15 @@ class LocalDatabaseService {
     final id = (payload['id'] ?? targetDocId ?? '').toString();
     if (id.isEmpty) throw ArgumentError('معرّف السجل مفقود');
     if (_currentUser!.role == 'admin') {
-      if (actionType.startsWith('delete')) {
-        await _delete(table, id);
-      } else {
-        if (table == 'network_switches') _validateSwitch(payload);
-        await _save(table, id, payload);
-      }
-      await _audit(title, table, id, details);
+      await _db.transaction((txn) async {
+        if (actionType.startsWith('delete')) {
+          await _delete(table, id, executor: txn);
+        } else {
+          if (table == 'network_switches') _validateSwitch(payload);
+          await _save(table, id, payload, executor: txn);
+        }
+        await _audit(title, table, id, details, executor: txn);
+      });
     } else {
       final req = PendingRequest(
         id: 'req_' + DateTime.now().microsecondsSinceEpoch.toString(),
@@ -195,31 +212,53 @@ class LocalDatabaseService {
   Future<void> deleteNetworkSwitch(String id, String name) => submitOrCommit(table:'network_switches', actionType:'delete_network_switch', title:'حذف سويتش شبكة', details:name, payload:{'id':id});
 
   Future<void> approveRequest(PendingRequest req) async {
-    // All local workstation users have full permissions.
-    if (req.actionType.startsWith('delete')) {
-      await _delete(req.targetCollection, req.targetDocId ?? req.payload['id']?.toString() ?? '');
-    } else {
-      if (req.targetCollection == 'network_switches') _validateSwitch(req.payload);
-      await _save(req.targetCollection, req.targetDocId ?? req.id, req.payload);
-    }
-    final updated = req.toMap()..['status']='approved'..['reviewedAt']=DateTime.now().toIso8601String()..['reviewedBy']=userName;
-    await _save('pending_requests', req.id, updated);
-    await _audit('اعتماد طلب', req.targetCollection, req.targetDocId ?? req.id, req.details);
+    await _db.transaction((txn) async {
+      if (req.actionType.startsWith('delete')) {
+        await _delete(
+          req.targetCollection,
+          req.targetDocId ?? req.payload['id']?.toString() ?? '',
+          executor: txn,
+        );
+      } else {
+        if (req.targetCollection == 'network_switches') _validateSwitch(req.payload);
+        await _save(req.targetCollection, req.targetDocId ?? req.id, req.payload, executor: txn);
+      }
+      final updated = req.toMap()
+        ..['status'] = 'approved'
+        ..['reviewedAt'] = DateTime.now().toIso8601String()
+        ..['reviewedBy'] = userName;
+      await _save('pending_requests', req.id, updated, executor: txn);
+      await _audit('اعتماد طلب', req.targetCollection, req.targetDocId ?? req.id, req.details, executor: txn);
+    });
   }
 
   Future<void> rejectRequest(String id, String reason) async {
-    // All local workstation users have full permissions.
-    final rows = await _all('pending_requests');
-    final found = rows.where((r) => r['id'] == id).firstOrNull;
-    if (found == null) throw StateError('الطلب غير موجود');
-    if (found['status'] != 'pending') throw StateError('تمت مراجعة هذا الطلب مسبقاً');
-    found['status'] = 'rejected';
-    found['reviewedAt'] = DateTime.now().toIso8601String();
-    found['reviewedBy'] = userName;
-    found['rejectionReason'] = reason.trim();
-    await _save('pending_requests', id, found);
-    await _audit('رفض طلب', found['targetCollection']?.toString() ?? 'pending_requests', id, reason.trim());
+    await _db.transaction((txn) async {
+      final rows = await txn.query('records', where: 'bucket = ?', whereArgs: ['pending_requests']);
+      final matches = rows.where((row) {
+        final decoded = jsonDecode(row['payload']! as String) as Map;
+        return decoded['id'] == id;
+      }).toList();
+      if (matches.isEmpty) throw StateError('الطلب غير موجود');
+      final found = Map<String, dynamic>.from(
+        jsonDecode(matches.first['payload']! as String) as Map,
+      );
+      if (found['status'] != 'pending') throw StateError('تمت مراجعة هذا الطلب مسبقاً');
+      found['status'] = 'rejected';
+      found['reviewedAt'] = DateTime.now().toIso8601String();
+      found['reviewedBy'] = userName;
+      found['rejectionReason'] = reason.trim();
+      await _save('pending_requests', id, found, executor: txn);
+      await _audit(
+        'رفض طلب',
+        found['targetCollection']?.toString() ?? 'pending_requests',
+        id,
+        reason.trim(),
+        executor: txn,
+      );
+    });
   }
+
 
 
   Future<List<LocalUser>> fetchUsers() async {
