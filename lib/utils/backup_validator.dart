@@ -101,8 +101,12 @@ String? validateAssetFlowBackupRecords(
     // The payload ID must exactly match the SQLite primary key. Trimming here
     // would accept a crafted backup whose row key and decoded model identity
     // differ, causing later lookups/updates to target a different record.
-    final payloadId = (decoded['id'] ?? '').toString();
-    if (payloadId != (row['id'] ?? '').toString()) {
+    final payloadId = decoded['id'];
+    final sqliteId = row['id'];
+    // IDs in the application model are strings. Do not coerce JSON numbers,
+    // booleans, or other values to text: a crafted backup must preserve both
+    // the exact identity value and its type.
+    if (payloadId is! String || payloadId != (sqliteId ?? '').toString()) {
       return 'معرّف السجل رقم $rowNumber لا يطابق معرّفه داخل البيانات';
     }
   }
