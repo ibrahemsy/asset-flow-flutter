@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../services/catalog_service.dart';
 import '../services/excel_service.dart';
 import '../services/local_database_service.dart';
+import '../utils/local_workspace_policy.dart';
 
 class AppProvider extends ChangeNotifier {
   final LocalDatabaseService _local = LocalDatabaseService();
@@ -35,8 +36,9 @@ class AppProvider extends ChangeNotifier {
 
   bool get isLoggedIn => true;
   String get currentUserName => currentUser?.displayName ?? 'مستخدم مشترك';
-  bool get isHeadOfDept => true;
-  bool get isSystemAdmin => true;
+  bool get isHeadOfDept => LocalWorkspacePolicy.isHeadOfDept;
+  bool get isSystemAdmin => LocalWorkspacePolicy.isSystemAdmin;
+  bool get isSharedWorkstation => LocalWorkspacePolicy.isSharedWorkstation;
   bool get isSupabaseBackend => false;
   String get storageModeLabel => 'قاعدة بيانات محلية SQLite';
 
@@ -76,7 +78,7 @@ class AppProvider extends ChangeNotifier {
       ]);
       final role = results[0] as String?;
       _isAdmin = results[1] as bool;
-      currentRole = role == 'admin' ? UserRoleType.director : UserRoleType.technician;
+      currentRole = LocalWorkspacePolicy.currentRole;
       devices = results[2] as List<Device>;
       custodyCards = results[3] as List<CustodyCard>;
       movements = results[4] as List<Movement>;
