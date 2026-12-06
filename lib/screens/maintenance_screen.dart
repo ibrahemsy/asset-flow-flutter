@@ -34,10 +34,20 @@ class MaintenanceScreen extends StatelessWidget {
                     title: Text(t.deviceName, style: const TextStyle(fontWeight: FontWeight.w600)),
                     subtitle: Text('${t.faultDescription}\n${t.status.labelAr} • ${t.reportDate}'),
                     isThreeLine: true,
-                    trailing: Chip(
-                      label: Text(t.priority.labelAr, style: const TextStyle(fontSize: 11)),
-                      backgroundColor: _priorityColor(t.priority).withOpacity(0.12),
-                      padding: EdgeInsets.zero,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Chip(
+                          label: Text(t.priority.labelAr, style: const TextStyle(fontSize: 11)),
+                          backgroundColor: _priorityColor(t.priority).withOpacity(0.12),
+                          padding: EdgeInsets.zero,
+                        ),
+                        IconButton(
+                          tooltip: 'حذف بلاغ الصيانة',
+                          icon: const Icon(Icons.delete_outline_rounded, color: AppTheme.danger),
+                          onPressed: () => _confirmDelete(context, app, t),
+                        ),
+                      ],
                     ),
                   ),
                 );
@@ -47,6 +57,34 @@ class MaintenanceScreen extends StatelessWidget {
         onPressed: () => _showForm(context, app),
         icon: const Icon(Icons.add),
         label: const Text('بلاغ صيانة جديد'),
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete(BuildContext context, AppProvider app, MaintenanceTicket ticket) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('حذف بلاغ الصيانة؟'),
+        content: Text('سيتم حذف البلاغ رقم ${ticket.ticketNumber} نهائياً من قاعدة البيانات المحلية.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.danger),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final message = await app.deleteTicket(ticket.id);
+    if (!context.mounted) return;
+    final failed = message != null && message.startsWith('خطأ:');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message ?? 'تم حذف بلاغ الصيانة وتسجيل العملية في سجل التدقيق'),
+        backgroundColor: failed ? AppTheme.danger : null,
       ),
     );
   }
