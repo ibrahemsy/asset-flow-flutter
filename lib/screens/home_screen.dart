@@ -179,7 +179,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  'صلاحيات كاملة',
+                                  'مستخدم مشترك',
                                   style: TextStyle(
                                     fontSize: 11,
                                     color: app.isHeadOfDept ? AppTheme.success : AppTheme.primary,
@@ -261,7 +261,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     CircularProgressIndicator(color: AppTheme.primary),
                     SizedBox(height: 12),
-                    Text('جارٍ التحميل...', style: TextStyle(color: AppTheme.textSecondary)),
+                    Text('جارٍ تحميل البيانات المحلية...', style: TextStyle(color: AppTheme.textSecondary)),
                   ],
                 ),
               )
@@ -272,10 +272,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.cloud_off_rounded, size: 52, color: AppTheme.danger),
+                          const Icon(Icons.storage_rounded, size: 52, color: AppTheme.danger),
                           const SizedBox(height: 16),
                           const Text(
-                            'تعذر تحميل بيانات النظام',
+                            'تعذر تحميل قاعدة البيانات المحلية',
                             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                             textAlign: TextAlign.center,
                           ),
