@@ -75,6 +75,19 @@ void main() {
       );
     });
 
+    test('rejects more port mappings than the physical switch capacity even when ports are unassigned', () {
+      expect(
+        () => validateNetworkSwitch({
+          'portsCount': 8,
+          'portMappings': List.generate(
+            9,
+            (index) => {'portNumber': '', 'deviceId': 'pc-$index'},
+          ),
+        }),
+        throwsArgumentError,
+      );
+    });
+
     test('rejects duplicate port numbers', () {
       expect(
         () => validateNetworkSwitch({
