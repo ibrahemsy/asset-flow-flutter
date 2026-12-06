@@ -512,6 +512,10 @@ class LocalDatabaseService {
       if (validationError != null) throw FormatException(validationError);
       await candidate.rawQuery('SELECT bucket, id, payload, updated_at FROM records LIMIT 1');
     } catch (_) {
+      // On Windows an open SQLite handle can prevent deleting the staging file.
+      // Close the candidate database before cleaning up the rejected backup.
+      await candidate?.close();
+      candidate = null;
       if (await staging.exists()) await staging.delete();
       rethrow;
     } finally {
