@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:asset_flow_flutter/services/excel_service.dart';
+import 'package:asset_flow_flutter/models/models.dart';
 
 void main() {
   group('Excel import identity preservation', () {
@@ -249,6 +250,51 @@ void main() {
       final result = ExcelService().importNetworksFromBytes(Uint8List.fromList(workbook.encode()!));
       expect(result.success, isFalse);
       expect(result.items, isEmpty);
+    });
+  });
+
+  group('Audit history Excel export', () {
+    test('exports all audit fields and retains one row per event', () {
+      final logs = [
+        AuditLog(
+          id: 'audit-001',
+          action: 'حذف سند حركة',
+          entity: 'movement',
+          entityId: 'movement-001',
+          userName: 'مستخدم محلي',
+          userEmail: '',
+          timestamp: '2026-12-06T08:30:00.000Z',
+          details: 'حذف سند الحركة MV-001',
+        ),
+        AuditLog(
+          id: 'audit-002',
+          action: 'تعديل جهاز',
+          entity: 'device',
+          entityId: 'device-002',
+          userName: 'مستخدم محلي',
+          userEmail: '',
+          timestamp: '2026-12-06T08:31:00.000Z',
+          details: 'تحديث بيانات الجهاز',
+        ),
+      ];
+
+      final bytes = ExcelService().buildAuditLogsWorkbookBytes(logs);
+      final workbook = Excel.decodeBytes(bytes);
+      final sheet = workbook.tables['سجل التدقيق'];
+
+      expect(sheet, isNotNull);
+      expect(sheet!.maxRows, 3);
+      expect(sheet.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 1)).value.toString(), contains('audit-001'));
+      expect(sheet.cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: 1)).value.toString(), contains('حذف سند حركة'));
+      expect(sheet.cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: 2)).value.toString(), contains('device-002'));
+      expect(sheet.cell(CellIndex.indexByColumnRow(columnIndex: 7, rowIndex: 2)).value.toString(), contains('تحديث بيانات الجهاز'));
+    });
+
+    test('exports a valid workbook when the audit history is empty', () {
+      final bytes = ExcelService().buildAuditLogsWorkbookBytes([]);
+      final workbook = Excel.decodeBytes(bytes);
+      expect(workbook.tables['سجل التدقيق'], isNotNull);
+      expect(workbook.tables['سجل التدقيق']!.maxRows, 1);
     });
   });
 
