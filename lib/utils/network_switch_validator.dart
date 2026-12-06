@@ -48,3 +48,21 @@ void validateNetworkSwitch(
     }
   }
 }
+
+/// Ensures every non-empty device reference on a switch port points to an
+/// existing inventory device. Unassigned ports remain valid.
+void validateSwitchDeviceReferences(
+  Map<String, dynamic> item, {
+  required Set<String> knownDeviceIds,
+}) {
+  final mappings = item['portMappings'] ?? item['port_mappings'];
+  if (mappings is! List) return;
+  for (var index = 0; index < mappings.length; index++) {
+    final raw = mappings[index];
+    if (raw is! Map) continue; // Shape validation is handled by validateNetworkSwitch.
+    final deviceId = (raw['deviceId'] ?? raw['device_id'] ?? '').toString().trim();
+    if (deviceId.isNotEmpty && !knownDeviceIds.contains(deviceId)) {
+      throw ArgumentError('الجهاز المرتبط بالمنفذ رقم ${index + 1} غير موجود في سجل الأجهزة: $deviceId');
+    }
+  }
+}
