@@ -3,62 +3,100 @@ import 'package:asset_flow_flutter/utils/backup_validator.dart';
 
 void main() {
   group('Asset Flow SQLite backup validation', () {
-    const tables = ['records', 'app_meta', 'users'];
-    const columns = ['bucket', 'id', 'payload', 'updated_at'];
+    const v2Tables = ['records', 'app_meta', 'users', 'catalog_entries'];
+    const legacyTables = ['records', 'app_meta', 'users'];
+    const recordColumns = ['bucket', 'id', 'payload', 'updated_at'];
+    const appMetaColumns = ['key', 'value'];
+    const userColumns = [
+      'id',
+      'email',
+      'display_name',
+      'role',
+      'salt',
+      'password_hash',
+      'created_at',
+    ];
+    const catalogColumns = ['category', 'value'];
 
-    test('accepts a healthy database with required tables and columns', () {
-      expect(
-        validateAssetFlowBackupSchema(
-          integrityResult: 'ok',
-          tableNames: tables,
-          recordColumns: columns,
-        ),
-        isNull,
+    String? validate({
+      String integrity = 'ok',
+      List<String> tables = v2Tables,
+      List<String> records = recordColumns,
+      List<String> meta = appMetaColumns,
+      List<String> users = userColumns,
+      List<String> catalog = catalogColumns,
+      int version = 2,
+    }) {
+      return validateAssetFlowBackupSchema(
+        integrityResult: integrity,
+        tableNames: tables,
+        recordColumns: records,
+        appMetaColumns: meta,
+        userColumns: users,
+        catalogColumns: catalog,
+        schemaVersion: version,
       );
+    }
+
+    test('accepts a healthy current database with all required tables', () {
+      expect(validate(), isNull);
+    });
+
+    test('accepts a healthy legacy version 1 backup for automatic upgrade', () {
+      expect(validate(tables: legacyTables, version: 1), isNull);
     });
 
     test('rejects a database that fails SQLite integrity check', () {
       expect(
-        validateAssetFlowBackupSchema(
-          integrityResult: 'database disk image is malformed',
-          tableNames: tables,
-          recordColumns: columns,
-        ),
+        validate(integrity: 'database disk image is malformed'),
         contains('غير سليمة'),
       );
     });
 
     test('rejects a database missing a required application table', () {
       expect(
-        validateAssetFlowBackupSchema(
-          integrityResult: 'ok',
-          tableNames: ['records', 'app_meta'],
-          recordColumns: columns,
-        ),
+        validate(tables: ['records', 'app_meta']),
         contains('الجداول الأساسية'),
       );
     });
 
     test('rejects a database with an incomplete records table', () {
       expect(
-        validateAssetFlowBackupSchema(
-          integrityResult: 'ok',
-          tableNames: tables,
-          recordColumns: ['bucket', 'id', 'payload'],
-        ),
-        contains('غير مكتملة'),
+        validate(records: ['bucket', 'id', 'payload']),
+        contains('جدول السجلات'),
+      );
+    });
+
+    test('rejects an incomplete app metadata table', () {
+      expect(
+        validate(meta: ['key']),
+        contains('إعدادات التطبيق'),
+      );
+    });
+
+    test('rejects an incomplete users table', () {
+      expect(
+        validate(users: ['id', 'email', 'display_name']),
+        contains('جدول المستخدمين'),
+      );
+    });
+
+    test('rejects a version 2 backup missing its catalog table', () {
+      expect(
+        validate(tables: legacyTables),
+        contains('كتالوج المواد'),
+      );
+    });
+
+    test('rejects a version 2 backup with incomplete catalog columns', () {
+      expect(
+        validate(catalog: ['category']),
+        contains('جدول الكتالوج'),
       );
     });
 
     test('accepts uppercase SQLite integrity result', () {
-      expect(
-        validateAssetFlowBackupSchema(
-          integrityResult: 'OK',
-          tableNames: tables,
-          recordColumns: columns,
-        ),
-        isNull,
-      );
+      expect(validate(integrity: 'OK'), isNull);
     });
   });
 }
