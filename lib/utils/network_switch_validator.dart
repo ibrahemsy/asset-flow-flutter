@@ -1,3 +1,15 @@
+/// Selects the populated current or legacy mapping list without allowing an
+/// empty current alias to hide existing legacy assignments.
+dynamic _switchMappings(Map<String, dynamic> record) {
+  final current = record['portMappings'];
+  final legacy = record['port_mappings'];
+  if (current is List && current.isNotEmpty) return current;
+  if (legacy is List && legacy.isNotEmpty) return legacy;
+  if (current != null && current is! List) return current;
+  if (legacy != null && legacy is! List) return legacy;
+  return current ?? legacy;
+}
+
 /// Pure validation for switch port assignments, shared by persistence and tests.
 void validateNetworkSwitch(
   Map<String, dynamic> item, {
@@ -20,7 +32,7 @@ void validateNetworkSwitch(
     throw ArgumentError('عدد منافذ السويتش غير صالح');
   }
 
-  final mappings = item['portMappings'] ?? item['port_mappings'];
+  final mappings = _switchMappings(item);
   if (mappings == null) return;
   if (mappings is! List) {
     throw ArgumentError('قائمة توصيلات منافذ السويتش غير صالحة');
@@ -80,7 +92,7 @@ void validateDeviceAssignmentsAcrossSwitches(
   Iterable<Map<String, dynamic>> existingSwitches = const [],
 }) {
   final currentId = (item['id'] ?? '').toString().trim();
-  final candidateMappings = item['portMappings'] ?? item['port_mappings'];
+  final candidateMappings = _switchMappings(item);
   if (candidateMappings is! List) return;
 
   final candidateDeviceIds = <String>{};
@@ -95,7 +107,7 @@ void validateDeviceAssignmentsAcrossSwitches(
   for (final other in existingSwitches) {
     final otherId = (other['id'] ?? '').toString().trim();
     if (currentId.isNotEmpty && otherId == currentId) continue;
-    final otherMappings = other['portMappings'] ?? other['port_mappings'];
+    final otherMappings = _switchMappings(other);
     if (otherMappings is! List) continue;
     for (final raw in otherMappings) {
       if (raw is! Map) continue;
