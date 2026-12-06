@@ -210,6 +210,7 @@ class ExcelService {
     excel.delete('Sheet1');
 
     final headers = [
+      'معرّف السجل',
       'رقم السند',
       'نوع الحركة',
       'اسم الجهاز',
@@ -229,6 +230,7 @@ class ExcelService {
     for (var i = 0; i < movements.length; i++) {
       final m = movements[i];
       final values = [
+        m.id,
         m.referenceNumber,
         m.type.labelAr,
         m.deviceName,
@@ -257,6 +259,7 @@ class ExcelService {
     excel.delete('Sheet1');
 
     final headers = [
+      'معرّف السجل',
       'رقم البلاغ',
       'معرّف الجهاز',
       'اسم الجهاز',
@@ -280,6 +283,7 @@ class ExcelService {
     for (var i = 0; i < tickets.length; i++) {
       final t = tickets[i];
       final values = [
+        t.id,
         t.ticketNumber,
         t.deviceId ?? '',
         t.deviceName,
@@ -375,7 +379,7 @@ class ExcelService {
     // --- تفاصيل مواد العهدة ---
     final cardItemsSheet = excel['تفاصيل مواد العهدة'];
     final cardItemHeaders = [
-      'رقم البطاقة', 'اسم الموظف', 'م', 'اسم المادة', 'الوصف', 'الوحدة',
+      'معرّف المادة', 'رقم البطاقة', 'اسم الموظف', 'م', 'اسم المادة', 'الوصف', 'الوحدة',
       'الكمية', 'الرقم التسلسلي', 'الباركود', 'رمز المادة', 'الرصيد',
       'تفاصيل الاستلام', 'تاريخ الاستلام', 'تفاصيل الإرجاع', 'تاريخ الإرجاع',
       'ملاحظات',
@@ -388,7 +392,7 @@ class ExcelService {
     for (final card in cards) {
       for (final item in card.items) {
         final values = [
-          card.cardNumber, card.employeeName, item.no.toString(), item.name,
+          item.id, card.cardNumber, card.employeeName, item.no.toString(), item.name,
           item.description, item.unit, item.quantity.toString(), item.serialNumber,
           item.barcode, item.itemCode, item.balance.toString(), item.receiptDetails,
           item.receiptDate, item.returnDetails, item.returnDate, item.notes,
