@@ -32,6 +32,7 @@ class MaintenanceScreen extends StatelessWidget {
                       child: Icon(Icons.build, color: _priorityColor(t.priority)),
                     ),
                     title: Text(t.deviceName, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    onTap: () => _showForm(context, app, existing: t),
                     subtitle: Text('${t.faultDescription}\n${t.status.labelAr} • ${t.reportDate}'),
                     isThreeLine: true,
                     trailing: Row(
@@ -98,15 +99,21 @@ class MaintenanceScreen extends StatelessWidget {
     }
   }
 
-  void _showForm(BuildContext context, AppProvider app) {
-    final ticketNoCtrl = TextEditingController();
-    final deviceNameCtrl = TextEditingController();
-    final faultCtrl = TextEditingController();
-    final stationCtrl = TextEditingController();
-    final techCtrl = TextEditingController();
-    final barcodeCtrl = TextEditingController();
-    Device? selectedDevice;
-    TicketPriority priority = TicketPriority.normal;
+  void _showForm(BuildContext context, AppProvider app, {MaintenanceTicket? existing}) {
+    final ticketNoCtrl = TextEditingController(text: existing?.ticketNumber ?? '');
+    final deviceNameCtrl = TextEditingController(text: existing?.deviceName ?? '');
+    final faultCtrl = TextEditingController(text: existing?.faultDescription ?? '');
+    final stationCtrl = TextEditingController(text: existing?.stationOrDept ?? '');
+    final techCtrl = TextEditingController(text: existing?.assignedTech ?? '');
+    final barcodeCtrl = TextEditingController(text: existing?.barcode ?? '');
+    final actionsCtrl = TextEditingController(text: existing?.actionsTaken ?? '');
+    final sparePartsCtrl = TextEditingController(text: existing?.sparePartsUsed ?? '');
+    final resolutionDateCtrl = TextEditingController(text: existing?.resolutionDate ?? '');
+    Device? selectedDevice = existing?.deviceId == null
+        ? null
+        : app.devices.where((device) => device.id == existing!.deviceId).firstOrNull;
+    TicketPriority priority = existing?.priority ?? TicketPriority.normal;
+    TicketStatus status = existing?.status ?? TicketStatus.newTicket;
 
     showModalBottomSheet(
       context: context,
@@ -122,7 +129,7 @@ class MaintenanceScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('بلاغ صيانة جديد', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
+                  Text(existing == null ? 'بلاغ صيانة جديد' : 'تعديل بلاغ الصيانة', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
                   const SizedBox(height: 16),
                   TextField(controller: ticketNoCtrl, decoration: const InputDecoration(labelText: 'رقم البلاغ *')),
                   const SizedBox(height: 10),
@@ -191,27 +198,43 @@ class MaintenanceScreen extends StatelessWidget {
                     items: TicketPriority.values.map((p) => DropdownMenuItem(value: p, child: Text(p.labelAr))).toList(),
                     onChanged: (v) => setModal(() => priority = v!),
                   ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<TicketStatus>(
+                    value: status,
+                    decoration: const InputDecoration(labelText: 'حالة البلاغ'),
+                    items: TicketStatus.values.map((value) => DropdownMenuItem(value: value, child: Text(value.labelAr))).toList(),
+                    onChanged: (value) => setModal(() => status = value!),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(controller: actionsCtrl, decoration: const InputDecoration(labelText: 'الإجراءات المتخذة'), maxLines: 2),
+                  const SizedBox(height: 10),
+                  TextField(controller: sparePartsCtrl, decoration: const InputDecoration(labelText: 'قطع الغيار المستخدمة')),
+                  const SizedBox(height: 10),
+                  TextField(controller: resolutionDateCtrl, decoration: const InputDecoration(labelText: 'تاريخ الإصلاح (اختياري)')),
                   const SizedBox(height: 20),
                   ElevatedButton(
                     onPressed: () async {
                       if (ticketNoCtrl.text.trim().isEmpty || deviceNameCtrl.text.trim().isEmpty || faultCtrl.text.trim().isEmpty) return;
                       final now = DateTime.now().toIso8601String();
                       final t = MaintenanceTicket(
-                        id: const Uuid().v4(),
+                        id: existing?.id ?? const Uuid().v4(),
                         ticketNumber: ticketNoCtrl.text.trim(),
-                        deviceId: selectedDevice?.id,
+                        deviceId: selectedDevice?.id ?? existing?.deviceId,
                         deviceName: deviceNameCtrl.text.trim(),
-                        serialNumber: selectedDevice?.serialNumber,
-                        barcode: selectedDevice?.barcode.isNotEmpty == true ? selectedDevice!.barcode : barcodeCtrl.text.trim(),
+                        serialNumber: selectedDevice?.serialNumber ?? existing?.serialNumber,
+                        barcode: selectedDevice?.barcode.isNotEmpty == true
+                            ? selectedDevice!.barcode
+                            : (barcodeCtrl.text.trim().isNotEmpty ? barcodeCtrl.text.trim() : existing?.barcode),
                         faultDescription: faultCtrl.text.trim(),
                         stationOrDept: stationCtrl.text.trim(),
-                        reportDate: now.split('T').first,
+                        reportDate: existing?.reportDate ?? now.split('T').first,
                         priority: priority,
                         assignedTech: techCtrl.text.trim(),
-                        actionsTaken: '',
-                        sparePartsUsed: '',
-                        status: TicketStatus.newTicket,
-                        createdAt: now,
+                        actionsTaken: actionsCtrl.text.trim(),
+                        sparePartsUsed: sparePartsCtrl.text.trim(),
+                        resolutionDate: resolutionDateCtrl.text.trim().isEmpty ? existing?.resolutionDate : resolutionDateCtrl.text.trim(),
+                        status: status,
+                        createdAt: existing?.createdAt ?? now,
                       );
                       final msg = await app.saveTicket(t);
                       if (context.mounted) {
@@ -226,7 +249,7 @@ class MaintenanceScreen extends StatelessWidget {
                         );
                       }
                     },
-                    child: const Text('تسجيل البلاغ'),
+                    child: Text(existing == null ? 'تسجيل البلاغ' : 'حفظ التعديلات'),
                   ),
                   const SizedBox(height: 20),
                 ],
@@ -242,6 +265,9 @@ class MaintenanceScreen extends StatelessWidget {
       stationCtrl.dispose();
       techCtrl.dispose();
       barcodeCtrl.dispose();
+      actionsCtrl.dispose();
+      sparePartsCtrl.dispose();
+      resolutionDateCtrl.dispose();
     });
   }
 }
