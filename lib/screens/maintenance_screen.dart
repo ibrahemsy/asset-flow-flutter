@@ -214,7 +214,12 @@ class MaintenanceScreen extends StatelessWidget {
                   const SizedBox(height: 20),
                   ElevatedButton(
                     onPressed: () async {
-                      if (ticketNoCtrl.text.trim().isEmpty || deviceNameCtrl.text.trim().isEmpty || faultCtrl.text.trim().isEmpty) return;
+                      if (ticketNoCtrl.text.trim().isEmpty || deviceNameCtrl.text.trim().isEmpty || faultCtrl.text.trim().isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('يرجى إدخال رقم البلاغ واسم الجهاز ووصف العطل.')),
+                        );
+                        return;
+                      }
                       final now = DateTime.now().toIso8601String();
                       final t = MaintenanceTicket(
                         id: existing?.id ?? const Uuid().v4(),
@@ -232,7 +237,7 @@ class MaintenanceScreen extends StatelessWidget {
                         assignedTech: techCtrl.text.trim(),
                         actionsTaken: actionsCtrl.text.trim(),
                         sparePartsUsed: sparePartsCtrl.text.trim(),
-                        resolutionDate: resolutionDateCtrl.text.trim().isEmpty ? existing?.resolutionDate : resolutionDateCtrl.text.trim(),
+                        resolutionDate: resolutionDateCtrl.text.trim().isEmpty ? null : resolutionDateCtrl.text.trim(),
                         status: status,
                         createdAt: existing?.createdAt ?? now,
                       );
