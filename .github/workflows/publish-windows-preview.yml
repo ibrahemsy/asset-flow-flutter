@@ -40,6 +40,20 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
+      - name: Verify local-only application
+        shell: bash
+        run: |
+          if grep -R -n -E "supabase_flutter|SupabaseService|firebase_core|firebase_auth|cloud_firestore" lib pubspec.yaml; then
+            echo "Cloud backend SDK references found in the application."
+            exit 1
+          fi
+
+      - name: Static analysis
+        run: flutter analyze --no-fatal-infos
+
+      - name: Unit and widget tests
+        run: flutter test
+
       - name: Build Windows desktop application
         run: flutter build windows --release
 
