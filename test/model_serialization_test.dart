@@ -194,6 +194,36 @@ void main() {
       expect(restored.deviceId, movement.deviceId);
       expect(restored.referenceNumber, movement.referenceNumber);
     });
+
+    test('Maintenance ticket preserves workflow status and repair details when edited', () {
+      final ticket = MaintenanceTicket(
+        id: 'ticket-1',
+        ticketNumber: 'MT-001',
+        deviceId: 'device-1',
+        deviceName: 'طابعة',
+        serialNumber: 'PR-001',
+        barcode: 'PR-BAR-001',
+        faultDescription: 'انحشار ورق',
+        stationOrDept: 'المكتب 2',
+        reportDate: '2026-11-15',
+        priority: TicketPriority.high,
+        assignedTech: 'فني الشبكات',
+        actionsTaken: 'تنظيف وحدة السحب',
+        sparePartsUsed: 'بكرة سحب',
+        resolutionDate: '2026-11-16',
+        status: TicketStatus.repaired,
+        createdAt: '2026-11-15T08:30:00Z',
+      );
+
+      final restored = MaintenanceTicket.fromMap(ticket.toMap(), ticket.id);
+
+      expect(restored.id, ticket.id);
+      expect(restored.status, TicketStatus.repaired);
+      expect(restored.actionsTaken, 'تنظيف وحدة السحب');
+      expect(restored.sparePartsUsed, 'بكرة سحب');
+      expect(restored.resolutionDate, '2026-11-16');
+      expect(restored.createdAt, ticket.createdAt);
+    });
   });
 
   test('Excel custody import restores detail-sheet items and barcodes', () {
