@@ -301,6 +301,11 @@ class LocalDatabaseService {
   Future<void> restoreFrom(File source) async {
     if (!await source.exists()) throw ArgumentError('ملف النسخة الاحتياطية غير موجود');
     final targetPath = await databasePath;
+    final sourcePath = p.normalize(p.absolute(source.path));
+    final normalizedTarget = p.normalize(p.absolute(targetPath));
+    if (sourcePath == normalizedTarget) {
+      throw ArgumentError('اختر ملف نسخة احتياطية مختلفاً عن قاعدة البيانات المستخدمة');
+    }
     final target = File(targetPath);
     final staging = File('$targetPath.restore_tmp');
     final stamp = DateTime.now().toIso8601String().replaceAll(':', '-');
@@ -331,6 +336,9 @@ class LocalDatabaseService {
         throw FormatException('بنية جدول السجلات في النسخة الاحتياطية غير مكتملة');
       }
       await candidate.rawQuery('SELECT bucket, id, payload, updated_at FROM records LIMIT 1');
+    } catch (_) {
+      if (await staging.exists()) await staging.delete();
+      rethrow;
     } finally {
       await candidate?.close();
     }
@@ -347,9 +355,12 @@ class LocalDatabaseService {
       if (await shm.exists()) await shm.delete();
       await initialize();
     } catch (_) {
-      if (!await target.exists() && await previous.exists()) {
-        await previous.rename(targetPath);
+      if (_database != null) {
+        await _database?.close();
+        _database = null;
       }
+      if (await target.exists()) await target.delete();
+      if (await previous.exists()) await previous.rename(targetPath);
       rethrow;
     } finally {
       if (await staging.exists()) await staging.delete();
