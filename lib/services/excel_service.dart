@@ -891,7 +891,8 @@ class ExcelService {
       if (workbook.tables.isEmpty) {
         return ImportResult(success: false, message: 'الملف فارغ أو غير صالح', items: []);
       }
-      final sheet = workbook.tables['الحركات'] ?? workbook.tables['سجل الحركات'] ?? workbook.tables.values.first;
+      final sheet = workbook.tables['الحركات'] ?? workbook.tables['سجل الحركات'] ?? (workbook.tables.length == 1 ? workbook.tables.values.first : null);
+      if (sheet == null) return ImportResult(success: false, message: 'لم يتم العثور على ورقة الحركات في الملف متعدد الأوراق', items: []);
       if (sheet.maxRows < 2) {
         return ImportResult(success: false, message: 'لا توجد بيانات حركات', items: []);
       }
@@ -964,7 +965,8 @@ class ExcelService {
       if (workbook.tables.isEmpty) {
         return ImportResult(success: false, message: 'الملف فارغ أو غير صالح', items: []);
       }
-      final sheet = workbook.tables['الصيانة'] ?? workbook.tables['بلاغات الصيانة'] ?? workbook.tables.values.first;
+      final sheet = workbook.tables['الصيانة'] ?? workbook.tables['بلاغات الصيانة'] ?? (workbook.tables.length == 1 ? workbook.tables.values.first : null);
+      if (sheet == null) return ImportResult(success: false, message: 'لم يتم العثور على ورقة الصيانة في الملف متعدد الأوراق', items: []);
       if (sheet.maxRows < 2) {
         return ImportResult(success: false, message: 'لا توجد بيانات صيانة', items: []);
       }
@@ -1047,7 +1049,8 @@ class ExcelService {
     try {
       final workbook = Excel.decodeBytes(bytes);
       if (workbook.tables.isEmpty) return ImportResult(success: false, message: 'الملف فارغ أو غير صالح', items: []);
-      final sheet = workbook.tables['دليل الهواتف'] ?? workbook.tables.values.first;
+      final sheet = workbook.tables['دليل الهواتف'] ?? (workbook.tables.length == 1 ? workbook.tables.values.first : null);
+      if (sheet == null) return ImportResult(success: false, message: 'لم يتم العثور على ورقة دليل الهواتف في الملف متعدد الأوراق', items: []);
       if (sheet.maxRows < 2) return ImportResult(success: false, message: 'لا توجد بيانات دليل هواتف', items: []);
       final headers = <String, int>{};
       for (var i = 0; i < sheet.rows.first.length; i++) {
@@ -1089,7 +1092,8 @@ class ExcelService {
     try {
       final workbook = Excel.decodeBytes(bytes);
       if (workbook.tables.isEmpty) return ImportResult(success: false, message: 'الملف فارغ أو غير صالح', items: []);
-      final sheet = workbook.tables['الشبكات'] ?? workbook.tables.values.first;
+      final sheet = workbook.tables['الشبكات'] ?? (workbook.tables.length == 1 ? workbook.tables.values.first : null);
+      if (sheet == null) return ImportResult(success: false, message: 'لم يتم العثور على ورقة الشبكات في الملف متعدد الأوراق', items: []);
       if (sheet.maxRows < 2) return ImportResult(success: false, message: 'لا توجد بيانات شبكات', items: []);
       final headers = <String, int>{};
       for (var i = 0; i < sheet.rows.first.length; i++) {
