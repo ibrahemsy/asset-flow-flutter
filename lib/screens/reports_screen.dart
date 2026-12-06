@@ -343,6 +343,29 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
                 }),
               ),
+
+              _ActionTile(
+                icon: Icons.settings_input_component_outlined,
+                color: const Color(0xFF7C3AED),
+                title: 'استيراد السويتشات والمنافذ من Excel',
+                subtitle: 'استيراد ورقة السويتشات والمنافذ مع ربط الأجهزة',
+                onTap: _busy ? null : () => _run(() async {
+                  final res = await app.importNetworkSwitchesExcel();
+                  var result = res.message;
+                  if (res.success && res.items.isNotEmpty) {
+                    if (!mounted) return;
+                    final approved = await _confirmImport(
+                      title: 'تأكيد استيراد السويتشات',
+                      description: 'سيتم التحقق من أرقام السويتشات وسعة المنافذ وعدم تكرار المنفذ أو ربط الجهاز أكثر من مرة.',
+                      count: res.items.length,
+                    );
+                    result = approved ? await app.importNetworkSwitches(res.items) : 'تم إلغاء الاستيراد.';
+                  }
+                  if (!mounted) return;
+                  setState(() => _status = '${res.message}\\n$result');
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
+                }),
+              ),
               if (_status != null) ...[
                 const SizedBox(height: 12),
                 Container(
