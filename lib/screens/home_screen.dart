@@ -36,6 +36,12 @@ class _HomeScreenState extends State<HomeScreen> {
     _NavItem(icon: AppIcons.maintenance, label: 'الصيانة', tab: 'maintenance'),
   ];
 
+  void _navigateToTab(AppProvider app, String tab) {
+    final index = _bottomItems.indexWhere((item) => item.tab == tab);
+    setState(() => _bottomIndex = index >= 0 ? index : 0);
+    app.setActiveTab(tab);
+  }
+
   Widget _buildBody(String tab) {
     switch (tab) {
       case 'dashboard':
@@ -110,7 +116,7 @@ class _HomeScreenState extends State<HomeScreen> {
             IconButton(
               icon: const Icon(AppIcons.reports),
               tooltip: 'التقارير',
-              onPressed: () => app.setActiveTab('reports'),
+              onPressed: () => _navigateToTab(app, 'reports'),
             ),
             // طلبات الاعتماد
             if (app.isHeadOfDept)
@@ -121,7 +127,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: const Icon(AppIcons.approvals),
                 ),
                 tooltip: 'الاعتماد',
-                onPressed: () => app.setActiveTab('approvals'),
+                onPressed: () => _navigateToTab(app, 'approvals'),
               ),
             // القائمة
             PopupMenuButton<String>(
@@ -129,22 +135,22 @@ class _HomeScreenState extends State<HomeScreen> {
               onSelected: (value) async {
                 switch (value) {
                   case 'audit':
-                    app.setActiveTab('audit');
+                    _navigateToTab(app, 'audit');
                     break;
                   case 'users':
-                    app.setActiveTab('users');
+                    _navigateToTab(app, 'users');
                     break;
                   case 'backup':
-                    app.setActiveTab('backup');
+                    _navigateToTab(app, 'backup');
                     break;
                   case 'telecom':
-                    app.setActiveTab('telecom');
+                    _navigateToTab(app, 'telecom');
                     break;
                   case 'switches':
-                    app.setActiveTab('switches');
+                    _navigateToTab(app, 'switches');
                     break;
                   case 'movements':
-                    app.setActiveTab('movements');
+                    _navigateToTab(app, 'movements');
                     break;
                   case 'help':
                     Navigator.of(context).push(
@@ -414,10 +420,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   selectedTileColor: item.color.withOpacity(0.08),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   onTap: () {
-                    app.setActiveTab(item.tab);
+                    _navigateToTab(app, item.tab);
                     Navigator.pop(context);
-                    final idx = _bottomItems.indexWhere((b) => b.tab == item.tab);
-                    if (idx >= 0) setState(() => _bottomIndex = idx);
                   },
                 );
               }).toList(),
