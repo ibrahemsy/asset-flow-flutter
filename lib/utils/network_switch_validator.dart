@@ -71,7 +71,7 @@ void validateSwitchDeviceReferences(
   Map<String, dynamic> item, {
   required Set<String> knownDeviceIds,
 }) {
-  final mappings = item['portMappings'] ?? item['port_mappings'];
+  final mappings = _switchMappings(item);
   if (mappings is! List) return;
   for (var index = 0; index < mappings.length; index++) {
     final raw = mappings[index];
