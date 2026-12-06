@@ -16,6 +16,36 @@ class _ReportsScreenState extends State<ReportsScreen> {
   bool _busy = false;
   String? _status;
 
+  Future<bool> _confirmImport({
+    required String title,
+    required String description,
+    required int count,
+  }) async {
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(
+          '$description\\n\\nعدد السجلات: $count\\n'
+          'سيتم الحفظ في قاعدة SQLite المحلية ضمن عملية واحدة. '
+          'عند حدوث تعارض أو خطأ تُلغى العملية كاملة دون استيراد جزئي. '
+          'السجلات التي تحمل معرّفات موجودة قد يتم تحديثها.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('تأكيد الاستيراد'),
+          ),
+        ],
+      ),
+    );
+    return approved == true;
+  }
+
   Future<void> _run(Future<void> Function() action) async {
     setState(() {
       _busy = true;
@@ -90,7 +120,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     : () => _run(() async {
                           final path = await app.exportDevicesExcel();
                           setState(() => _status = path != null && !path.startsWith('خطأ') ? 'تم التصدير: $path' : path);
-                          if (!context.mounted) return;
+                          if (!mounted) return;
                           if (path != null && !path.startsWith('خطأ')) {
                             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ/مشاركة الملف')));
                           }
@@ -118,7 +148,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     : () => _run(() async {
                           final path = await app.exportFullExcel();
                           setState(() => _status = path);
-                          if (!context.mounted) return;
+                          if (!mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(content: Text(path != null && !path.startsWith('خطأ') ? 'تم إنشاء التقرير الشامل' : path ?? 'فشل')),
                           );
@@ -146,11 +176,22 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     ? null
                     : () => _run(() async {
                           final res = await app.importDevicesExcel();
-                          final result = res.success && res.items.isNotEmpty
-                              ? await app.importDevices(res.items)
-                              : res.message;
+                          var result = res.message;
+                          if (res.success && res.items.isNotEmpty) {
+                            if (!mounted) return;
+                            final approved = await _confirmImport(
+                              title: 'تأكيد استيراد الأجهزة',
+                              description: 'راجع الملف قبل المتابعة. سيتم التحقق من الأرقام التسلسلية والباركود وأرقام العهدة لمنع التكرار.',
+                              count: res.items.length,
+                            );
+                            if (!approved) {
+                              result = 'تم إلغاء الاستيراد بناءً على اختيارك.';
+                            } else {
+                              result = await app.importDevices(res.items);
+                            }
+                          }
                           if (!mounted) return;
-                          setState(() => _status = '${res.message}\n$result');
+                          setState(() => _status = '${res.message}\\n$result');
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(content: Text(result)),
                           );
@@ -165,11 +206,22 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     ? null
                     : () => _run(() async {
                           final res = await app.importCustodyExcel();
-                          final result = res.success && res.items.isNotEmpty
-                              ? await app.importCustodyCards(res.items)
-                              : res.message;
+                          var result = res.message;
+                          if (res.success && res.items.isNotEmpty) {
+                            if (!mounted) return;
+                            final approved = await _confirmImport(
+                              title: 'تأكيد استيراد بطاقات العهدة',
+                              description: 'راجع عدد البطاقات والمواد قبل المتابعة. سيتم التحقق من أرقام البطاقات ومنع الاستيراد الجزئي.',
+                              count: res.items.length,
+                            );
+                            if (!approved) {
+                              result = 'تم إلغاء الاستيراد بناءً على اختيارك.';
+                            } else {
+                              result = await app.importCustodyCards(res.items);
+                            }
+                          }
                           if (!mounted) return;
-                          setState(() => _status = '${res.message}\n$result');
+                          setState(() => _status = '${res.message}\\n$result');
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(content: Text(result)),
                           );
