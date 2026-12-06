@@ -20,20 +20,20 @@ void main() {
 
     String? validate({
       String integrity = 'ok',
-      List<String> tables = v2Tables,
-      List<String> records = recordColumns,
-      List<String> meta = appMetaColumns,
-      List<String> users = userColumns,
-      List<String> catalog = catalogColumns,
+      List<String>? tables,
+      List<String>? records,
+      List<String>? meta,
+      List<String>? users,
+      List<String>? catalog,
       int version = 2,
     }) {
       return validateAssetFlowBackupSchema(
         integrityResult: integrity,
-        tableNames: tables,
-        recordColumns: records,
-        appMetaColumns: meta,
-        userColumns: users,
-        catalogColumns: catalog,
+        tableNames: tables ?? v2Tables,
+        recordColumns: records ?? recordColumns,
+        appMetaColumns: meta ?? appMetaColumns,
+        userColumns: users ?? userColumns,
+        catalogColumns: catalog ?? catalogColumns,
         schemaVersion: version,
       );
     }
