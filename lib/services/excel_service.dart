@@ -1042,6 +1042,91 @@ class ExcelService {
     }
   }
 
+
+  ImportResult<PhoneDirectoryEntry> importPhonesFromBytes(Uint8List bytes) {
+    try {
+      final workbook = Excel.decodeBytes(bytes);
+      if (workbook.tables.isEmpty) return ImportResult(success: false, message: 'الملف فارغ أو غير صالح', items: []);
+      final sheet = workbook.tables['دليل الهواتف'] ?? workbook.tables.values.first;
+      if (sheet.maxRows < 2) return ImportResult(success: false, message: 'لا توجد بيانات دليل هواتف', items: []);
+      final headers = <String, int>{};
+      for (var i = 0; i < sheet.rows.first.length; i++) {
+        final value = _cellStr(sheet.rows.first[i]).trim().toLowerCase();
+        if (value.isNotEmpty) headers[value] = i;
+      }
+      int? col(List<String> names) {
+        for (final name in names) { final index = headers[name.toLowerCase()]; if (index != null) return index; }
+        for (final entry in headers.entries) { for (final name in names) { if (entry.key.length >= 3 && entry.key.contains(name.toLowerCase())) return entry.value; } }
+        return null;
+      }
+      String cell(List<Data?> row, List<String> names) { final index = col(names); return index == null || index >= row.length ? '' : _cellStr(row[index]).trim(); }
+      final idCol = col(['معرّف السجل', 'record id', 'id']);
+      final items = <PhoneDirectoryEntry>[];
+      for (var i = 1; i < sheet.maxRows; i++) {
+        final row = sheet.rows[i];
+        final phone = cell(row, ['الرقم', 'رقم الهاتف', 'phone', 'phonenumber']);
+        final employee = cell(row, ['الموظف', 'اسم الموظف', 'employee']);
+        if (phone.isEmpty && employee.isEmpty) continue;
+        final rawStatus = cell(row, ['الحالة', 'status']).toLowerCase();
+        items.add(PhoneDirectoryEntry(
+          id: idCol == null || idCol >= row.length || _cellStr(row[idCol]).trim().isEmpty ? const Uuid().v4() : _cellStr(row[idCol]).trim(),
+          phoneNumber: phone,
+          employeeName: employee,
+          department: cell(row, ['القسم', 'department']),
+          officeLocation: cell(row, ['المكتب', 'office']),
+          pbxPortNumber: cell(row, ['منفذ pbx', 'pbx port', 'pbxportnumber']),
+          pointNumber: cell(row, ['رقم النقطة', 'point number']),
+          status: rawStatus.contains('غير') || rawStatus.contains('inactive') ? 'inactive' : 'active',
+          notes: cell(row, ['ملاحظات', 'notes']),
+        ));
+      }
+      if (items.isEmpty) return ImportResult(success: false, message: 'لم يتم العثور على أرقام هواتف صالحة', items: []);
+      return ImportResult(success: true, message: 'تمت قراءة ${items.length} رقم هاتف', items: items);
+    } catch (error) { return ImportResult(success: false, message: 'تعذر قراءة دليل الهواتف: $error', items: []); }
+  }
+
+  ImportResult<TelecomNetworkInfo> importNetworksFromBytes(Uint8List bytes) {
+    try {
+      final workbook = Excel.decodeBytes(bytes);
+      if (workbook.tables.isEmpty) return ImportResult(success: false, message: 'الملف فارغ أو غير صالح', items: []);
+      final sheet = workbook.tables['الشبكات'] ?? workbook.tables.values.first;
+      if (sheet.maxRows < 2) return ImportResult(success: false, message: 'لا توجد بيانات شبكات', items: []);
+      final headers = <String, int>{};
+      for (var i = 0; i < sheet.rows.first.length; i++) {
+        final value = _cellStr(sheet.rows.first[i]).trim().toLowerCase();
+        if (value.isNotEmpty) headers[value] = i;
+      }
+      int? col(List<String> names) {
+        for (final name in names) { final index = headers[name.toLowerCase()]; if (index != null) return index; }
+        for (final entry in headers.entries) { for (final name in names) { if (entry.key.length >= 3 && entry.key.contains(name.toLowerCase())) return entry.value; } }
+        return null;
+      }
+      String cell(List<Data?> row, List<String> names) { final index = col(names); return index == null || index >= row.length ? '' : _cellStr(row[index]).trim(); }
+      final idCol = col(['معرّف السجل', 'record id', 'id']);
+      final items = <TelecomNetworkInfo>[];
+      for (var i = 1; i < sheet.maxRows; i++) {
+        final row = sheet.rows[i];
+        final name = cell(row, ['الاسم', 'اسم الشبكة', 'name']);
+        if (name.isEmpty) continue;
+        final rawStatus = cell(row, ['الحالة', 'status']).toLowerCase();
+        items.add(TelecomNetworkInfo(
+          id: idCol == null || idCol >= row.length || _cellStr(row[idCol]).trim().isEmpty ? const Uuid().v4() : _cellStr(row[idCol]).trim(),
+          name: name,
+          type: cell(row, ['النوع', 'type']),
+          ipRange: cell(row, ['نطاق ip', 'ip range', 'iprange']),
+          gateway: cell(row, ['البوابة', 'gateway']),
+          bandwidth: cell(row, ['عرض النطاق', 'bandwidth']),
+          frequency: cell(row, ['التردد', 'frequency']),
+          location: cell(row, ['الموقع', 'location']),
+          status: rawStatus.contains('غير') || rawStatus.contains('inactive') ? 'inactive' : rawStatus.contains('متدهور') || rawStatus.contains('degraded') ? 'degraded' : 'active',
+          notes: cell(row, ['ملاحظات', 'notes']),
+        ));
+      }
+      if (items.isEmpty) return ImportResult(success: false, message: 'لم يتم العثور على شبكات صالحة', items: []);
+      return ImportResult(success: true, message: 'تمت قراءة ${items.length} شبكة', items: items);
+    } catch (error) { return ImportResult(success: false, message: 'تعذر قراءة بيانات الشبكات: $error', items: []); }
+  }
+
   // ============================================================
   // Helpers
   // ============================================================
