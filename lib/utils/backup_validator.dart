@@ -81,11 +81,14 @@ String? validateAssetFlowBackupRecords(
     if (rawBucket is! String || rawId is! String) {
       return 'نوع السجل ومعرّف السجل في الصف $rowNumber يجب أن يكونا نصّين';
     }
-    final bucket = rawBucket.trim();
-    final id = rawId.trim();
-    if (bucket.isEmpty || id.isEmpty) {
+    if (rawBucket.trim().isEmpty || rawId.trim().isEmpty) {
       return 'بيانات السجل رقم $rowNumber تفتقد نوع السجل أو معرّفه';
     }
+    if (rawBucket != rawBucket.trim() || rawId != rawId.trim()) {
+      return 'نوع السجل ومعرّفه في الصف $rowNumber يجب ألا يحتويَا على مسافات زائدة';
+    }
+    final bucket = rawBucket;
+    final id = rawId;
     // SQLite uses (bucket, id) as the composite primary key. Validate it
     // explicitly as a backup may have been crafted with a weaker schema.
     final recordKey = jsonEncode([bucket, id]);
