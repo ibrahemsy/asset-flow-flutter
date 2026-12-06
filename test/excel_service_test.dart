@@ -171,8 +171,8 @@ void main() {
     workbook.delete('Sheet1');
     final headers = ['معرّف السجل', 'رقم السويتش', 'اسم السويتش', 'الموديل', 'الموقع / الطابق', 'عدد المنافذ', 'حالة السويتش', 'رقم المنفذ', 'رقم النقطة', 'المكتب / الموقع', 'معرّف الجهاز', 'اسم الجهاز', 'الرقم التسلسلي', 'IP', 'نوع الاتصال', 'وصف الجهاز', 'ملاحظات المنفذ'];
     final rows = [
-      ['switch-001', 'SW-01', 'Core Switch', 'Model X', 'الطابق 1', '24', 'active', '1', 'P-01', 'المكتب 1', 'device-001', 'حاسوب 1', 'SN-1', '192.168.1.10', 'شبكة داخلية / خادم داخلي', '', 'منفذ أساسي'],
-      ['switch-001', 'SW-01', 'Core Switch', 'Model X', 'الطابق 1', '24', 'active', '2', 'P-02', 'المكتب 2', 'device-002', 'حاسوب 2', 'SN-2', '192.168.1.11', 'إنترنت خارجي', '', ''],
+      ['switch-001', 'SW-01', 'Core Switch', 'Model X', 'الطابق 1', '24', 'active', '1', 'P-01', 'المكتب 1', 'device-001', 'حاسوب 1', 'SN-1', '192.168.1.10', 'شبكة داخلية / خادم داخلي', 'محطة عمل مكتبية', 'منفذ أساسي'],
+      ['switch-001', 'SW-01', 'Core Switch', 'Model X', 'الطابق 1', '24', 'active', '2', 'P-02', 'المكتب 2', 'device-002', 'حاسوب 2', 'SN-2', '192.168.1.11', 'إنترنت خارجي', 'جهاز مراقبة', ''],
     ];
     for (var column = 0; column < headers.length; column++) {
       sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 0)).value = TextCellValue(headers[column]);
@@ -187,8 +187,15 @@ void main() {
     expect(result.items, hasLength(1));
     expect(result.items.single['id'], 'switch-001');
     expect(result.items.single['portMappings'], hasLength(2));
-    expect((result.items.single['portMappings'] as List).first['deviceId'], 'device-001');
-    expect((result.items.single['portMappings'] as List).last['connectionType'], 'external');
+    final mappings = result.items.single['portMappings'] as List<Map<String, dynamic>>;
+    expect(mappings.first['deviceId'], 'device-001');
+    expect(mappings.first['serialNumber'], 'SN-1');
+    expect(mappings.first['ipAddress'], '192.168.1.10');
+    expect(mappings.first['deviceDescription'], 'محطة عمل مكتبية');
+    expect(mappings.last['serialNumber'], 'SN-2');
+    expect(mappings.last['ipAddress'], '192.168.1.11');
+    expect(mappings.last['deviceDescription'], 'جهاز مراقبة');
+    expect(mappings.last['connectionType'], 'external');
   });
 
   group('Excel import sheet selection safety', () {
