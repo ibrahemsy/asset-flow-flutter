@@ -1248,15 +1248,39 @@ class ExcelService {
   }
 
   DeviceCategory _parseCategory(String s) {
-    final lower = s.toLowerCase();
-    if (lower.contains('مكتبي') || lower.contains('desktop')) return DeviceCategory.desktop;
-    if (lower.contains('محمول') || lower.contains('laptop')) return DeviceCategory.laptop;
+    final lower = s.trim().toLowerCase();
+
+    // Match the more specific Arabic labels before broad terms such as
+    // "لاسلكي", otherwise wireless-radio equipment is misclassified as AP.
+    if (lower.contains('اتصالات لاسلكية') ||
+        lower.contains('wirelessradio') ||
+        lower.contains('wireless radio')) {
+      return DeviceCategory.wirelessRadio;
+    }
+    if (lower.contains('معدات شبكات واتصالات') ||
+        lower.contains('telecomgear') ||
+        lower.contains('telecom gear')) {
+      return DeviceCategory.telecomGear;
+    }
+    if (lower.contains('ملحقات حاسوب') ||
+        lower.contains('peripherals') ||
+        lower.contains('computer accessories')) {
+      return DeviceCategory.peripherals;
+    }
+    if (lower.contains('قطع غيار') ||
+        lower.contains('spareparts') ||
+        lower.contains('spare parts')) {
+      return DeviceCategory.spareParts;
+    }
+
+    if (lower.contains('حاسب مكتبي') || lower.contains('مكتبي') || lower.contains('desktop')) return DeviceCategory.desktop;
+    if (lower.contains('حاسب محمول') || lower.contains('محمول') || lower.contains('laptop')) return DeviceCategory.laptop;
     if (lower.contains('شاشة') || lower.contains('monitor')) return DeviceCategory.monitor;
     if (lower.contains('طابعة') || lower.contains('printer')) return DeviceCategory.printer;
     if (lower.contains('ماسح') || lower.contains('scanner')) return DeviceCategory.scanner;
     if (lower.contains('ups') || lower.contains('طاقة')) return DeviceCategory.ups;
-    if (lower.contains('router') || lower.contains('توجيه')) return DeviceCategory.router;
-    if (lower.contains('switch') || lower.contains('محول')) return DeviceCategory.switchDevice;
+    if (lower.contains('router') || lower.contains('توجيه') || lower.contains('راوتر')) return DeviceCategory.router;
+    if (lower.contains('switch') || lower.contains('محول') || lower.contains('سويتش')) return DeviceCategory.switchDevice;
     if (lower.contains('access') || lower.contains('لاسلكي') || lower.contains('نقطة')) return DeviceCategory.accessPoint;
     if (lower.contains('هاتف') || lower.contains('phone') || lower.contains('telephony')) return DeviceCategory.telephony;
     if (lower.contains('مودم') || lower.contains('modem')) return DeviceCategory.modem;
