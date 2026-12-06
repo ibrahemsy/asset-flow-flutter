@@ -3,6 +3,30 @@ import 'package:asset_flow_flutter/utils/network_switch_validator.dart';
 
 void main() {
   group('Network switch port validation', () {
+    test('rejects duplicate switch numbers regardless of letter case', () {
+      expect(
+        () => validateNetworkSwitch(
+          {'id': 'switch-2', 'switchNumber': 'SW-01', 'portsCount': 8},
+          existing: [
+            {'id': 'switch-1', 'switchNumber': 'sw-01', 'portsCount': 8},
+          ],
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('allows updating the same switch number on its own record', () {
+      expect(
+        () => validateNetworkSwitch(
+          {'id': 'switch-1', 'switchNumber': 'SW-01', 'portsCount': 8},
+          existing: [
+            {'id': 'switch-1', 'switchNumber': 'sw-01', 'portsCount': 8},
+          ],
+        ),
+        returnsNormally,
+      );
+    });
+
     test('accepts valid unique port assignments', () {
       expect(
         () => validateNetworkSwitch({
