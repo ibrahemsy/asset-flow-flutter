@@ -46,6 +46,28 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return approved == true;
   }
 
+  Future<bool> _confirmImport({
+    required String title,
+    required String description,
+    required int count,
+  }) async {
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(
+          '$description\\n\\nعدد السجلات: $count\\n'
+          'سيتم الحفظ في قاعدة SQLite ضمن عملية واحدة، وعند حدوث خطأ يُلغى الاستيراد بالكامل.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('تأكيد الاستيراد')),
+        ],
+      ),
+    );
+    return approved == true;
+  }
+
   Future<void> _run(Future<void> Function() action) async {
     setState(() {
       _busy = true;
@@ -228,6 +250,54 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         }),
               ),
 
+              _ActionTile(
+                icon: Icons.swap_horiz_rounded,
+                color: const Color(0xFF0D9488),
+                title: 'استيراد سندات الحركة من Excel',
+                subtitle: 'يدعم ورقة الحركات في التقرير الشامل أو ملف الحركات',
+                onTap: _busy ? null : () => _run(() async {
+                  final res = await app.importMovementsExcel();
+                  var result = res.message;
+                  if (res.success && res.items.isNotEmpty) {
+                    if (!mounted) return;
+                    final approved = await _confirmImport(
+                      title: 'تأكيد استيراد سندات الحركة',
+                      description: 'سيتم فحص أرقام السندات ومنع التكرار قبل الحفظ.',
+                      count: res.items.length,
+                    );
+                    result = approved
+                        ? await app.importMovements(res.items)
+                        : 'تم إلغاء الاستيراد.';
+                  }
+                  if (!mounted) return;
+                  setState(() => _status = '${res.message}\\n$result');
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
+                }),
+              ),
+              _ActionTile(
+                icon: Icons.build_circle_outlined,
+                color: const Color(0xFFB45309),
+                title: 'استيراد بلاغات الصيانة من Excel',
+                subtitle: 'يدعم ورقة الصيانة في التقرير الشامل أو ملف البلاغات',
+                onTap: _busy ? null : () => _run(() async {
+                  final res = await app.importTicketsExcel();
+                  var result = res.message;
+                  if (res.success && res.items.isNotEmpty) {
+                    if (!mounted) return;
+                    final approved = await _confirmImport(
+                      title: 'تأكيد استيراد بلاغات الصيانة',
+                      description: 'سيتم فحص أرقام البلاغات ومنع التكرار قبل الحفظ.',
+                      count: res.items.length,
+                    );
+                    result = approved
+                        ? await app.importTickets(res.items)
+                        : 'تم إلغاء الاستيراد.';
+                  }
+                  if (!mounted) return;
+                  setState(() => _status = '${res.message}\\n$result');
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
+                }),
+              ),
               if (_status != null) ...[
                 const SizedBox(height: 12),
                 Container(
