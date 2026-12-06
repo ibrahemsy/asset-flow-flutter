@@ -379,6 +379,20 @@ class LocalDatabaseService {
     if (targetId.isEmpty) throw ArgumentError('معرّف السجل المطلوب اعتماده مفقود');
 
     await _db.transaction((txn) async {
+      final storedRequests = await txn.query(
+        'records',
+        where: 'bucket = ? AND id = ?',
+        whereArgs: ['pending_requests', req.id],
+        limit: 1,
+      );
+      if (storedRequests.isEmpty) throw StateError('الطلب غير موجود');
+      final storedRequest = jsonDecode(
+        storedRequests.first['payload']! as String,
+      ) as Map;
+      if (storedRequest['status'] != 'pending') {
+        throw StateError('تمت مراجعة هذا الطلب مسبقاً');
+      }
+
       if (req.actionType.startsWith('delete')) {
         await _delete(req.targetCollection, targetId, executor: txn);
       } else {
