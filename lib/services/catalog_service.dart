@@ -1,5 +1,5 @@
-import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
+import 'local_database_service.dart';
 
 /// كتالوج الموديلات والشركات — يُحدَّث تلقائياً عند إدخال موديل جديد
 class CatalogService {
@@ -7,9 +7,7 @@ class CatalogService {
   factory CatalogService() => _instance;
   CatalogService._internal();
 
-  static const _keyModels = 'catalog_models';
-  static const _keyManufacturers = 'catalog_manufacturers';
-  static const _keyItemNames = 'catalog_item_names';
+  final LocalDatabaseService _database = LocalDatabaseService();
 
   final Set<String> models = {};
   final Set<String> manufacturers = {};
@@ -48,25 +46,23 @@ class CatalogService {
   ];
 
   Future<void> load() async {
-    final prefs = await SharedPreferences.getInstance();
     models
       ..clear()
       ..addAll(defaultModels)
-      ..addAll(prefs.getStringList(_keyModels) ?? []);
+      ..addAll(await _database.loadCatalog('models'));
     manufacturers
       ..clear()
       ..addAll(defaultManufacturers)
-      ..addAll(prefs.getStringList(_keyManufacturers) ?? []);
+      ..addAll(await _database.loadCatalog('manufacturers'));
     itemNames
       ..clear()
-      ..addAll(prefs.getStringList(_keyItemNames) ?? []);
+      ..addAll(await _database.loadCatalog('item_names'));
   }
 
   Future<void> _persist() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_keyModels, models.toList()..sort());
-    await prefs.setStringList(_keyManufacturers, manufacturers.toList()..sort());
-    await prefs.setStringList(_keyItemNames, itemNames.toList()..sort());
+    await _database.saveCatalog('models', models);
+    await _database.saveCatalog('manufacturers', manufacturers);
+    await _database.saveCatalog('item_names', itemNames);
   }
 
   /// عند حفظ جهاز: إضافة الشركة والموديل للكتالوج
