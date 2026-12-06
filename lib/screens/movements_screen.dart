@@ -99,6 +99,7 @@ class MovementsScreen extends StatelessWidget {
     final toCtrl = TextEditingController(text: existing?.toEntity ?? '');
     final reasonCtrl = TextEditingController(text: existing?.reason ?? '');
     final barcodeCtrl = TextEditingController(text: existing?.barcode ?? '');
+    final notesCtrl = TextEditingController(text: existing?.notes ?? '');
     MovementType type = existing?.type ?? MovementType.handover;
     Device? selectedDevice = existing == null
         ? null
@@ -186,6 +187,8 @@ class MovementsScreen extends StatelessWidget {
                   TextField(controller: toCtrl, decoration: const InputDecoration(labelText: 'إلى (المستلم)')),
                   const SizedBox(height: 10),
                   TextField(controller: reasonCtrl, decoration: const InputDecoration(labelText: 'السبب'), maxLines: 2),
+                  const SizedBox(height: 10),
+                  TextField(controller: notesCtrl, decoration: const InputDecoration(labelText: 'ملاحظات إضافية (اختياري)'), maxLines: 2),
                   const SizedBox(height: 20),
                   ElevatedButton(
                     onPressed: () async {
@@ -211,6 +214,7 @@ class MovementsScreen extends StatelessWidget {
                         executorName: app.currentUserName,
                         date: existing?.date ?? now.split('T').first,
                         reason: reasonCtrl.text.trim(),
+                        notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
                         createdAt: existing?.createdAt ?? now,
                       );
                       final msg = await app.saveMovement(m);
@@ -241,6 +245,7 @@ class MovementsScreen extends StatelessWidget {
       toCtrl.dispose();
       reasonCtrl.dispose();
       barcodeCtrl.dispose();
+      notesCtrl.dispose();
     });
   }
 }
