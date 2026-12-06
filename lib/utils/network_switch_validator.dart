@@ -1,5 +1,19 @@
 /// Pure validation for switch port assignments, shared by persistence and tests.
-void validateNetworkSwitch(Map<String, dynamic> item) {
+void validateNetworkSwitch(
+  Map<String, dynamic> item, {
+  Iterable<Map<String, dynamic>> existing = const [],
+}) {
+  final number = (item['switchNumber'] ?? item['switch_number'] ?? '').toString().trim().toLowerCase();
+  final id = (item['id'] ?? '').toString().trim();
+  if (number.isNotEmpty) {
+    for (final other in existing) {
+      if ((other['id'] ?? '').toString().trim() == id) continue;
+      final otherNumber = (other['switchNumber'] ?? other['switch_number'] ?? '').toString().trim().toLowerCase();
+      if (otherNumber == number) {
+        throw ArgumentError('رقم السويتش مسجل مسبقاً: $number');
+      }
+    }
+  }
   final rawCount = item['portsCount'] ?? item['ports_count'];
   final maxPorts = int.tryParse((rawCount ?? '').toString());
   if (maxPorts == null || maxPorts < 1) {
