@@ -79,11 +79,11 @@ flutter build windows --release
 
 - دليل تشغيل Windows وتنزيل الحزمة: [SETUP.md](SETUP.md)
 - قائمة اختبار القبول والتسليم: [docs/LOCAL_DESKTOP_RELEASE_CHECKLIST.md](docs/LOCAL_DESKTOP_RELEASE_CHECKLIST.md)
-- أحدث إصدار اجتاز التحليل والاختبارات وبناء Windows وفحص ZIP: [Windows Preview 152](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.152)
-- تنزيل ZIP مباشرة: [Asset-Flow-Windows-Local-SQLite.zip](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.152/Asset-Flow-Windows-Local-SQLite.zip)
+- أحدث إصدار اجتاز التحليل والاختبارات وبناء Windows وفحص ZIP: [Windows Preview 98](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.98)
+- تنزيل ZIP مباشرة: [Asset-Flow-Windows-Local-SQLite.zip](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.98/Asset-Flow-Windows-Local-SQLite.zip)
 - جميع الإصدارات التجريبية: https://github.com/ibrahemsy/asset-flow-flutter/releases
 - متابعة البناء والاختبارات: https://github.com/ibrahemsy/asset-flow-flutter/actions
 
-آخر حزمة Windows Preview 152 مبنية من الالتزام 1e62d0d500be957954abe66c8b5ff63d241fd776، واجتازت التحليل الثابت و92 اختباراً آلياً وبناء Windows والتحقق من محتويات ZIP. هذه اختبارات CI وليست بديلاً عن اختبار التشغيل على جهاز Windows فعلي.
+آخر حزمة Windows Preview 98 مبنية من الالتزام bf0b747b7470a536acf610dcafa6ab25262a10d9، واجتازت التحليل الثابت و96 اختباراً آلياً وبناء Windows والتحقق من محتويات ZIP. هذه اختبارات CI وليست بديلاً عن اختبار التشغيل على جهاز Windows فعلي.
 
 الإصدار الحالي موجّه لمحطة Windows محلية واحدة. يجب اجتياز اختبار التشغيل على Windows وقارئ USB والنسخ الاحتياطي/الاستعادة وترحيل عينة بيانات قبل وصفه بأنه إصدار إنتاجي نهائي.
