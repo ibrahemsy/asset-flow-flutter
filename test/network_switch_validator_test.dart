@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:asset_flow_flutter/utils/network_switch_validator.dart';
+import 'package:asset_flow_flutter/utils/device_switch_link_cleanup.dart';
 
 void main() {
   group('Network switch port validation', () {
@@ -25,6 +26,27 @@ void main() {
         ),
         returnsNormally,
       );
+    });
+
+    test('detaches a deleted device but preserves its port and label', () {
+      final updated = detachDeviceFromSwitchMappings(
+        {
+          'id': 'sw-1',
+          'portMappings': [
+            {'portNumber': '3', 'deviceId': 'pc-1', 'connectedDevice': ''},
+            {'portNumber': '4', 'deviceId': 'pc-2', 'connectedDevice': 'Printer'},
+          ],
+        },
+        deviceId: 'pc-1',
+        fallbackName: 'Office PC',
+      );
+
+      final mappings = updated['portMappings'] as List;
+      expect(mappings[0]['portNumber'], '3');
+      expect(mappings[0]['deviceId'], isEmpty);
+      expect(mappings[0]['connectedDevice'], 'Office PC');
+      expect(mappings[1]['deviceId'], 'pc-2');
+      expect(mappings[1]['connectedDevice'], 'Printer');
     });
 
     test('accepts valid unique port assignments', () {
