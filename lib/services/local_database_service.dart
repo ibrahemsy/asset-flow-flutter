@@ -265,7 +265,7 @@ class LocalDatabaseService {
     required String bucket,
     required List<Map<String, dynamic>> records,
   }) async {
-    const supportedBuckets = {'devices', 'custody_cards'};
+    const supportedBuckets = {'devices', 'custody_cards', 'movements', 'maintenance_tickets'};
     if (!supportedBuckets.contains(bucket)) {
       throw ArgumentError('استيراد هذا النوع من السجلات غير مدعوم');
     }
@@ -297,12 +297,20 @@ class LocalDatabaseService {
         if (bucket == 'devices') {
           validateDeviceIdentity(payload, existing);
         } else {
-          validateUniqueRecordField(
-            candidate: payload,
-            existing: existing,
-            field: 'cardNumber',
-            label: 'رقم بطاقة العهدة',
-          );
+          final unique = switch (bucket) {
+            'custody_cards' => ('cardNumber', 'رقم بطاقة العهدة'),
+            'movements' => ('referenceNumber', 'رقم سند الحركة'),
+            'maintenance_tickets' => ('ticketNumber', 'رقم بلاغ الصيانة'),
+            _ => ('', ''),
+          };
+          if (unique.$1.isNotEmpty) {
+            validateUniqueRecordField(
+              candidate: payload,
+              existing: existing,
+              field: unique.$1,
+              label: unique.$2,
+            );
+          }
         }
 
         await _save(bucket, id, payload, executor: txn);
