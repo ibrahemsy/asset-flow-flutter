@@ -389,5 +389,56 @@ void main() {
       expect(snake.single['device_id'], isEmpty);
       expect(snake.single['connected_device'], 'Office PC');
     });
+    
+    test('rejects equivalent numeric ports written with leading zeroes', () {
+      expect(
+        () => validateNetworkSwitch({
+          'portsCount': 8,
+          'portMappings': [
+            {'portNumber': '01', 'deviceId': 'pc-1'},
+            {'portNumber': '1', 'deviceId': 'pc-2'},
+          ],
+        }),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects non-numeric, zero and negative assigned port numbers', () {
+      for (final invalidPort in ['LAN-1', '0', '-1']) {
+        expect(
+          () => validateNetworkSwitch({
+            'portsCount': 8,
+            'portMappings': [
+              {'portNumber': invalidPort, 'deviceId': 'pc-1'},
+            ],
+          }),
+          throwsArgumentError,
+          reason: 'Port $invalidPort must not be accepted',
+        );
+      }
+    });
+
+    test('rejects non-map port mapping entries instead of silently accepting them', () {
+      expect(
+        () => validateNetworkSwitch({
+          'portsCount': 8,
+          'portMappings': ['invalid-entry'],
+        }),
+        throwsArgumentError,
+      );
+    });
+
+    test('trims switch identifiers before checking duplicate numbers', () {
+      expect(
+        () => validateNetworkSwitch(
+          {'id': 'switch-new', 'switchNumber': ' SW-01 ', 'portsCount': 8},
+          existing: [
+            {'id': 'switch-old', 'switchNumber': 'sw-01', 'portsCount': 8},
+          ],
+        ),
+        throwsArgumentError,
+      );
+    });
+
   });
 }
