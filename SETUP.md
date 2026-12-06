@@ -115,3 +115,13 @@ flutter build windows --release
 - الحجم `14,355,584` بايت؛ SHA-256 `3a7db7f0367afc07ee7ad47d8d10e6b6a389ebbdf356662bf9738253ca94c734`.
 - أحدث commit للمصدر `3c16a0a10f42af3db8448f3b447d42848af5512f` أضاف فحصاً صارماً لنوع معرّف JSON؛ نجح التحليل و**135 اختباراً**. بناء Windows ونشر المعاينة لهذا commit ما زالا قيد التنفيذ.
 - اختبار التشغيل الفعلي على Windows وقارئ USB والطباعة والنسخ/الاستعادة وترحيل عينة بيانات ما زالت مطلوبة قبل اعتماد الإنتاج.
+
+
+## آخر حزمة Windows منشورة — Preview 213
+
+- [Windows Preview 213](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.213) · [تنزيل ZIP](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.213/Asset-Flow-Windows-Local-SQLite.zip).
+- commit الحزمة: `3c16a0a10f42af3db8448e5d3385c042b85acf7`.
+- اجتازت **135 اختباراً آلياً** والتحليل الثابت وبناء Windows وفحص ZIP.
+- الحجم: `14,355,404` بايت؛ SHA-256: `d944e752289feccc0a1f59e15e91645c116f5fc8dbf5acd2c7c897074a7c4ec0`.
+- أحدث مصدر التطوير يضيف رفض مفاتيح SQLite غير النصية أو المحاطة بمسافات زائدة في ملفات النسخ الاحتياطي؛ اختباراته الجديدة قيد التحقق الآلي ولم تُنشر لها حزمة بعد.
+- لا تزال تجربة Windows الفعلية وقارئ USB والنسخ/الاستعادة وترحيل عينة بيانات مطلوبة قبل التسليم الإنتاجي.
