@@ -298,4 +298,34 @@ void main() {
     });
   });
 
+
+
+  group('Excel import malformed workbook handling', () {
+    test('rejects empty and non-Excel byte streams without throwing', () {
+      final service = ExcelService();
+      final malformedInputs = <Uint8List>[
+        Uint8List(0),
+        Uint8List.fromList('This is not an Excel workbook'.codeUnits),
+      ];
+
+      for (final bytes in malformedInputs) {
+        final results = <ImportResult<dynamic>>[
+          service.importDevicesFromBytes(bytes),
+          service.importCustodyCardsFromBytes(bytes),
+          service.importMovementsFromBytes(bytes),
+          service.importTicketsFromBytes(bytes),
+          service.importPhonesFromBytes(bytes),
+          service.importNetworksFromBytes(bytes),
+          service.importNetworkSwitchesFromBytes(bytes),
+        ];
+
+        for (final result in results) {
+          expect(result.success, isFalse);
+          expect(result.items, isEmpty);
+          expect(result.message, isNotEmpty);
+        }
+      }
+    });
+  });
+
 }
