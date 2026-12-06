@@ -245,6 +245,58 @@ class LocalDatabaseService {
     return p.join(support.path, 'AssetFlow', 'asset_flow.sqlite');
   }
 
+  Future<void> restoreFrom(File source) async {
+    if (!await source.exists()) throw ArgumentError('ملف النسخة الاحتياطية غير موجود');
+    final targetPath = await databasePath;
+    final target = File(targetPath);
+    final staging = File('$targetPath.restore_tmp');
+    final stamp = DateTime.now().toIso8601String().replaceAll(':', '-');
+    final previous = File('$targetPath.before_restore_$stamp');
+
+    // Copy first, then validate the staged database before touching live data.
+    await source.copy(staging.path);
+    Database? candidate;
+    try {
+      candidate = await databaseFactory.openDatabase(
+        staging.path,
+        options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+      );
+      final integrity = await candidate.rawQuery('PRAGMA integrity_check');
+      final integrityValue = integrity.isEmpty ? '' : integrity.first.values.first.toString();
+      if (integrityValue.toLowerCase() != 'ok') {
+        throw FormatException('قاعدة البيانات الاحتياطية غير سليمة: $integrityValue');
+      }
+      final requiredTables = await candidate.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('records', 'app_meta')",
+      );
+      if (requiredTables.length != 2) {
+        throw FormatException('الملف ليس نسخة احتياطية صالحة من Asset Flow');
+      }
+    } finally {
+      await candidate?.close();
+    }
+
+    await _db.execute('PRAGMA wal_checkpoint(FULL)');
+    await _database?.close();
+    _database = null;
+    try {
+      if (await target.exists()) await target.rename(previous.path);
+      await staging.rename(targetPath);
+      final wal = File('$targetPath-wal');
+      final shm = File('$targetPath-shm');
+      if (await wal.exists()) await wal.delete();
+      if (await shm.exists()) await shm.delete();
+      await initialize();
+    } catch (_) {
+      if (!await target.exists() && await previous.exists()) {
+        await previous.rename(targetPath);
+      }
+      rethrow;
+    } finally {
+      if (await staging.exists()) await staging.delete();
+    }
+  }
+
   Future<void> backupTo(File destination) async {
     await _db.execute('PRAGMA wal_checkpoint(FULL)');
     await File(await databasePath).copy(destination.path);
