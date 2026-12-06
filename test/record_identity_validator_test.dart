@@ -104,5 +104,29 @@ void main() {
       expect(normalizePhoneIdentity('٠١١ ١٢٣'), '011123');
     });
 
+    test('allows an unchanged phone number when updating its own record', () {
+      expect(
+        () => validateUniqueRecordField(
+          candidate: {'id': 'phone-1', 'phoneNumber': '٠١١ ١٢٣٤٥٦٧'},
+          existing: [{'id': 'phone-1', 'phoneNumber': '011-1234567'}],
+          field: 'phoneNumber',
+          label: 'رقم الهاتف',
+        ),
+        returnsNormally,
+      );
+    });
+
+    test('ignores an empty normalized phone identifier', () {
+      expect(
+        () => validateUniqueRecordField(
+          candidate: {'id': 'new', 'phoneNumber': ' - ( ) '},
+          existing: [{'id': 'old', 'phoneNumber': ''}],
+          field: 'phoneNumber',
+          label: 'رقم الهاتف',
+        ),
+        returnsNormally,
+      );
+    });
+
   });
 }
