@@ -653,12 +653,15 @@ class LocalDatabaseService {
       await candidate?.close();
     }
 
-    await _db.execute('PRAGMA wal_checkpoint(FULL)');
-    await _database?.close();
-    _database = null;
     var movedOriginal = false;
     var installedRestored = false;
     try {
+      // Guard shutdown as part of the restore transaction. A checkpoint or
+      // close failure must not leave the singleton database uninitialized.
+      await _db.execute('PRAGMA wal_checkpoint(FULL)');
+      await _database?.close();
+      _database = null;
+
       if (await target.exists()) {
         await target.rename(previous.path);
         movedOriginal = true;
@@ -671,18 +674,41 @@ class LocalDatabaseService {
       if (await shm.exists()) await shm.delete();
       await initialize();
     } catch (_) {
-      if (_database != null) {
+      // Preserve the original restore failure if cleanup also encounters an
+      // operating-system error (for example, a transient Windows file lock).
+      try {
         await _database?.close();
-        _database = null;
+      } catch (_) {
+        // Best-effort close before attempting rollback.
       }
+      _database = null;
+
       // Never delete the original database unless it was safely moved aside.
-      if (installedRestored && await target.exists()) await target.delete();
-      if (movedOriginal && await previous.exists()) {
-        await previous.rename(targetPath);
+      try {
+        if (installedRestored && await target.exists()) await target.delete();
+      } catch (_) {
+        // Keep the original failure; the retained previous copy is recoverable.
+      }
+      try {
+        if (movedOriginal && await previous.exists()) {
+          await previous.rename(targetPath);
+        }
+      } catch (_) {
+        // Keep the previous file intact if rollback cannot complete.
+      }
+      // Reopen whichever database is present so the UI can report its state.
+      try {
+        if (await target.exists()) await initialize();
+      } catch (_) {
+        // Do not replace the original restore error with a reopen error.
       }
       rethrow;
     } finally {
-      if (await staging.exists()) await staging.delete();
+      try {
+        if (await staging.exists()) await staging.delete();
+      } catch (_) {
+        // Staging cleanup is best-effort and must not mask restore results.
+      }
     }
   }
 
