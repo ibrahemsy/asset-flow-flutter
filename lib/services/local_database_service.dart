@@ -10,6 +10,7 @@ import '../utils/network_switch_validator.dart';
 import '../utils/device_identity_validator.dart';
 import '../utils/record_identity_validator.dart';
 import '../utils/device_switch_link_cleanup.dart';
+import '../utils/backup_validator.dart';
 
 class LocalUser {
   final String id;
@@ -499,20 +500,16 @@ class LocalDatabaseService {
       );
       final integrity = await candidate.rawQuery('PRAGMA integrity_check');
       final integrityValue = integrity.isEmpty ? '' : integrity.first.values.first.toString();
-      if (integrityValue.toLowerCase() != 'ok') {
-        throw FormatException('قاعدة البيانات الاحتياطية غير سليمة: $integrityValue');
-      }
       final requiredTables = await candidate.rawQuery(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('records', 'app_meta')",
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('records', 'app_meta', 'users')",
       );
-      if (requiredTables.length != 2) {
-        throw FormatException('الملف ليس نسخة احتياطية صالحة من Asset Flow');
-      }
       final recordColumns = await candidate.rawQuery('PRAGMA table_info(records)');
-      final columnNames = recordColumns.map((row) => row['name']?.toString()).toSet();
-      if (!columnNames.containsAll({'bucket', 'id', 'payload', 'updated_at'})) {
-        throw FormatException('بنية جدول السجلات في النسخة الاحتياطية غير مكتملة');
-      }
+      final validationError = validateAssetFlowBackupSchema(
+        integrityResult: integrityValue,
+        tableNames: requiredTables.map((row) => row['name'].toString()),
+        recordColumns: recordColumns.map((row) => row['name'].toString()),
+      );
+      if (validationError != null) throw FormatException(validationError);
       await candidate.rawQuery('SELECT bucket, id, payload, updated_at FROM records LIMIT 1');
     } catch (_) {
       if (await staging.exists()) await staging.delete();
@@ -590,15 +587,16 @@ class LocalDatabaseService {
         );
         final integrity = await snapshot.rawQuery('PRAGMA integrity_check');
         final integrityValue = integrity.isEmpty ? '' : integrity.first.values.first.toString();
-        if (integrityValue.toLowerCase() != 'ok') {
-          throw FormatException('النسخة المنشأة غير سليمة: $integrityValue');
-        }
         final tables = await snapshot.rawQuery(
-          "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('records', 'app_meta')",
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('records', 'app_meta', 'users')",
         );
-        if (tables.length != 2) {
-          throw FormatException('الملف الناتج لا يحتوي على بنية Asset Flow المطلوبة');
-        }
+        final recordColumns = await snapshot.rawQuery('PRAGMA table_info(records)');
+        final validationError = validateAssetFlowBackupSchema(
+          integrityResult: integrityValue,
+          tableNames: tables.map((row) => row['name'].toString()),
+          recordColumns: recordColumns.map((row) => row['name'].toString()),
+        );
+        if (validationError != null) throw FormatException(validationError);
       } finally {
         await snapshot?.close();
       }
