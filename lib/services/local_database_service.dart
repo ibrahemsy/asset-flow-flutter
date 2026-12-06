@@ -214,6 +214,74 @@ class LocalDatabaseService {
 
 
 
+  /// Imports a complete Excel batch in one transaction. Either every record
+  /// and its audit entry is stored, or none of the batch is committed.
+  Future<void> importRecordsAtomically({
+    required String bucket,
+    required List<Map<String, dynamic>> records,
+  }) async {
+    const supportedBuckets = {'devices', 'custody_cards'};
+    if (!supportedBuckets.contains(bucket)) {
+      throw ArgumentError('استيراد هذا النوع من السجلات غير مدعوم');
+    }
+    if (records.isEmpty) throw ArgumentError('لا توجد سجلات للاستيراد');
+
+    await _db.transaction((txn) async {
+      final rows = await txn.query(
+        'records',
+        where: 'bucket = ?',
+        whereArgs: [bucket],
+      );
+      final existing = rows
+          .map((row) => Map<String, dynamic>.from(
+                jsonDecode(row['payload']! as String) as Map,
+              ))
+          .toList();
+
+      final seenIds = <String>{};
+      for (var index = 0; index < records.length; index++) {
+        final payload = Map<String, dynamic>.from(records[index]);
+        final id = (payload['id'] ?? '').toString().trim();
+        if (id.isEmpty) {
+          throw ArgumentError('معرّف السجل مفقود في الصف ${index + 1}');
+        }
+        if (!seenIds.add(id)) {
+          throw ArgumentError('معرّف مكرر داخل ملف الاستيراد في الصف ${index + 1}');
+        }
+
+        if (bucket == 'devices') {
+          validateDeviceIdentity(payload, [...existing, ...records.take(index)]);
+        } else {
+          validateUniqueRecordField(
+            candidate: payload,
+            existing: existing,
+            field: 'cardNumber',
+            label: 'رقم بطاقة العهدة',
+          );
+          for (final earlier in records.take(index)) {
+            validateUniqueRecordField(
+              candidate: payload,
+              existing: [earlier],
+              field: 'cardNumber',
+              label: 'رقم بطاقة العهدة',
+            );
+          }
+        }
+
+        await _save(bucket, id, payload, executor: txn);
+        existing.removeWhere((item) => item['id']?.toString() == id);
+        existing.add(payload);
+        await _audit(
+          'استيراد Excel',
+          bucket,
+          id,
+          'استيراد جماعي آمن من ملف Excel',
+          executor: txn,
+        );
+      }
+    });
+  }
+
   Future<List<Device>> fetchDevices() async => (await _all('devices')).map((m) => Device.fromMap(m, m['id'].toString())).toList();
   Future<List<CustodyCard>> fetchCustodyCards() async => (await _all('custody_cards')).map((m) => CustodyCard.fromMap(m, m['id'].toString())).toList();
   Future<List<Movement>> fetchMovements() async => (await _all('movements')).map((m) => Movement.fromMap(m, m['id'].toString())).toList();
