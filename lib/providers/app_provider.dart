@@ -197,24 +197,34 @@ class AppProvider extends ChangeNotifier {
   }
   Future<ImportResult<Device>> importDevicesExcel() => _excel.importDevicesFromFile();
   Future<ImportResult<CustodyCard>> importCustodyExcel() => _excel.importCustodyCardsFromFile();
-  Future<String> importDevices(List<Device> items) => _importRecords<Device>(items, _local.saveDevice);
-  Future<String> importCustodyCards(List<CustodyCard> items) => _importRecords<CustodyCard>(items, _local.saveCustodyCard);
+  Future<String> importDevices(List<Device> items) => _importRecordsAtomically(
+        'devices',
+        items.map((item) => <String, dynamic>{'id': item.id, ...item.toMap()}).toList(),
+      );
 
-  Future<String> _importRecords<T>(List<T> items, Future<void> Function(T) save) async {
-    if (items.isEmpty) return 'لا توجد سجلات صالحة للاستيراد.';
+  Future<String> importCustodyCards(List<CustodyCard> items) => _importRecordsAtomically(
+        'custody_cards',
+        items.map((item) => <String, dynamic>{'id': item.id, ...item.toMap()}).toList(),
+      );
+
+  Future<String> _importRecordsAtomically(
+    String bucket,
+    List<Map<String, dynamic>> records,
+  ) async {
+    if (records.isEmpty) return 'لا توجد سجلات صالحة للاستيراد.';
     if (isSyncing) return 'هناك عملية أخرى قيد التنفيذ؛ حاول بعد انتهائها.';
-    final wasAdmin = _isAdmin; var succeeded = 0; final failures = <String>[];
-    isSyncing = true; notifyListeners();
+    isSyncing = true;
+    notifyListeners();
     try {
-      for (var i = 0; i < items.length; i++) {
-        try { await save(items[i]); succeeded++; }
-        catch (e) { failures.add('السجل ' + (i + 1).toString() + ': $e'); }
-      }
-      if (succeeded > 0) await _loadSettingsAndData();
-      final result = wasAdmin ? 'تم حفظ $succeeded من أصل ${items.length} سجل.' : 'تم إرسال $succeeded من أصل ${items.length} طلباً للاعتماد.';
-      if (failures.isEmpty) return result;
-      return result + ' فشل ' + failures.length.toString() + '. ' + failures.take(3).join('؛ ');
-    } finally { isSyncing = false; notifyListeners(); }
+      await _local.importRecordsAtomically(bucket: bucket, records: records);
+      await _loadSettingsAndData();
+      return 'تم استيراد ${records.length} سجل بنجاح وبعملية واحدة. لم تُحفظ أي سجلات جزئية.';
+    } catch (e) {
+      return 'أُلغي الاستيراد بالكامل ولم تُحفظ سجلات جزئية: $e';
+    } finally {
+      isSyncing = false;
+      notifyListeners();
+    }
   }
 
 
