@@ -733,8 +733,11 @@ class LocalDatabaseService {
       // A truncate checkpoint produces a self-contained snapshot without a
       // separately copied WAL file.
       await _db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
-      await _database?.close();
+      // Clear the singleton before awaiting close so the finally block can
+      // reopen the database even if the operating-system close reports an error.
+      final closingDatabase = _database;
       _database = null;
+      await closingDatabase?.close();
 
       if (await temp.exists()) await temp.delete();
       await File(livePath).copy(temp.path);
@@ -788,7 +791,15 @@ class LocalDatabaseService {
       }
       try {
         await temp.rename(destination.path);
-        if (movedPrevious && await previous.exists()) await previous.delete();
+        // The new backup is already installed. Removing the superseded copy
+        // is housekeeping and must not turn a successful backup into a failure.
+        if (movedPrevious && await previous.exists()) {
+          try {
+            await previous.delete();
+          } catch (_) {
+            // Keep the previous snapshot for manual cleanup if it is locked.
+          }
+        }
       } catch (_) {
         if (movedPrevious && !await destination.exists() && await previous.exists()) {
           await previous.rename(destination.path);
