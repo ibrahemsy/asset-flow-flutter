@@ -163,4 +163,30 @@ void main() {
       expect(result.items.single.ipRange, '192.168.1.0/24');
     });
   });
+
+  test('groups switch port rows and preserves switch and device references', () {
+    final workbook = Excel.createExcel();
+    final sheet = workbook['السويتشات والمنافذ'];
+    workbook.delete('Sheet1');
+    final headers = ['معرّف السجل', 'رقم السويتش', 'اسم السويتش', 'الموديل', 'الموقع / الطابق', 'عدد المنافذ', 'حالة السويتش', 'رقم المنفذ', 'رقم النقطة', 'المكتب / الموقع', 'معرّف الجهاز', 'اسم الجهاز', 'الرقم التسلسلي', 'IP', 'نوع الاتصال', 'وصف الجهاز', 'ملاحظات المنفذ'];
+    final rows = [
+      ['switch-001', 'SW-01', 'Core Switch', 'Model X', 'الطابق 1', '24', 'active', '1', 'P-01', 'المكتب 1', 'device-001', 'حاسوب 1', 'SN-1', '192.168.1.10', 'شبكة داخلية / خادم داخلي', '', 'منفذ أساسي'],
+      ['switch-001', 'SW-01', 'Core Switch', 'Model X', 'الطابق 1', '24', 'active', '2', 'P-02', 'المكتب 2', 'device-002', 'حاسوب 2', 'SN-2', '192.168.1.11', 'إنترنت خارجي', '', ''],
+    ];
+    for (var column = 0; column < headers.length; column++) {
+      sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 0)).value = TextCellValue(headers[column]);
+    }
+    for (var row = 0; row < rows.length; row++) {
+      for (var column = 0; column < rows[row].length; column++) {
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: row + 1)).value = TextCellValue(rows[row][column]);
+      }
+    }
+    final result = ExcelService().importNetworkSwitchesFromBytes(Uint8List.fromList(workbook.encode()!));
+    expect(result.success, isTrue);
+    expect(result.items, hasLength(1));
+    expect(result.items.single['id'], 'switch-001');
+    expect(result.items.single['portMappings'], hasLength(2));
+    expect((result.items.single['portMappings'] as List).first['deviceId'], 'device-001');
+    expect((result.items.single['portMappings'] as List).last['connectionType'], 'external');
+  });
 }
