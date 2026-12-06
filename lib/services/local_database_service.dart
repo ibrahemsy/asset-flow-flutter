@@ -36,12 +36,18 @@ class LocalDatabaseService {
     _database = await databaseFactory.openDatabase(
       p.join(folder.path, 'asset_flow.sqlite'),
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
         onCreate: (db, version) async {
           await db.execute('CREATE TABLE records (bucket TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY(bucket,id))');
           await db.execute('CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE, display_name TEXT NOT NULL, role TEXT NOT NULL, salt TEXT NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL)');
           await db.execute('CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
           await db.execute('CREATE INDEX records_bucket_idx ON records(bucket)');
+          await db.execute('CREATE TABLE catalog_entries (category TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(category, value))');
+        },
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            await db.execute('CREATE TABLE IF NOT EXISTS catalog_entries (category TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(category, value))');
+          }
         },
       ),
     );
@@ -277,6 +283,33 @@ class LocalDatabaseService {
 
   Future<void> deleteLocalUser(String id) async {
     throw UnsupportedError('إدارة الحسابات غير مستخدمة في وضع الاستخدام المشترك.');
+  }
+
+  Future<List<String>> loadCatalog(String category) async {
+    final rows = await _db.query(
+      'catalog_entries',
+      columns: ['value'],
+      where: 'category = ?',
+      whereArgs: [category],
+      orderBy: 'value COLLATE NOCASE ASC',
+    );
+    return rows.map((row) => row['value']! as String).toList();
+  }
+
+  Future<void> saveCatalog(String category, Iterable<String> values) async {
+    final cleaned = values.map((value) => value.trim()).where((value) => value.isNotEmpty).toSet();
+    await _db.transaction((txn) async {
+      await txn.delete('catalog_entries', where: 'category = ?', whereArgs: [category]);
+      final batch = txn.batch();
+      for (final value in cleaned) {
+        batch.insert(
+          'catalog_entries',
+          {'category': category, 'value': value},
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   Future<String> get databasePath async {
