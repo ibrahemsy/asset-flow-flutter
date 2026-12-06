@@ -48,7 +48,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   void _showSnackBar(SnackBar snackBar) {
     if (!mounted) return;
-    _showSnackBar(snackBar);
+    ScaffoldMessenger.of(context).showSnackBar(snackBar);
   }
 
   Future<void> _run(Future<void> Function() action) async {
