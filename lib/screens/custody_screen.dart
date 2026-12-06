@@ -251,6 +251,8 @@ class _CustodyScreenState extends State<CustodyScreen> {
                         Wrap(spacing: 8, children: [
                           if (item.serialNumber.isNotEmpty)
                             IconChip(icon: Icons.qr_code_rounded, label: item.serialNumber, color: AppTheme.primary),
+                          if (item.barcode.isNotEmpty)
+                            IconChip(icon: Icons.qr_code_scanner_rounded, label: item.barcode, color: AppTheme.success),
                           IconChip(icon: Icons.numbers_rounded, label: '×${item.quantity}', color: AppTheme.accent),
                         ]),
                         if (item.imageUrls.isNotEmpty) ...[
@@ -339,6 +341,7 @@ class _CustodyScreenState extends State<CustodyScreen> {
     final nameCtrl = TextEditingController();
     final descCtrl = TextEditingController();
     final serialCtrl = TextEditingController();
+    final barcodeCtrl = TextEditingController();
     final qtyCtrl = TextEditingController(text: '1');
     showDialog(
       context: context,
@@ -350,6 +353,15 @@ class _CustodyScreenState extends State<CustodyScreen> {
           TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'الوصف / المواصفات')),
           const SizedBox(height: 8),
           TextField(controller: serialCtrl, decoration: const InputDecoration(labelText: 'الرقم التسلسلي')),
+          const SizedBox(height: 8),
+          TextField(
+            controller: barcodeCtrl,
+            decoration: const InputDecoration(
+              labelText: 'الباركود',
+              helperText: 'ضع المؤشر هنا ثم امسح بقارئ USB أو أدخل الرمز يدوياً',
+              prefixIcon: Icon(Icons.qr_code_scanner_rounded),
+            ),
+          ),
           const SizedBox(height: 8),
           TextField(controller: qtyCtrl, decoration: const InputDecoration(labelText: 'الكمية'), keyboardType: TextInputType.number),
         ])),
@@ -365,7 +377,7 @@ class _CustodyScreenState extends State<CustodyScreen> {
               unit: 'قطعة',
               quantity: int.tryParse(qtyCtrl.text) ?? 1,
               serialNumber: serialCtrl.text.trim(),
-              barcode: '',
+              barcode: barcodeCtrl.text.trim(),
               itemCode: '',
               receiptDetails: '',
               receiptDate: DateTime.now().toIso8601String().split('T').first,
@@ -384,7 +396,13 @@ class _CustodyScreenState extends State<CustodyScreen> {
           }, child: const Text('حفظ')),
         ],
       ),
-    );
+    ).whenComplete(() {
+      nameCtrl.dispose();
+      descCtrl.dispose();
+      serialCtrl.dispose();
+      barcodeCtrl.dispose();
+      qtyCtrl.dispose();
+    });
   }
 
   void _showForm(BuildContext context, CustodyCard? existing, AppProvider app) {
