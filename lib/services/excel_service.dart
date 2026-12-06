@@ -642,10 +642,11 @@ class ExcelService {
         final conditionStr = conditionCol != null ? _cellStr(row.length > conditionCol ? row[conditionCol] : null) : '';
         final statusStr = statusCol != null ? _cellStr(row.length > statusCol ? row[statusCol] : null) : '';
 
+        final importedId = idCol == null
+            ? ''
+            : _cellStr(row.length > idCol ? row[idCol] : null).trim();
         devices.add(Device(
-          id: (idCol != null ? _cellStr(row.length > idCol ? row[idCol] : null).trim() : '').isNotEmpty
-              ? _cellStr(row.length > idCol! ? row[idCol] : null).trim()
-              : const Uuid().v4(),
+          id: importedId.isNotEmpty ? importedId : const Uuid().v4(),
           name: name.isEmpty ? 'جهاز مستورد ${r}' : name,
           category: _parseCategory(categoryStr),
           manufacturer: manufacturerCol != null ? _cellStr(row.length > manufacturerCol ? row[manufacturerCol] : null) : '',
