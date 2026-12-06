@@ -46,6 +46,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return approved == true;
   }
 
+  void _showSnackBar(SnackBar snackBar) {
+    if (!mounted) return;
+    _showSnackBar(snackBar);
+  }
+
   Future<void> _run(Future<void> Function() action) async {
     setState(() {
       _busy = true;
@@ -56,7 +61,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _status = 'خطأ: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
+      _showSnackBar(
         SnackBar(content: Text('خطأ: $e'), backgroundColor: AppTheme.danger),
       );
     } finally {
@@ -119,10 +124,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     ? null
                     : () => _run(() async {
                           final path = await app.exportDevicesExcel();
-                          setState(() => _status = path != null && !path.startsWith('خطأ') ? 'تم التصدير: $path' : path);
                           if (!mounted) return;
+                          setState(() => _status = path != null && !path.startsWith('خطأ') ? 'تم التصدير: $path' : path);
                           if (path != null && !path.startsWith('خطأ')) {
-                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ/مشاركة الملف')));
+                            _showSnackBar(const SnackBar(content: Text('تم حفظ/مشاركة الملف')));
                           }
                         }),
               ),
@@ -135,6 +140,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     ? null
                     : () => _run(() async {
                           final path = await app.exportCustodyExcel();
+                          if (!mounted) return;
                           setState(() => _status = path);
                         }),
               ),
@@ -147,9 +153,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     ? null
                     : () => _run(() async {
                           final path = await app.exportFullExcel();
-                          setState(() => _status = path);
                           if (!mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          setState(() => _status = path);
+                          _showSnackBar(
                             SnackBar(content: Text(path != null && !path.startsWith('خطأ') ? 'تم إنشاء التقرير الشامل' : path ?? 'فشل')),
                           );
                         }),
@@ -192,7 +198,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                           }
                           if (!mounted) return;
                           setState(() => _status = '${res.message}\n$result');
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          _showSnackBar(
                             SnackBar(content: Text(result)),
                           );
                         }),
@@ -222,7 +228,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                           }
                           if (!mounted) return;
                           setState(() => _status = '${res.message}\n$result');
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          _showSnackBar(
                             SnackBar(content: Text(result)),
                           );
                         }),
@@ -249,7 +255,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   }
                   if (!mounted) return;
                   setState(() => _status = '${res.message}\n$result');
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
+                  _showSnackBar(SnackBar(content: Text(result)));
                 }),
               ),
               _ActionTile(
@@ -273,7 +279,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   }
                   if (!mounted) return;
                   setState(() => _status = '${res.message}\n$result');
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
+                  _showSnackBar(SnackBar(content: Text(result)));
                 }),
               ),
 
@@ -296,7 +302,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   }
                   if (!mounted) return;
                   setState(() => _status = '${res.message}\n$result');
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
+                  _showSnackBar(SnackBar(content: Text(result)));
                 }),
               ),
               _ActionTile(
@@ -318,7 +324,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   }
                   if (!mounted) return;
                   setState(() => _status = '${res.message}\n$result');
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
+                  _showSnackBar(SnackBar(content: Text(result)));
                 }),
               ),
 
@@ -341,7 +347,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   }
                   if (!mounted) return;
                   setState(() => _status = '${res.message}\n$result');
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
+                  _showSnackBar(SnackBar(content: Text(result)));
                 }),
               ),
               if (_status != null) ...[
