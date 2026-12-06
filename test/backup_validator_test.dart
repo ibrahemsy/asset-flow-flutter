@@ -186,6 +186,19 @@ void main() {
       );
     });
 
+    test('rejects non-string payload IDs even when their text matches SQLite IDs', () {
+      expect(
+        validateAssetFlowBackupRecords([
+          {
+            'bucket': 'devices',
+            'id': '123',
+            'payload': '{"id":123,"name":"حاسوب"}',
+          },
+        ]),
+        contains('لا يطابق'),
+      );
+    });
+
     test('rejects payload IDs that only match after whitespace trimming', () {
       expect(
         validateAssetFlowBackupRecords([
