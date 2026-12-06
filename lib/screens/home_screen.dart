@@ -247,11 +247,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 if (app.isHeadOfDept)
                   const PopupMenuItem(
-                    value: 'users',
+                    value: 'backup',
                     child: ListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
-                      leading: Icon(AppIcons.users, size: 20),
+                      leading: Icon(Icons.backup_rounded, size: 20),
                       title: Text('النسخ الاحتياطي', style: TextStyle(fontSize: 13)),
                     ),
                   ),
