@@ -26,4 +26,32 @@ void main() {
   test('returns no suggestions for an unmatched item name', () {
     expect(catalog.suggestItemNames('خادم غير مسجل'), isEmpty);
   });
+
+  group('Catalog value normalization', () {
+    test('trims new values and preserves their original spelling', () {
+      final values = <String>{'HP'};
+      expect(addCatalogValueIfAbsent(values, '  Cisco  '), isTrue);
+      expect(values, {'HP', 'Cisco'});
+    });
+
+    test('rejects case-insensitive duplicates without replacing the first spelling', () {
+      final values = <String>{'LaserJet Pro M404'};
+      expect(addCatalogValueIfAbsent(values, '  laserjet pro m404 '), isFalse);
+      expect(values, {'LaserJet Pro M404'});
+    });
+
+    test('ignores empty and whitespace-only catalog values', () {
+      final values = <String>{'Dell'};
+      expect(addCatalogValueIfAbsent(values, ''), isFalse);
+      expect(addCatalogValueIfAbsent(values, '   '), isFalse);
+      expect(values, {'Dell'});
+    });
+
+    test('allows distinct values that only share a prefix', () {
+      final values = <String>{'OptiPlex 7090'};
+      expect(addCatalogValueIfAbsent(values, 'OptiPlex 7010'), isTrue);
+      expect(values, {'OptiPlex 7090', 'OptiPlex 7010'});
+    });
+  });
+
 }
