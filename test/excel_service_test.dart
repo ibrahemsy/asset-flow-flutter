@@ -191,6 +191,17 @@ void main() {
   });
 
   group('Excel import sheet selection safety', () {
+
+    test('does not treat the first sheet as custody cards when the named sheet is missing', () {
+      final workbook = Excel.createExcel();
+      workbook['الأجهزة'];
+      workbook['تفاصيل مواد العهدة'];
+      final result = ExcelService().importCustodyCardsFromBytes(
+        Uint8List.fromList(workbook.encode()!),
+      );
+      expect(result.success, isFalse);
+      expect(result.items, isEmpty);
+    });
     test('does not treat the first sheet as movements when the named sheet is missing', () {
       final workbook = Excel.createExcel();
       final first = workbook['الأجهزة'];
