@@ -22,7 +22,7 @@ class NetworkSwitchesScreen extends StatelessWidget {
                   child: ListTile(
                     leading: const CircleAvatar(child: Icon(Icons.hub_outlined)),
                     title: Text('${item['name'] ?? 'سويتش بدون اسم'}'),
-                    subtitle: Text('الرقم: ${item['switchNumber'] ?? item['switch_number'] ?? '-'} • المنافذ: ${item['portsCount'] ?? item['ports_count'] ?? ports.length} • ${item['location'] ?? 'الموقع غير محدد'}'),
+                    subtitle: Text('الرقم: ${item['switchNumber'] ?? item['switch_number'] ?? '-'} • المنافذ: ${item['portsCount'] ?? item['ports_count'] ?? ports.length} • ${item['location'] ?? 'الطابق غير محدد'}'),
                     isThreeLine: true,
                     trailing: PopupMenuButton<String>(
                       onSelected: (value) {
@@ -75,7 +75,7 @@ class NetworkSwitchesScreen extends StatelessWidget {
                     _field(number, 'رقم السويتش', required: true),
                     _field(name, 'اسم السويتش', required: true),
                     _field(model, 'النوع / الموديل'),
-                    _field(location, 'الموقع'),
+                    _field(location, 'الموقع / الطابق'),
                     _field(ports, 'عدد المنافذ', keyboard: TextInputType.number, positiveInteger: true),
                     _field(notes, 'ملاحظات', maxLines: 2),
                     const SizedBox(height: 12),
