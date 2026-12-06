@@ -1,6 +1,19 @@
 import '../models/models.dart';
 import 'local_database_service.dart';
 
+/// Adds a trimmed catalog value only when an equivalent value is not present.
+/// Matching is case-insensitive while preserving the first entered spelling.
+bool addCatalogValueIfAbsent(Set<String> values, String rawValue) {
+  final value = rawValue.trim();
+  if (value.isEmpty) return false;
+  final normalized = value.toLowerCase();
+  if (values.any((existing) => existing.trim().toLowerCase() == normalized)) {
+    return false;
+  }
+  values.add(value);
+  return true;
+}
+
 /// كتالوج الموديلات والشركات — يُحدَّث تلقائياً عند إدخال موديل جديد
 class CatalogService {
   static final CatalogService _instance = CatalogService._internal();
@@ -46,17 +59,18 @@ class CatalogService {
   ];
 
   Future<void> load() async {
-    models
-      ..clear()
-      ..addAll(defaultModels)
-      ..addAll(await _database.loadCatalog('models'));
-    manufacturers
-      ..clear()
-      ..addAll(defaultManufacturers)
-      ..addAll(await _database.loadCatalog('manufacturers'));
-    itemNames
-      ..clear()
-      ..addAll(await _database.loadCatalog('item_names'));
+    models.clear();
+    for (final value in [...defaultModels, ...await _database.loadCatalog('models')]) {
+      addCatalogValueIfAbsent(models, value);
+    }
+    manufacturers.clear();
+    for (final value in [...defaultManufacturers, ...await _database.loadCatalog('manufacturers')]) {
+      addCatalogValueIfAbsent(manufacturers, value);
+    }
+    itemNames.clear();
+    for (final value in await _database.loadCatalog('item_names')) {
+      addCatalogValueIfAbsent(itemNames, value);
+    }
   }
 
   Future<void> _persist() async {
@@ -68,17 +82,14 @@ class CatalogService {
   /// عند حفظ جهاز: إضافة الشركة والموديل للكتالوج
   Future<void> learnFromDevice(Device d) async {
     var changed = false;
-    if (d.model.trim().isNotEmpty && models.add(d.model.trim())) changed = true;
-    if (d.manufacturer.trim().isNotEmpty && manufacturers.add(d.manufacturer.trim())) {
-      changed = true;
-    }
+    if (addCatalogValueIfAbsent(models, d.model)) changed = true;
+    if (addCatalogValueIfAbsent(manufacturers, d.manufacturer)) changed = true;
     if (changed) await _persist();
   }
 
   /// عند حفظ مادة عهدة
   Future<void> learnFromItemName(String name) async {
-    if (name.trim().isEmpty) return;
-    if (itemNames.add(name.trim())) await _persist();
+    if (addCatalogValueIfAbsent(itemNames, name)) await _persist();
   }
 
   /// Rebuilds item-name suggestions from all saved custody cards.
@@ -87,7 +98,7 @@ class CatalogService {
     for (final card in cards) {
       for (final item in card.items) {
         final name = item.name.trim();
-        if (name.isNotEmpty && itemNames.add(name)) changed = true;
+        if (addCatalogValueIfAbsent(itemNames, name)) changed = true;
       }
     }
     if (changed) await _persist();
@@ -97,10 +108,8 @@ class CatalogService {
   Future<void> syncFromDevices(List<Device> devices) async {
     var changed = false;
     for (final d in devices) {
-      if (d.model.trim().isNotEmpty && models.add(d.model.trim())) changed = true;
-      if (d.manufacturer.trim().isNotEmpty && manufacturers.add(d.manufacturer.trim())) {
-        changed = true;
-      }
+      if (addCatalogValueIfAbsent(models, d.model)) changed = true;
+      if (addCatalogValueIfAbsent(manufacturers, d.manufacturer)) changed = true;
     }
     if (changed) await _persist();
   }
