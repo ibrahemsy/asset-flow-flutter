@@ -125,6 +125,12 @@ class TelecomScreen extends StatelessWidget {
               const SizedBox(height: 20),
               ElevatedButton(
                 onPressed: () async {
+                  if (nameCtrl.text.trim().isEmpty || phoneCtrl.text.trim().isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('اسم الموظف ورقم الهاتف حقول مطلوبة')),
+                    );
+                    return;
+                  }
                   final e = PhoneDirectoryEntry(
                     id: const Uuid().v4(),
                     phoneNumber: phoneCtrl.text.trim(),
@@ -135,9 +141,13 @@ class TelecomScreen extends StatelessWidget {
                     status: 'active',
                   );
                   final msg = await app.savePhoneEntry(e);
+                  final failed = msg != null && msg.startsWith('خطأ:');
                   if (context.mounted) {
-                    Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg ?? 'تم الحفظ')));
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text(msg ?? 'تم الحفظ'),
+                      backgroundColor: failed ? AppTheme.danger : AppTheme.success,
+                    ));
+                    if (!failed) Navigator.pop(context);
                   }
                 },
                 child: const Text('حفظ'),
@@ -180,6 +190,12 @@ class TelecomScreen extends StatelessWidget {
               const SizedBox(height: 20),
               ElevatedButton(
                 onPressed: () async {
+                  if (nameCtrl.text.trim().isEmpty || typeCtrl.text.trim().isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('اسم الشبكة ونوعها حقول مطلوبة')),
+                    );
+                    return;
+                  }
                   final n = TelecomNetworkInfo(
                     id: const Uuid().v4(),
                     name: nameCtrl.text.trim(),
@@ -189,9 +205,13 @@ class TelecomScreen extends StatelessWidget {
                     status: 'active',
                   );
                   final msg = await app.saveTelecomNetwork(n);
+                  final failed = msg != null && msg.startsWith('خطأ:');
                   if (context.mounted) {
-                    Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg ?? 'تم الحفظ')));
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text(msg ?? 'تم الحفظ'),
+                      backgroundColor: failed ? AppTheme.danger : AppTheme.success,
+                    ));
+                    if (!failed) Navigator.pop(context);
                   }
                 },
                 child: const Text('حفظ'),
