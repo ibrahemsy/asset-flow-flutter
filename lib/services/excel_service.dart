@@ -973,7 +973,7 @@ class ExcelService {
           type: type,
           deviceId: cell(row, ['معرّف الجهاز', 'device id', 'deviceid']),
           deviceName: device,
-          serialNumber: cell(row, ['الرقم التسلسلي', 'serial number', 'serialnumber']),
+          serialNumber: cell(row, ['الرقم التسلسلي', 'serial number', 'serialnumber', 'serial_number']),
           barcode: cell(row, ['الباركود', 'barcode']),
           fromEntity: cell(row, ['من', 'from']),
           toEntity: cell(row, ['إلى', 'الى', 'to']),
@@ -1207,8 +1207,8 @@ class ExcelService {
         final deviceId = cell(row, ['معرّف الجهاز', 'device id', 'deviceid']);
         final deviceName = cell(row, ['اسم الجهاز', 'device name']);
         final serialNumber = cell(row, ['الرقم التسلسلي', 'serial number', 'serialnumber']);
-        final ipAddress = cell(row, ['ip', 'عنوان ip', 'عنوان الجهاز', 'ip address', 'ipaddress']);
-        final deviceDescription = cell(row, ['وصف الجهاز', 'device description', 'description']);
+        final ipAddress = cell(row, ['ip', 'عنوان ip', 'عنوان الجهاز', 'ip address', 'ipaddress', 'ip_address']);
+        final deviceDescription = cell(row, ['وصف الجهاز', 'device description', 'description', 'device_description']);
         final connectionText = cell(row, ['نوع الاتصال', 'connection type']).toLowerCase();
         final connectionType = connectionText.contains('خارجي') || connectionText.contains('external')
             ? 'external'
