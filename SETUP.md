@@ -31,9 +31,9 @@ flutter build windows --release
 
 الإصدارات: https://github.com/ibrahemsy/asset-flow-flutter/releases
 
-أحدث حزمة اجتازت التحليل والاختبارات وبناء Windows وفحص ZIP: [Windows Preview 152](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.152). [تنزيل ZIP مباشرة](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.152/Asset-Flow-Windows-Local-SQLite.zip).
+أحدث حزمة اجتازت التحليل والاختبارات وبناء Windows وفحص ZIP: [Windows Preview 161](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.161). [تنزيل ZIP مباشرة](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.161/Asset-Flow-Windows-Local-SQLite.zip).
 
-حزمة Preview 152 مبنية من الالتزام 1e62d0d500be957954abe66c8b5ff63d241fd776، واجتازت 92 اختباراً آلياً والتحليل الثابت وبناء Windows والتحقق من ZIP. هذا لا يثبت وحده أن البرنامج اختُبر على جهاز Windows فعلي.
+حزمة Preview 161 مبنية من الالتزام bf0b747b7470a536acf610dcafa6ab25262a10d9، واجتازت 96 اختباراً آلياً والتحليل الثابت وبناء Windows والتحقق من ZIP. هذا لا يثبت وحده أن البرنامج اختُبر على جهاز Windows فعلي.
 
 نجاح التحليل والاختبارات وحده لا يثبت أن البرنامج اختُبر على جهاز Windows فعلي.
 
