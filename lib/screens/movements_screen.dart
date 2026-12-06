@@ -34,12 +34,22 @@ class MovementsScreen extends StatelessWidget {
                     title: Text(m.deviceName, style: const TextStyle(fontWeight: FontWeight.w600)),
                     subtitle: Text('${m.type.labelAr}\nمن: ${m.fromEntity} → إلى: ${m.toEntity}'),
                     isThreeLine: true,
-                    trailing: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(m.referenceNumber, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                        Text(m.date, style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(m.referenceNumber, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                            Text(m.date, style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+                          ],
+                        ),
+                        IconButton(
+                          tooltip: 'حذف سند الحركة',
+                          icon: const Icon(Icons.delete_outline_rounded, color: AppTheme.danger),
+                          onPressed: () => _confirmDelete(context, app, m),
+                        ),
                       ],
                     ),
                   ),
@@ -50,6 +60,34 @@ class MovementsScreen extends StatelessWidget {
         onPressed: () => _showForm(context, app),
         icon: const Icon(Icons.add),
         label: const Text('سند حركة جديد'),
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete(BuildContext context, AppProvider app, Movement movement) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('حذف سند الحركة؟'),
+        content: Text('سيتم حذف السند رقم ${movement.referenceNumber} نهائياً من قاعدة البيانات المحلية.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.danger),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final message = await app.deleteMovement(movement.id);
+    if (!context.mounted) return;
+    final failed = message != null && message.startsWith('خطأ:');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message ?? 'تم حذف سند الحركة وتسجيل العملية في سجل التدقيق'),
+        backgroundColor: failed ? AppTheme.danger : null,
       ),
     );
   }
