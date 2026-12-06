@@ -8,23 +8,66 @@ import '../providers/app_provider.dart';
 import '../utils/app_theme.dart';
 import '../utils/device_lookup.dart';
 
-class MovementsScreen extends StatelessWidget {
+class MovementsScreen extends StatefulWidget {
   const MovementsScreen({super.key});
+
+  @override
+  State<MovementsScreen> createState() => _MovementsScreenState();
+}
+
+class _MovementsScreenState extends State<MovementsScreen> {
+  String _search = '';
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppProvider>();
     final list = app.movements;
+    final query = _search.trim().toLowerCase();
+    final filtered = list.where((movement) => query.isEmpty || [
+      movement.referenceNumber, movement.deviceName, movement.barcode,
+      movement.fromEntity, movement.toEntity, movement.reason,
+      movement.notes ?? '', movement.date, movement.type.labelAr,
+    ].join(' ').toLowerCase().contains(query)).toList(growable: false);
 
     return Scaffold(
       backgroundColor: AppTheme.background,
-      body: list.isEmpty
-          ? const Center(child: Text('لا توجد حركات', style: TextStyle(color: AppTheme.textSecondary)))
-          : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 80),
-              itemCount: list.length,
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (value) => setState(() => _search = value),
+              decoration: InputDecoration(
+                hintText: 'ابحث برقم السند أو الجهاز أو الباركود أو الجهة أو السبب...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _search.isEmpty ? null : IconButton(
+                  tooltip: 'مسح البحث',
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() => _search = '');
+                  },
+                  icon: const Icon(Icons.close),
+                ),
+                isDense: true,
+              ),
+            ),
+          ),
+          Expanded(
+            child: filtered.isEmpty
+                ? Center(child: Text(list.isEmpty ? 'لا توجد حركات' : 'لا توجد نتائج مطابقة', style: const TextStyle(color: AppTheme.textSecondary)))
+                : ListView.builder(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
+              itemCount: filtered.length,
               itemBuilder: (_, i) {
-                final m = list[i];
+                final m = filtered[i];
                 return Card(
                   child: ListTile(
                     leading: CircleAvatar(
@@ -57,6 +100,9 @@ class MovementsScreen extends StatelessWidget {
                 );
               },
             ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showForm(context, app),
         icon: const Icon(Icons.add),
