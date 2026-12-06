@@ -284,14 +284,24 @@ class _NetworkSwitchesScreenState extends State<NetworkSwitchesScreen> {
                 ...mappings.map((raw) {
                   final port = Map<String, dynamic>.from(raw as Map);
                   final linkedDevice = devicesById[port['deviceId']?.toString()];
-                  final deviceDescription = linkedDevice == null
-                      ? (port['connectedDevice'] ?? 'بدون جهاز مرتبط').toString()
-                      : '${linkedDevice.name} • ${linkedDevice.serialNumber}';
+                  final deviceName = linkedDevice?.name ??
+                      (port['connectedDevice'] ?? 'بدون جهاز مرتبط').toString();
+                  final serialNumber = linkedDevice?.serialNumber ??
+                      (port['serialNumber'] ?? port['serial_number'] ?? '').toString();
+                  final ipAddress = linkedDevice?.ipAddress ??
+                      (port['ipAddress'] ?? port['ip_address'] ?? '').toString();
+                  final details = [
+                    if ('${port['officeLocation'] ?? ''}'.trim().isNotEmpty)
+                      '${port['officeLocation']}',
+                    deviceName,
+                    if (serialNumber.trim().isNotEmpty) 'S/N: $serialNumber',
+                    if (ipAddress.trim().isNotEmpty) 'IP: $ipAddress',
+                  ].join(' • ');
                   return ListTile(
                     dense: true,
                     leading: const Icon(Icons.settings_ethernet),
                     title: Text('منفذ ${port['portNumber'] ?? '-'} • نقطة ${port['pointNumber'] ?? '-'}'),
-                    subtitle: Text('${port['officeLocation'] ?? ''} • $deviceDescription'),
+                    subtitle: Text(details),
                   );
                 }),
               ],
@@ -372,8 +382,19 @@ class _PortEditorRow extends StatelessWidget {
             ),
             TextFormField(
               initialValue: '${mapping['connectedDevice'] ?? ''}',
-              decoration: const InputDecoration(labelText: 'وصف الجهاز / ملاحظة'),
+              decoration: const InputDecoration(labelText: 'اسم الجهاز / الوصف'),
               onChanged: (value) => mapping['connectedDevice'] = value,
+            ),
+            TextFormField(
+              initialValue: '${mapping['serialNumber'] ?? mapping['serial_number'] ?? ''}',
+              decoration: const InputDecoration(labelText: 'الرقم التسلسلي للجهاز (اختياري)'),
+              onChanged: (value) => mapping['serialNumber'] = value,
+            ),
+            TextFormField(
+              initialValue: '${mapping['ipAddress'] ?? mapping['ip_address'] ?? ''}',
+              decoration: const InputDecoration(labelText: 'عنوان IP للجهاز (اختياري)'),
+              keyboardType: TextInputType.url,
+              onChanged: (value) => mapping['ipAddress'] = value,
             ),
           ],
         ),
