@@ -71,24 +71,23 @@ class AppProvider extends ChangeNotifier {
     isLoading = true; loadError = null; notifyListeners();
     try {
       final results = await Future.wait([
-        _local.currentAppRole(), _local.isSystemAdmin(), _local.fetchDevices(),
+        _local.isSystemAdmin(), _local.fetchDevices(),
         _local.fetchCustodyCards(), _local.fetchMovements(), _local.fetchTickets(),
         _local.fetchAuditLogs(), _local.fetchPhones(), _local.fetchNetworks(),
         _local.fetchPendingRequests(), _local.fetchNetworkSwitches(), _local.fetchUsers(),
       ]);
-      final role = results[0] as String?;
-      _isAdmin = results[1] as bool;
+      _isAdmin = results[0] as bool;
       currentRole = LocalWorkspacePolicy.currentRole;
-      devices = results[2] as List<Device>;
-      custodyCards = results[3] as List<CustodyCard>;
-      movements = results[4] as List<Movement>;
-      tickets = results[5] as List<MaintenanceTicket>;
-      auditLogs = results[6] as List<AuditLog>;
-      phoneDirectory = results[7] as List<PhoneDirectoryEntry>;
-      telecomNetworks = results[8] as List<TelecomNetworkInfo>;
-      pendingRequests = results[9] as List<PendingRequest>;
-      networkSwitches = results[10] as List<Map<String, dynamic>>;
-      localUsers = results[11] as List<LocalUser>;
+      devices = results[1] as List<Device>;
+      custodyCards = results[2] as List<CustodyCard>;
+      movements = results[3] as List<Movement>;
+      tickets = results[4] as List<MaintenanceTicket>;
+      auditLogs = results[5] as List<AuditLog>;
+      phoneDirectory = results[6] as List<PhoneDirectoryEntry>;
+      telecomNetworks = results[7] as List<TelecomNetworkInfo>;
+      pendingRequests = results[8] as List<PendingRequest>;
+      networkSwitches = results[9] as List<Map<String, dynamic>>;
+      localUsers = results[10] as List<LocalUser>;
       catalog.syncFromDevices(devices);
     } catch (e, st) {
       loadError = 'تعذر قراءة البيانات من قاعدة SQLite المحلية: $e';
