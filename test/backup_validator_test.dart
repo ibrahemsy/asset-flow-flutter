@@ -137,6 +137,24 @@ void main() {
       );
     });
 
+    test('rejects records with an empty SQLite ID', () {
+      expect(
+        validateAssetFlowBackupRecords([
+          {'bucket': 'devices', 'id': '  ', 'payload': '{"id":"device-1"}'},
+        ]),
+        contains('تفتقد نوع السجل'),
+      );
+    });
+
+    test('rejects null payload values instead of accepting an empty record', () {
+      expect(
+        validateAssetFlowBackupRecords([
+          {'bucket': 'devices', 'id': 'device-1', 'payload': null},
+        ]),
+        contains('ليس JSON صالحاً'),
+      );
+    });
+
     test('rejects malformed JSON payloads', () {
       expect(
         validateAssetFlowBackupRecords([
