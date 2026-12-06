@@ -5,12 +5,24 @@ import '../models/models.dart';
 import '../providers/app_provider.dart';
 import '../utils/app_theme.dart';
 
-class TelecomScreen extends StatelessWidget {
+class TelecomScreen extends StatefulWidget {
   const TelecomScreen({super.key});
+
+  @override
+  State<TelecomScreen> createState() => _TelecomScreenState();
+}
+
+class _TelecomScreenState extends State<TelecomScreen> {
+  String _phoneSearch = '';
+  String _networkSearch = '';
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppProvider>();
+    final phoneQuery = _phoneSearch.trim().toLowerCase();
+    final networkQuery = _networkSearch.trim().toLowerCase();
+    final phones = app.phoneDirectory.where((entry) => phoneQuery.isEmpty || [entry.employeeName, entry.phoneNumber, entry.department, entry.officeLocation, entry.pbxPortNumber].join(' ').toLowerCase().contains(phoneQuery)).toList(growable: false);
+    final networks = app.telecomNetworks.where((entry) => networkQuery.isEmpty || [entry.name, entry.type, entry.location, entry.ipRange ?? '', entry.gateway ?? ''].join(' ').toLowerCase().contains(networkQuery)).toList(growable: false);
 
     return DefaultTabController(
       length: 2,
@@ -29,13 +41,32 @@ class TelecomScreen extends StatelessWidget {
                 // Phone Directory
                 Scaffold(
                   backgroundColor: AppTheme.background,
-                  body: app.phoneDirectory.isEmpty
-                      ? const Center(child: Text('لا توجد أرقام'))
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(12, 12, 12, 80),
-                          itemCount: app.phoneDirectory.length,
+                  body: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                        child: TextField(
+                          onChanged: (value) => setState(() => _phoneSearch = value),
+                          decoration: InputDecoration(
+                            hintText: 'ابحث بالاسم أو الرقم أو القسم أو المكتب...',
+                            prefixIcon: const Icon(Icons.search),
+                            suffixIcon: _phoneSearch.isEmpty ? null : IconButton(
+                              tooltip: 'مسح البحث',
+                              onPressed: () => setState(() => _phoneSearch = ''),
+                              icon: const Icon(Icons.close),
+                            ),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: phones.isEmpty
+                            ? Center(child: Text(app.phoneDirectory.isEmpty ? 'لا توجد أرقام' : 'لا توجد نتائج مطابقة'))
+                            : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
+                          itemCount: phones.length,
                           itemBuilder: (_, i) {
-                            final p = app.phoneDirectory[i];
+                            final p = phones[i];
                             return Card(
                               child: ListTile(
                                 leading: const CircleAvatar(
@@ -65,6 +96,9 @@ class TelecomScreen extends StatelessWidget {
                             );
                           },
                         ),
+                      ),
+                    ],
+                  ),
                   floatingActionButton: FloatingActionButton(
                     onPressed: () => _addPhone(context, app),
                     child: const Icon(Icons.add),
@@ -73,13 +107,32 @@ class TelecomScreen extends StatelessWidget {
                 // Networks
                 Scaffold(
                   backgroundColor: AppTheme.background,
-                  body: app.telecomNetworks.isEmpty
-                      ? const Center(child: Text('لا توجد شبكات مسجلة'))
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(12, 12, 12, 80),
-                          itemCount: app.telecomNetworks.length,
+                  body: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                        child: TextField(
+                          onChanged: (value) => setState(() => _networkSearch = value),
+                          decoration: InputDecoration(
+                            hintText: 'ابحث باسم الشبكة أو النوع أو الموقع أو IP...',
+                            prefixIcon: const Icon(Icons.search),
+                            suffixIcon: _networkSearch.isEmpty ? null : IconButton(
+                              tooltip: 'مسح البحث',
+                              onPressed: () => setState(() => _networkSearch = ''),
+                              icon: const Icon(Icons.close),
+                            ),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: networks.isEmpty
+                            ? Center(child: Text(app.telecomNetworks.isEmpty ? 'لا توجد شبكات مسجلة' : 'لا توجد نتائج مطابقة'))
+                            : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
+                          itemCount: networks.length,
                           itemBuilder: (_, i) {
-                            final n = app.telecomNetworks[i];
+                            final n = networks[i];
                             return Card(
                               child: ListTile(
                                 leading: CircleAvatar(
@@ -106,6 +159,9 @@ class TelecomScreen extends StatelessWidget {
                             );
                           },
                         ),
+                      ),
+                    ],
+                  ),
                   floatingActionButton: FloatingActionButton(
                     onPressed: () => _addNetwork(context, app),
                     child: const Icon(Icons.add),
