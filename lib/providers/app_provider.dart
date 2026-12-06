@@ -3,14 +3,12 @@ import 'package:flutter/foundation.dart';
 import '../models/models.dart';
 import '../services/catalog_service.dart';
 import '../services/excel_service.dart';
-import '../services/sheets_service.dart';
 import '../services/local_database_service.dart';
 
 class AppProvider extends ChangeNotifier {
   final LocalDatabaseService _local = LocalDatabaseService();
   final CatalogService catalog = CatalogService();
   final ExcelService _excel = ExcelService();
-  final SheetsService _sheets = SheetsService();
 
   LocalUser? currentUser;
   UserRoleType currentRole = UserRoleType.technician;
@@ -219,12 +217,7 @@ class AppProvider extends ChangeNotifier {
     } finally { isSyncing = false; notifyListeners(); }
   }
 
-  Future<SheetsExportResult> exportToGoogleSheets() => _sheets.exportInventoryToGoogleSheets(
-    title: 'جرد الأصول والعهدة - دائرة الاتصالات', devices: devices, custodyCards: custodyCards,
-  );
-  Future<SheetsExportResult> exportFullToGoogleSheets() => _sheets.exportFullReportToSheets(
-    devices: devices, cards: custodyCards, movements: movements, tickets: tickets,
-  );
+
 
   @override
   void dispose() { super.dispose(); }
