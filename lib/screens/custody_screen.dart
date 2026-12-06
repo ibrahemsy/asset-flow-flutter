@@ -380,13 +380,20 @@ class _CustodyScreenState extends State<CustodyScreen> {
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
           ElevatedButton(onPressed: () async {
             if (nameCtrl.text.trim().isEmpty) return;
+            final quantity = int.tryParse(qtyCtrl.text.trim());
+            if (quantity == null || quantity < 1) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('يجب أن تكون الكمية رقماً صحيحاً أكبر من صفر')),
+              );
+              return;
+            }
             final newItem = CustodyCardItem(
               id: const Uuid().v4(),
               no: card.items.length + 1,
               name: nameCtrl.text.trim(),
               description: descCtrl.text.trim(),
               unit: 'قطعة',
-              quantity: int.tryParse(qtyCtrl.text) ?? 1,
+              quantity: quantity,
               serialNumber: serialCtrl.text.trim(),
               barcode: barcodeCtrl.text.trim(),
               itemCode: '',
@@ -396,7 +403,7 @@ class _CustodyScreenState extends State<CustodyScreen> {
               custodyNumber: card.cardNumber,
               returnDate: '',
               deviceId: selectedDevice?.id,
-              balance: int.tryParse(qtyCtrl.text) ?? 1,
+              balance: quantity,
               notes: '',
             );
             Navigator.pop(context);
