@@ -569,7 +569,10 @@ class ExcelService {
         return ImportResult(success: false, message: 'الملف فارغ أو غير صالح', items: []);
       }
 
-      final sheet = excel.tables.values.first;
+      final sheet = excel.tables['سجل الأجهزة'] ?? excel.tables['الأجهزة'] ?? (excel.tables.length == 1 ? excel.tables.values.first : null);
+      if (sheet == null) {
+        return ImportResult(success: false, message: 'لم يتم العثور على ورقة الأجهزة في الملف متعدد الأوراق', items: []);
+      }
       if (sheet.maxRows < 2) {
         return ImportResult(success: false, message: 'لا توجد بيانات في الملف', items: []);
       }
