@@ -1,18 +1,6 @@
 import '../models/models.dart';
+import '../utils/catalog_value_normalizer.dart';
 import 'local_database_service.dart';
-
-/// Adds a trimmed catalog value only when an equivalent value is not present.
-/// Matching is case-insensitive while preserving the first entered spelling.
-bool addCatalogValueIfAbsent(Set<String> values, String rawValue) {
-  final value = rawValue.trim();
-  if (value.isEmpty) return false;
-  final normalized = value.toLowerCase();
-  if (values.any((existing) => existing.trim().toLowerCase() == normalized)) {
-    return false;
-  }
-  values.add(value);
-  return true;
-}
 
 /// كتالوج الموديلات والشركات — يُحدَّث تلقائياً عند إدخال موديل جديد
 class CatalogService {
