@@ -13,7 +13,6 @@ List<Map<String, dynamic>> readSwitchPortMappings(Map<String, dynamic> record) {
           : current is List
               ? current
               : const <dynamic>[];
-  if (raw is! List) return <Map<String, dynamic>>[];
 
   dynamic readAlias(Map<String, dynamic> map, String currentKey, String legacyKey) {
     final currentValue = map[currentKey];
