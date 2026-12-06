@@ -714,7 +714,10 @@ class ExcelService {
         return ImportResult(success: false, message: 'الملف فارغ أو غير صالح', items: []);
       }
 
-      final cardSheet = workbook.tables['بطاقات العهدة'] ?? workbook.tables.values.first;
+      final cardSheet = workbook.tables['بطاقات العهدة'] ?? (workbook.tables.length == 1 ? workbook.tables.values.first : null);
+      if (cardSheet == null) {
+        return ImportResult(success: false, message: 'لم يتم العثور على ورقة بطاقات العهدة في الملف متعدد الأوراق', items: []);
+      }
       if (cardSheet.maxRows < 2) {
         return ImportResult(success: false, message: 'لا توجد بيانات بطاقات عهدة', items: []);
       }
