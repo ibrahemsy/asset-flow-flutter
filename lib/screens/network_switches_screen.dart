@@ -87,7 +87,7 @@ class NetworkSwitchesScreen extends StatelessWidget {
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton.icon(
-                        onPressed: () => setDialogState(() => mappings.add({'portNumber': '', 'pointNumber': '', 'officeLocation': '', 'connectedDevice': '', 'notes': ''})),
+                        onPressed: () => setDialogState(() => mappings.add({'portNumber': '', 'pointNumber': '', 'officeLocation': '', 'connectedDevice': '', 'connectionType': 'internal', 'notes': ''})),
                         icon: const Icon(Icons.add),
                         label: const Text('إضافة ربط منفذ'),
                       ),
@@ -278,6 +278,18 @@ class _PortEditorRow extends StatelessWidget {
               initialValue: '${mapping['officeLocation'] ?? ''}',
               decoration: const InputDecoration(labelText: 'المكتب / الموقع'),
               onChanged: (value) => mapping['officeLocation'] = value,
+            ),
+            DropdownButtonFormField<String>(
+              value: const {'internal', 'external', 'other'}.contains(mapping['connectionType'])
+                  ? mapping['connectionType'] as String
+                  : 'internal',
+              decoration: const InputDecoration(labelText: 'نوع اتصال الجهاز'),
+              items: const [
+                DropdownMenuItem(value: 'internal', child: Text('شبكة داخلية / خادم داخلي')),
+                DropdownMenuItem(value: 'external', child: Text('إنترنت خارجي')),
+                DropdownMenuItem(value: 'other', child: Text('اتصال آخر / غير مصنف')),
+              ],
+              onChanged: (value) => mapping['connectionType'] = value ?? 'internal',
             ),
             Consumer<AppProvider>(
               builder: (context, app, _) {
