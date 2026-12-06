@@ -9,6 +9,7 @@ import '../models/models.dart';
 import '../utils/network_switch_validator.dart';
 import '../utils/device_identity_validator.dart';
 import '../utils/record_identity_validator.dart';
+import '../utils/record_action_validator.dart';
 import '../utils/device_switch_link_cleanup.dart';
 import '../utils/backup_validator.dart';
 
@@ -206,6 +207,9 @@ class LocalDatabaseService {
   }) async {
     const allowed = {'devices','custody_cards','movements','maintenance_tickets','phone_directory','telecom_networks','network_switches'};
     if (!allowed.contains(table)) throw ArgumentError('جدول غير مسموح');
+    if (!isSupportedRecordAction(table, actionType)) {
+      throw ArgumentError('العملية غير مسموحة لهذا النوع من السجلات');
+    }
     final id = (payload['id'] ?? targetDocId ?? '').toString();
     if (id.isEmpty) throw ArgumentError('معرّف السجل مفقود');
     if (_currentUser!.role == 'admin') {
@@ -396,6 +400,12 @@ class LocalDatabaseService {
       };
       if (!supportedCollections.contains(pending.targetCollection)) {
         throw ArgumentError('نوع السجل المطلوب اعتماده غير مدعوم');
+      }
+      if (!isSupportedRecordAction(
+        pending.targetCollection,
+        pending.actionType,
+      )) {
+        throw ArgumentError('العملية المطلوبة غير مسموحة لهذا النوع من السجلات');
       }
       final targetId =
           (pending.targetDocId ?? pending.payload['id'] ?? pending.id)
