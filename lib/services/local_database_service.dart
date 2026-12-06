@@ -701,12 +701,15 @@ class LocalDatabaseService {
     final previous = File('${destination.path}.assetflow_previous_$stamp');
     var movedPrevious = false;
 
-    // Closing SQLite after a truncate checkpoint produces a self-contained
-    // snapshot without relying on a separately copied WAL file.
-    await _db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
-    await _database?.close();
-    _database = null;
     try {
+      // Keep database shutdown inside the guarded operation. If checkpointing
+      // or closing fails, the finally block still restores service availability.
+      // A truncate checkpoint produces a self-contained snapshot without a
+      // separately copied WAL file.
+      await _db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+      await _database?.close();
+      _database = null;
+
       if (await temp.exists()) await temp.delete();
       await File(livePath).copy(temp.path);
       if (!await temp.exists() || await temp.length() == 0) {
