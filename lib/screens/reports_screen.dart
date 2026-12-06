@@ -4,6 +4,7 @@ import '../providers/app_provider.dart';
 import '../utils/app_theme.dart';
 import '../utils/app_icons.dart';
 import '../models/models.dart';
+import '../utils/network_inventory_summary.dart';
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
@@ -72,6 +73,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppProvider>();
+    final networkSummary = NetworkInventorySummary.from(
+      switches: app.networkSwitches,
+      networkCount: app.telecomNetworks.length,
+      phoneCount: app.phoneDirectory.length,
+    );
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -109,6 +115,20 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   _ReportRow('بطاقات عهدة', '${app.custodyCards.length}'),
                   _ReportRow('بلاغات مفتوحة', '${app.tickets.where((t) => t.status != TicketStatus.closed && t.status != TicketStatus.repaired).length}'),
                   _ReportRow('سندات حركة', '${app.movements.length}'),
+                ],
+              ),
+
+              _ReportCard(
+                title: 'البنية التحتية للشبكة والاتصالات',
+                icon: Icons.hub_rounded,
+                color: const Color(0xFF0F766E),
+                rows: [
+                  _ReportRow('الشبكات المسجلة', '${networkSummary.networkCount}'),
+                  _ReportRow('السويتشات المسجلة', '${networkSummary.switchCount}'),
+                  _ReportRow('إجمالي سعة المنافذ', '${networkSummary.totalPorts}'),
+                  _ReportRow('المنافذ المرتبطة بأجهزة', '${networkSummary.assignedPorts}'),
+                  _ReportRow('المنافذ المتاحة حسب السعة', '${networkSummary.availablePorts}'),
+                  _ReportRow('أرقام دليل الهواتف', '${networkSummary.phoneCount}'),
                 ],
               ),
 
