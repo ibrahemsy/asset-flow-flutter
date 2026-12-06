@@ -189,4 +189,45 @@ void main() {
     expect((result.items.single['portMappings'] as List).first['deviceId'], 'device-001');
     expect((result.items.single['portMappings'] as List).last['connectionType'], 'external');
   });
+
+  group('Excel import sheet selection safety', () {
+    test('does not treat the first sheet as movements when the named sheet is missing', () {
+      final workbook = Excel.createExcel();
+      final first = workbook['الأجهزة'];
+      first.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 0)).value = TextCellValue('رقم السند');
+      first.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 1)).value = TextCellValue('MV-FAKE');
+      workbook['ملاحظات'];
+      final result = ExcelService().importMovementsFromBytes(Uint8List.fromList(workbook.encode()!));
+      expect(result.success, isFalse);
+      expect(result.items, isEmpty);
+    });
+
+    test('does not treat the first sheet as maintenance when the named sheet is missing', () {
+      final workbook = Excel.createExcel();
+      workbook['الأجهزة'];
+      workbook['ملاحظات'];
+      final result = ExcelService().importTicketsFromBytes(Uint8List.fromList(workbook.encode()!));
+      expect(result.success, isFalse);
+      expect(result.items, isEmpty);
+    });
+
+    test('does not treat the first sheet as phone directory when the named sheet is missing', () {
+      final workbook = Excel.createExcel();
+      workbook['الأجهزة'];
+      workbook['ملاحظات'];
+      final result = ExcelService().importPhonesFromBytes(Uint8List.fromList(workbook.encode()!));
+      expect(result.success, isFalse);
+      expect(result.items, isEmpty);
+    });
+
+    test('does not treat the first sheet as networks when the named sheet is missing', () {
+      final workbook = Excel.createExcel();
+      workbook['الأجهزة'];
+      workbook['ملاحظات'];
+      final result = ExcelService().importNetworksFromBytes(Uint8List.fromList(workbook.encode()!));
+      expect(result.success, isFalse);
+      expect(result.items, isEmpty);
+    });
+  });
+
 }
