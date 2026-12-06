@@ -193,5 +193,58 @@ void main() {
         returnsNormally,
       );
     });
+
+    test('validates legacy snake_case switch fields and rejects duplicate ports', () {
+      expect(
+        () => validateNetworkSwitch(
+          {
+            'id': 'legacy-switch',
+            'switch_number': 'SW-LEGACY',
+            'ports_count': 8,
+            'port_mappings': [
+              {'port_number': '3', 'device_id': 'pc-1'},
+              {'port_number': '3', 'device_id': 'pc-2'},
+            ],
+          },
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects legacy snake_case references to missing inventory devices', () {
+      expect(
+        () => validateSwitchDeviceReferences(
+          {
+            'port_mappings': [
+              {'port_number': '1', 'device_id': 'missing-device'},
+            ],
+          },
+          knownDeviceIds: {'known-device'},
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('updates both mapping aliases when a legacy record contains both', () {
+      final updated = detachDeviceFromSwitchMappings(
+        {
+          'portMappings': [
+            {'portNumber': '2', 'deviceId': 'pc-1', 'connectedDevice': ''},
+          ],
+          'port_mappings': [
+            {'port_number': '2', 'device_id': 'pc-1', 'connected_device': ''},
+          ],
+        },
+        deviceId: 'pc-1',
+        fallbackName: 'Office PC',
+      );
+
+      final camel = updated['portMappings'] as List;
+      final snake = updated['port_mappings'] as List;
+      expect(camel.single['deviceId'], isEmpty);
+      expect(camel.single['connectedDevice'], 'Office PC');
+      expect(snake.single['device_id'], isEmpty);
+      expect(snake.single['connected_device'], 'Office PC');
+    });
   });
 }
