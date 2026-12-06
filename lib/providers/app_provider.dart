@@ -88,6 +88,7 @@ class AppProvider extends ChangeNotifier {
       pendingRequests = results[8] as List<PendingRequest>;
       networkSwitches = results[9] as List<Map<String, dynamic>>;
       localUsers = results[10] as List<LocalUser>;
+      await catalog.load();
       await catalog.syncFromDevices(devices);
       await catalog.syncFromCustodyCards(custodyCards);
     } catch (e, st) {
