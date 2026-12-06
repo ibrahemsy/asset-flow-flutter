@@ -194,7 +194,13 @@ class LocalDatabaseService {
               txn, table, payload, uniqueField.$1, uniqueField.$2,
             );
           }
-          if (table == 'network_switches') validateNetworkSwitch(payload);
+          if (table == 'network_switches') {
+            final switchRows = await txn.query('records', where: 'bucket = ?', whereArgs: ['network_switches']);
+            final switches = switchRows.map((row) => Map<String, dynamic>.from(
+              jsonDecode(row['payload']! as String) as Map,
+            )).toList();
+            validateNetworkSwitch(payload, existing: switches);
+          }
           await _save(table, id, payload, executor: txn);
         }
         await _audit(title, table, id, details, executor: txn);
@@ -307,7 +313,13 @@ class LocalDatabaseService {
           executor: txn,
         );
       } else {
-        if (req.targetCollection == 'network_switches') validateNetworkSwitch(req.payload);
+        if (req.targetCollection == 'network_switches') {
+          final switchRows = await txn.query('records', where: 'bucket = ?', whereArgs: ['network_switches']);
+          final switches = switchRows.map((row) => Map<String, dynamic>.from(
+            jsonDecode(row['payload']! as String) as Map,
+          )).toList();
+          validateNetworkSwitch(req.payload, existing: switches);
+        }
         await _save(req.targetCollection, req.targetDocId ?? req.id, req.payload, executor: txn);
       }
       final updated = req.toMap()
