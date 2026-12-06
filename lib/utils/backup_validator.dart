@@ -1,8 +1,10 @@
+import 'dart:convert';
+
 /// Validates the SQLite schema required by the current Asset Flow release.
 ///
 /// Version 1 backups are accepted for compatibility and upgraded by SQLite
-/// when opened by the application. Version 2+ backups must include the
-/// persistent catalog table.
+/// when opened by the application. Version 2 backups include the persistent
+/// catalog table. Unknown future versions are rejected to avoid downgrading.
 String? validateAssetFlowBackupSchema({
   required String integrityResult,
   required Iterable<String> tableNames,
@@ -14,6 +16,13 @@ String? validateAssetFlowBackupSchema({
 }) {
   if (integrityResult.trim().toLowerCase() != 'ok') {
     return 'قاعدة البيانات الاحتياطية غير سليمة: $integrityResult';
+  }
+
+  if (schemaVersion < 1) {
+    return 'إصدار مخطط قاعدة البيانات الاحتياطية غير صالح';
+  }
+  if (schemaVersion > 2) {
+    return 'هذه النسخة أُنشئت بإصدار أحدث من التطبيق الحالي؛ حدّث التطبيق قبل الاستعادة';
   }
 
   final tables = tableNames.toSet();
@@ -54,5 +63,38 @@ String? validateAssetFlowBackupSchema({
     }
   }
 
+  return null;
+}
+
+/// Checks that each stored record is valid JSON and carries the same ID as
+/// its SQLite primary key. This prevents a structurally valid but unusable
+/// backup from crashing data loading after restoration.
+String? validateAssetFlowBackupRecords(
+  Iterable<Map<String, Object?>> rows,
+) {
+  var rowNumber = 0;
+  for (final row in rows) {
+    rowNumber++;
+    final bucket = (row['bucket'] ?? '').toString().trim();
+    final id = (row['id'] ?? '').toString().trim();
+    if (bucket.isEmpty || id.isEmpty) {
+      return 'بيانات السجل رقم $rowNumber تفتقد نوع السجل أو معرّفه';
+    }
+
+    dynamic decoded;
+    try {
+      decoded = jsonDecode((row['payload'] ?? '').toString());
+    } on FormatException {
+      return 'محتوى السجل رقم $rowNumber ليس JSON صالحاً';
+    }
+    if (decoded is! Map) {
+      return 'محتوى السجل رقم $rowNumber يجب أن يكون كائناً JSON';
+    }
+
+    final payloadId = (decoded['id'] ?? '').toString().trim();
+    if (payloadId != id) {
+      return 'معرّف السجل رقم $rowNumber لا يطابق معرّفه داخل البيانات';
+    }
+  }
   return null;
 }
