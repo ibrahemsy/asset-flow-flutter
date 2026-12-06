@@ -14,7 +14,7 @@ class NetworkInventorySummary {
     required this.assignedPorts,
   });
 
-  int get availablePorts => (totalPorts - assignedPorts).clamp(0, totalPorts);
+  int get availablePorts => (totalPorts - assignedPorts).clamp(0, totalPorts).toInt();
 
   factory NetworkInventorySummary.from({
     required List<Map<String, dynamic>> switches,
