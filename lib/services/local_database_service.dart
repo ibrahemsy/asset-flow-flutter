@@ -521,7 +521,12 @@ class LocalDatabaseService {
         schemaVersion: schemaVersion,
       );
       if (validationError != null) throw FormatException(validationError);
-      await candidate.rawQuery('SELECT bucket, id, payload, updated_at FROM records LIMIT 1');
+      final storedRecords = await candidate.query(
+        'records',
+        columns: ['bucket', 'id', 'payload'],
+      );
+      final recordsError = validateAssetFlowBackupRecords(storedRecords);
+      if (recordsError != null) throw FormatException(recordsError);
     } catch (_) {
       // On Windows an open SQLite handle can prevent deleting the staging file.
       // Close the candidate database before cleaning up the rejected backup.
@@ -623,6 +628,12 @@ class LocalDatabaseService {
           schemaVersion: schemaVersion,
         );
         if (validationError != null) throw FormatException(validationError);
+        final storedRecords = await snapshot.query(
+          'records',
+          columns: ['bucket', 'id', 'payload'],
+        );
+        final recordsError = validateAssetFlowBackupRecords(storedRecords);
+        if (recordsError != null) throw FormatException(recordsError);
       } finally {
         await snapshot?.close();
       }
