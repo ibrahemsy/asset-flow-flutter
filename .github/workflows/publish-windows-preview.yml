@@ -75,7 +75,7 @@ jobs:
           $archive = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
           try {
             $entries = @($archive.Entries | ForEach-Object { $_.FullName })
-            $hasExecutable = @($entries | Where-Object { $_ -match '^[^/]+\\.exe$' }).Count -gt 0
+            $hasExecutable = @($entries | Where-Object { $_ -match '^[^/]+\.exe$' }).Count -gt 0
             $hasFlutterRuntime = $entries -contains "flutter_windows.dll"
             $hasIcuData = $entries -contains "data/icudtl.dat"
             $hasFlutterAssets = @($entries | Where-Object { $_ -like "data/flutter_assets/*" }).Count -gt 0
