@@ -307,6 +307,7 @@ class ExcelService {
     required List<MaintenanceTicket> tickets,
     required List<PhoneDirectoryEntry> phones,
     required List<TelecomNetworkInfo> networks,
+    required List<Map<String, dynamic>> networkSwitches,
   }) async {
     final excel = Excel.createExcel();
     excel.delete('Sheet1');
@@ -466,6 +467,60 @@ class ExcelService {
       for (var c = 0; c < vals.length; c++) {
         netSheet.cell(CellIndex.indexByColumnRow(columnIndex: c, rowIndex: i + 1)).value =
             TextCellValue(vals[c]);
+      }
+    }
+
+    // --- السويتشات وتوزيع المنافذ ---
+    final switchSheet = excel['السويتشات والمنافذ'];
+    final switchHeaders = [
+      'رقم السويتش', 'اسم السويتش', 'الموديل', 'الموقع / الطابق',
+      'عدد المنافذ', 'حالة السويتش', 'رقم المنفذ', 'رقم النقطة',
+      'المكتب / الموقع', 'معرّف الجهاز', 'اسم الجهاز', 'الرقم التسلسلي',
+      'IP', 'نوع الاتصال', 'وصف الجهاز', 'ملاحظات المنفذ',
+    ];
+    for (var i = 0; i < switchHeaders.length; i++) {
+      switchSheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0)).value =
+          TextCellValue(switchHeaders[i]);
+    }
+    final deviceById = {for (final device in devices) device.id: device};
+    var switchRow = 1;
+    for (final networkSwitch in networkSwitches) {
+      final mappings = (networkSwitch['portMappings'] as List?)
+              ?.whereType<Map>()
+              .map((entry) => Map<String, dynamic>.from(entry))
+              .toList() ??
+          <Map<String, dynamic>>[];
+      final rows = mappings.isEmpty ? <Map<String, dynamic>>[{}] : mappings;
+      for (final mapping in rows) {
+        final linked = deviceById[mapping['deviceId']?.toString()];
+        final connection = mapping['connectionType'] == 'external'
+            ? 'إنترنت خارجي'
+            : mapping['connectionType'] == 'other'
+                ? 'اتصال آخر'
+                : 'شبكة داخلية / خادم داخلي';
+        final values = [
+          (networkSwitch['switchNumber'] ?? networkSwitch['switch_number'] ?? '').toString(),
+          (networkSwitch['name'] ?? '').toString(),
+          (networkSwitch['model'] ?? '').toString(),
+          (networkSwitch['location'] ?? '').toString(),
+          (networkSwitch['portsCount'] ?? networkSwitch['ports_count'] ?? '').toString(),
+          (networkSwitch['status'] ?? '').toString(),
+          (mapping['portNumber'] ?? '').toString(),
+          (mapping['pointNumber'] ?? '').toString(),
+          (mapping['officeLocation'] ?? '').toString(),
+          (mapping['deviceId'] ?? '').toString(),
+          linked?.name ?? (mapping['connectedDevice'] ?? '').toString(),
+          linked?.serialNumber ?? '',
+          linked?.ipAddress ?? '',
+          connection,
+          (mapping['connectedDevice'] ?? '').toString(),
+          (mapping['notes'] ?? '').toString(),
+        ];
+        for (var col = 0; col < values.length; col++) {
+          switchSheet.cell(CellIndex.indexByColumnRow(columnIndex: col, rowIndex: switchRow)).value =
+              TextCellValue(values[col]);
+        }
+        switchRow++;
       }
     }
 
