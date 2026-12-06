@@ -70,3 +70,42 @@ void validateSwitchDeviceReferences(
     }
   }
 }
+
+
+/// Prevents one inventory device from being assigned to ports on multiple
+/// physical switches. The current switch is excluded so editing its existing
+/// mapping does not look like a cross-switch duplicate.
+void validateDeviceAssignmentsAcrossSwitches(
+  Map<String, dynamic> item, {
+  Iterable<Map<String, dynamic>> existingSwitches = const [],
+}) {
+  final currentId = (item['id'] ?? '').toString().trim();
+  final candidateMappings = item['portMappings'] ?? item['port_mappings'];
+  if (candidateMappings is! List) return;
+
+  final candidateDeviceIds = <String>{};
+  for (final raw in candidateMappings) {
+    if (raw is! Map) continue;
+    final deviceId =
+        (raw['deviceId'] ?? raw['device_id'] ?? '').toString().trim();
+    if (deviceId.isNotEmpty) candidateDeviceIds.add(deviceId);
+  }
+  if (candidateDeviceIds.isEmpty) return;
+
+  for (final other in existingSwitches) {
+    final otherId = (other['id'] ?? '').toString().trim();
+    if (currentId.isNotEmpty && otherId == currentId) continue;
+    final otherMappings = other['portMappings'] ?? other['port_mappings'];
+    if (otherMappings is! List) continue;
+    for (final raw in otherMappings) {
+      if (raw is! Map) continue;
+      final deviceId =
+          (raw['deviceId'] ?? raw['device_id'] ?? '').toString().trim();
+      if (deviceId.isNotEmpty && candidateDeviceIds.contains(deviceId)) {
+        throw ArgumentError(
+          'الجهاز مرتبط مسبقاً بمنفذ في سويتش آخر: $deviceId',
+        );
+      }
+    }
+  }
+}
