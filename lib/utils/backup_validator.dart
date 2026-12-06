@@ -76,8 +76,13 @@ String? validateAssetFlowBackupRecords(
   final seenRecordKeys = <String>{};
   for (final row in rows) {
     rowNumber++;
-    final bucket = (row['bucket'] ?? '').toString().trim();
-    final id = (row['id'] ?? '').toString().trim();
+    final rawBucket = row['bucket'];
+    final rawId = row['id'];
+    if (rawBucket is! String || rawId is! String) {
+      return 'نوع السجل ومعرّف السجل في الصف $rowNumber يجب أن يكونا نصّين';
+    }
+    final bucket = rawBucket.trim();
+    final id = rawId.trim();
     if (bucket.isEmpty || id.isEmpty) {
       return 'بيانات السجل رقم $rowNumber تفتقد نوع السجل أو معرّفه';
     }
@@ -106,7 +111,7 @@ String? validateAssetFlowBackupRecords(
     // IDs in the application model are strings. Do not coerce JSON numbers,
     // booleans, or other values to text: a crafted backup must preserve both
     // the exact identity value and its type.
-    if (payloadId is! String || payloadId != (sqliteId ?? '').toString()) {
+    if (payloadId is! String || payloadId != id) {
       return 'معرّف السجل رقم $rowNumber لا يطابق معرّفه داخل البيانات';
     }
   }
