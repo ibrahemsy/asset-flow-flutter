@@ -71,5 +71,38 @@ void main() {
         returnsNormally,
       );
     });
+    test('rejects phone numbers with different visual separators', () {
+      expect(
+        () => validateUniqueRecordField(
+          candidate: {'id': 'new', 'phoneNumber': '+963 11 123-4567'},
+          existing: [{'id': 'old', 'phoneNumber': '+963(11)1234567'}],
+          field: 'phoneNumber',
+          label: 'رقم الهاتف',
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('normalizes Arabic and Persian numerals to the same phone identity', () {
+      expect(
+        normalizePhoneIdentity('+٩٦٣ ١١ ١٢٣٤٥٦٧'),
+        normalizePhoneIdentity('+۹۶۳-۱۱-۱۲۳۴۵۶۷'),
+      );
+      expect(
+        () => validateUniqueRecordField(
+          candidate: {'id': 'new', 'phoneNumber': '٠١١١٢٣٤٥٦٧'},
+          existing: [{'id': 'old', 'phoneNumber': '011-1234567'}],
+          field: 'phoneNumber',
+          label: 'رقم الهاتف',
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('preserves the leading plus and leading zeroes', () {
+      expect(normalizePhoneIdentity('+٠١١ ١٢٣'), '+011123');
+      expect(normalizePhoneIdentity('٠١١ ١٢٣'), '011123');
+    });
+
   });
 }
