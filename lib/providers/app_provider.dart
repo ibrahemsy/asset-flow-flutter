@@ -88,7 +88,8 @@ class AppProvider extends ChangeNotifier {
       pendingRequests = results[8] as List<PendingRequest>;
       networkSwitches = results[9] as List<Map<String, dynamic>>;
       localUsers = results[10] as List<LocalUser>;
-      catalog.syncFromDevices(devices);
+      await catalog.syncFromDevices(devices);
+      await catalog.syncFromCustodyCards(custodyCards);
     } catch (e, st) {
       loadError = 'تعذر قراءة البيانات من قاعدة SQLite المحلية: $e';
       debugPrint('$e\n$st');
