@@ -30,7 +30,7 @@ class _UsersScreenState extends State<UsersScreen> {
   }
 
   Future<void> _restore() async {
-    final picked = await FilePicker.platform.pickFiles(
+    final picked = await FilePicker.pickFiles(
       dialogTitle: 'اختر نسخة Asset Flow الاحتياطية',
       type: FileType.custom,
       allowedExtensions: ['sqlite', 'db'],
