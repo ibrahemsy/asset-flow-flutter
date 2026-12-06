@@ -179,9 +179,9 @@ class _HomeScreenState extends State<HomeScreen> {
                             Row(
                               children: [
                                 Icon(
-                                  app.isHeadOfDept ? Icons.verified_rounded : Icons.engineering_rounded,
+                                  app.isSharedWorkstation ? Icons.people_alt_rounded : Icons.engineering_rounded,
                                   size: 12,
-                                  color: app.isHeadOfDept ? AppTheme.success : AppTheme.primary,
+                                  color: app.isSharedWorkstation ? AppTheme.primary : AppTheme.primary,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
@@ -245,7 +245,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     title: Text('دليل الاستخدام', style: TextStyle(fontSize: 13)),
                   ),
                 ),
-                if (app.isHeadOfDept)
+                if (app.isSystemAdmin)
                   const PopupMenuItem(
                     value: 'backup',
                     child: ListTile(
@@ -331,7 +331,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (app.isHeadOfDept)
         _DrawerItem(AppIcons.approvals, 'الاعتماد', 'approvals', AppTheme.danger, badge: pendingCount),
       _DrawerItem(AppIcons.audit, 'السجل', 'audit', AppTheme.textSecondary),
-      if (app.isHeadOfDept) _DrawerItem(Icons.backup_rounded, 'النسخ الاحتياطي', 'backup', AppTheme.primaryDark),
+      if (app.isSystemAdmin) _DrawerItem(Icons.backup_rounded, 'النسخ الاحتياطي', 'backup', AppTheme.primaryDark),
     ];
 
     return Drawer(
