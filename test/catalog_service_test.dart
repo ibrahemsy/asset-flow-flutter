@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:asset_flow_flutter/services/catalog_service.dart';
+import 'package:asset_flow_flutter/utils/catalog_value_normalizer.dart';
 
 void main() {
   final catalog = CatalogService();
