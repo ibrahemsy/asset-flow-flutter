@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/app_provider.dart';
 import '../services/local_database_service.dart';
 import '../utils/app_theme.dart';
 
@@ -24,6 +26,42 @@ class _UsersScreenState extends State<UsersScreen> {
       if (mounted) _message('تم حفظ النسخة الاحتياطية في: $path');
     } catch (e) {
       if (mounted) _message('فشل إنشاء النسخة الاحتياطية: $e', error: true);
+    }
+  }
+
+  Future<void> _restore() async {
+    final picked = await FilePicker.platform.pickFiles(
+      dialogTitle: 'اختر نسخة Asset Flow الاحتياطية',
+      type: FileType.custom,
+      allowedExtensions: ['sqlite', 'db'],
+      allowMultiple: false,
+    );
+    final path = picked?.files.single.path;
+    if (path == null || path.isEmpty || !mounted) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('استعادة نسخة احتياطية؟'),
+        content: const Text('سيتم استبدال بيانات هذا الكمبيوتر بمحتويات النسخة المختارة. سيُحتفظ بنسخة من قاعدة البيانات الحالية قبل الاستعادة.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('استعادة')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      await LocalDatabaseService().restoreFrom(File(path));
+      if (!mounted) return;
+      await context.read<AppProvider>().refreshData();
+      if (mounted) _message('تم التحقق من النسخة الاحتياطية واستعادة البيانات بنجاح.');
+    } catch (e) {
+      if (mounted) _message('تعذرت استعادة النسخة: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -70,6 +108,16 @@ class _UsersScreenState extends State<UsersScreen> {
               },
               icon: const Icon(Icons.save_alt),
               label: const Text('نسخ'),
+            ),
+          )),
+          Card(child: ListTile(
+            leading: const Icon(Icons.restore_rounded, color: AppTheme.primary),
+            title: const Text('استعادة نسخة احتياطية'),
+            subtitle: const Text('تحقق من سلامة ملف SQLite قبل الاستعادة، مع الاحتفاظ بنسخة من قاعدة البيانات الحالية.'),
+            trailing: FilledButton.tonalIcon(
+              onPressed: _busy ? null : _restore,
+              icon: const Icon(Icons.settings_backup_restore),
+              label: const Text('استعادة'),
             ),
           )),
           const SizedBox(height: 16),
