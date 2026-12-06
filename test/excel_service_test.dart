@@ -88,4 +88,43 @@ void main() {
       expect(result.items.single.id, isNotEmpty);
     });
   });
+
+  group('Excel import for movement and maintenance records', () {
+    test('preserves movement ID and maps exported movement columns', () {
+      final workbook = Excel.createExcel();
+      final sheet = workbook['الحركات'];
+      workbook.delete('Sheet1');
+      final headers = ['معرّف السجل', 'رقم السند', 'النوع', 'الجهاز', 'الرقم التسلسلي', 'الباركود', 'من', 'إلى', 'المنفذ', 'التاريخ', 'السبب', 'ملاحظات'];
+      final values = ['movement-001', 'MV-001', 'تسليم جهاز لموظف', 'حاسوب', 'SN-1', 'BC-1', 'المستودع', 'المكتب 2', 'الموظف أ', '2026-12-01', 'توزيع', 'ملاحظة'];
+      for (var i = 0; i < headers.length; i++) {
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0)).value = TextCellValue(headers[i]);
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 1)).value = TextCellValue(values[i]);
+      }
+      final result = ExcelService().importMovementsFromBytes(Uint8List.fromList(workbook.encode()!));
+      expect(result.success, isTrue);
+      expect(result.items.single.id, 'movement-001');
+      expect(result.items.single.referenceNumber, 'MV-001');
+      expect(result.items.single.deviceName, 'حاسوب');
+      expect(result.items.single.toEntity, 'المكتب 2');
+    });
+
+    test('preserves maintenance ticket ID and maps exported ticket columns', () {
+      final workbook = Excel.createExcel();
+      final sheet = workbook['الصيانة'];
+      workbook.delete('Sheet1');
+      final headers = ['معرّف السجل', 'رقم البلاغ', 'معرّف الجهاز', 'الجهاز', 'الرقم التسلسلي', 'الباركود', 'وصف العطل', 'القسم / المكتب', 'تاريخ البلاغ', 'الأولوية', 'الفني المكلف', 'الإجراءات المتخذة', 'قطع الغيار', 'تاريخ الإصلاح', 'الحالة', 'تاريخ الإنشاء'];
+      final values = ['ticket-001', 'TK-001', 'device-1', 'طابعة', 'PR-1', 'BC-2', 'انحشار ورق', 'المكتب 3', '2026-12-02', 'حرجة', 'فني 1', 'تنظيف', 'بكرة', '', 'قيد المعالجة', '2026-12-02'];
+      for (var i = 0; i < headers.length; i++) {
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0)).value = TextCellValue(headers[i]);
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 1)).value = TextCellValue(values[i]);
+      }
+      final result = ExcelService().importTicketsFromBytes(Uint8List.fromList(workbook.encode()!));
+      expect(result.success, isTrue);
+      expect(result.items.single.id, 'ticket-001');
+      expect(result.items.single.ticketNumber, 'TK-001');
+      expect(result.items.single.faultDescription, 'انحشار ورق');
+      expect(result.items.single.priority.name, 'critical');
+      expect(result.items.single.status.name, 'inProgress');
+    });
+  });
 }
