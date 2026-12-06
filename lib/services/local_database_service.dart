@@ -352,6 +352,7 @@ class LocalDatabaseService {
   Future<void> saveCustodyCard(CustodyCard c) => submitOrCommit(table:'custody_cards', actionType:'add_custody', title:'حفظ بطاقة عهدة', details:c.employeeName + ' (' + c.cardNumber + ')', payload:{'id':c.id, ...c.toMap()});
   Future<void> deleteCustodyCard(String id, String name) => submitOrCommit(table:'custody_cards', actionType:'delete_custody', title:'حذف بطاقة عهدة', details:name, payload:{'id':id});
   Future<void> saveMovement(Movement m) => submitOrCommit(table:'movements', actionType:'add_movement', title:'سند حركة', details:m.referenceNumber, payload:{'id':m.id, ...m.toMap()});
+  Future<void> deleteMovement(String id, String reference) => submitOrCommit(table:'movements', actionType:'delete_movement', title:'حذف سند حركة', details:reference, payload:{'id':id});
   Future<void> saveTicket(MaintenanceTicket t) => submitOrCommit(table:'maintenance_tickets', actionType:'add_ticket', title:'بلاغ صيانة', details:t.ticketNumber, payload:{'id':t.id, ...t.toMap()});
   Future<void> deleteTicket(String id, String no) => submitOrCommit(table:'maintenance_tickets', actionType:'delete_ticket', title:'حذف بلاغ', details:no, payload:{'id':id});
   Future<void> savePhone(PhoneDirectoryEntry e) => submitOrCommit(table:'phone_directory', actionType:'add_phone', title:'رقم هاتف', details:e.phoneNumber, payload:{'id':e.id, ...e.toMap()});
