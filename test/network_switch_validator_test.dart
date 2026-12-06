@@ -154,6 +154,72 @@ void main() {
       );
     });
 
+    test('rejects assigning a device already connected to another switch', () {
+      expect(
+        () => validateDeviceAssignmentsAcrossSwitches(
+          {
+            'id': 'switch-new',
+            'portMappings': [
+              {'portNumber': '1', 'deviceId': 'pc-already-linked'},
+            ],
+          },
+          existingSwitches: [
+            {
+              'id': 'switch-existing',
+              'portMappings': [
+                {'portNumber': '8', 'deviceId': 'pc-already-linked'},
+              ],
+            },
+          ],
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('allows retaining a device while updating its current switch', () {
+      expect(
+        () => validateDeviceAssignmentsAcrossSwitches(
+          {
+            'id': 'switch-existing',
+            'portMappings': [
+              {'portNumber': '9', 'deviceId': 'pc-1'},
+            ],
+          },
+          existingSwitches: [
+            {
+              'id': 'switch-existing',
+              'portMappings': [
+                {'portNumber': '8', 'deviceId': 'pc-1'},
+              ],
+            },
+          ],
+        ),
+        returnsNormally,
+      );
+    });
+
+    test('detects cross-switch duplicates in legacy snake_case mappings', () {
+      expect(
+        () => validateDeviceAssignmentsAcrossSwitches(
+          {
+            'id': 'switch-new',
+            'port_mappings': [
+              {'port_number': '1', 'device_id': 'pc-legacy'},
+            ],
+          },
+          existingSwitches: [
+            {
+              'id': 'switch-legacy',
+              'port_mappings': [
+                {'port_number': '4', 'device_id': 'pc-legacy'},
+              ],
+            },
+          ],
+        ),
+        throwsArgumentError,
+      );
+    });
+
     test('rejects malformed switch capacity and mapping structures', () {
       expect(() => validateNetworkSwitch({'portsCount': 0}), throwsArgumentError);
       expect(
