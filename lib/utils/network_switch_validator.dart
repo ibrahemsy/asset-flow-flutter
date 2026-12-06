@@ -26,6 +26,10 @@ void validateNetworkSwitch(
     throw ArgumentError('قائمة توصيلات منافذ السويتش غير صالحة');
   }
 
+  if (mappings.length > maxPorts) {
+    throw ArgumentError('عدد توصيلات المنافذ يتجاوز السعة الفعلية للسويتش');
+  }
+
   final seenPorts = <int>{};
   final seenDevices = <String>{};
   for (final raw in mappings) {
