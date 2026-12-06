@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -98,10 +99,10 @@ class MovementsScreen extends StatelessWidget {
                     controller: barcodeCtrl,
                     autofocus: false,
                     decoration: InputDecoration(
-                      labelText: 'مسح الباركود (USB أو كاميرا الهاتف)',
+                      labelText: defaultTargetPlatform == TargetPlatform.windows ? 'مسح الباركود بقارئ USB' : 'مسح الباركود (USB أو كاميرا الهاتف)',
                       hintText: 'امسح الرمز أو اكتبه هنا',
                       prefixIcon: const Icon(Icons.qr_code_scanner_rounded),
-                      suffixIcon: IconButton(
+                      suffixIcon: defaultTargetPlatform == TargetPlatform.windows ? null : IconButton(
                         tooltip: 'فتح الكاميرا',
                         icon: const Icon(Icons.camera_alt_outlined),
                         onPressed: () async {
