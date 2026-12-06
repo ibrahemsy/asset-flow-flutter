@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -92,10 +93,10 @@ class MaintenanceScreen extends StatelessWidget {
                   TextField(
                     controller: barcodeCtrl,
                     decoration: InputDecoration(
-                      labelText: 'باركود الجهاز (USB أو كاميرا الهاتف)',
+                      labelText: defaultTargetPlatform == TargetPlatform.windows ? 'باركود الجهاز (قارئ USB)' : 'باركود الجهاز (USB أو كاميرا الهاتف)',
                       hintText: 'امسح الرمز لربط البلاغ بالجهاز',
                       prefixIcon: const Icon(Icons.qr_code_scanner_rounded),
-                      suffixIcon: IconButton(
+                      suffixIcon: defaultTargetPlatform == TargetPlatform.windows ? null : IconButton(
                         tooltip: 'فتح الكاميرا',
                         icon: const Icon(Icons.camera_alt_outlined),
                         onPressed: () async {
