@@ -303,7 +303,10 @@ class LocalDatabaseService {
     final targetPath = await databasePath;
     final sourcePath = p.normalize(p.absolute(source.path));
     final normalizedTarget = p.normalize(p.absolute(targetPath));
-    if (sourcePath == normalizedTarget) {
+    final sameSource = Platform.isWindows
+        ? sourcePath.toLowerCase() == normalizedTarget.toLowerCase()
+        : sourcePath == normalizedTarget;
+    if (sameSource) {
       throw ArgumentError('اختر ملف نسخة احتياطية مختلفاً عن قاعدة البيانات المستخدمة');
     }
     final target = File(targetPath);
@@ -370,7 +373,10 @@ class LocalDatabaseService {
   Future<void> backupTo(File destination) async {
     final livePath = p.normalize(p.absolute(await databasePath));
     final destinationPath = p.normalize(p.absolute(destination.path));
-    if (livePath == destinationPath) {
+    final samePath = Platform.isWindows
+        ? livePath.toLowerCase() == destinationPath.toLowerCase()
+        : livePath == destinationPath;
+    if (samePath) {
       throw ArgumentError('اختر موقعاً مختلفاً عن ملف قاعدة البيانات الأصلي');
     }
 
@@ -389,6 +395,28 @@ class LocalDatabaseService {
       await File(livePath).copy(temp.path);
       if (!await temp.exists() || await temp.length() == 0) {
         throw FileSystemException('تعذر إنشاء ملف النسخة الاحتياطية', temp.path);
+      }
+
+      // Validate the copied snapshot before replacing a previously good backup.
+      Database? snapshot;
+      try {
+        snapshot = await databaseFactory.openDatabase(
+          temp.path,
+          options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+        );
+        final integrity = await snapshot.rawQuery('PRAGMA integrity_check');
+        final integrityValue = integrity.isEmpty ? '' : integrity.first.values.first.toString();
+        if (integrityValue.toLowerCase() != 'ok') {
+          throw FormatException('النسخة المنشأة غير سليمة: $integrityValue');
+        }
+        final tables = await snapshot.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('records', 'app_meta')",
+        );
+        if (tables.length != 2) {
+          throw FormatException('الملف الناتج لا يحتوي على بنية Asset Flow المطلوبة');
+        }
+      } finally {
+        await snapshot?.close();
       }
 
       if (await destination.exists()) {
