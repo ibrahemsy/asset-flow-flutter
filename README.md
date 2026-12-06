@@ -83,15 +83,15 @@ flutter build windows --release
 
 - دليل تشغيل Windows وتنزيل الحزمة: [SETUP.md](SETUP.md)
 - قائمة اختبار القبول والتسليم: [docs/LOCAL_DESKTOP_RELEASE_CHECKLIST.md](docs/LOCAL_DESKTOP_RELEASE_CHECKLIST.md)
-- أحدث إصدار معاينة اجتاز التحليل والاختبارات وبناء Windows وفحص ZIP: [Windows Preview 196](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.196)
-- تنزيل ZIP مباشرة: [Asset-Flow-Windows-Local-SQLite.zip](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.196/Asset-Flow-Windows-Local-SQLite.zip)
+- أحدث إصدار معاينة اجتاز التحليل والاختبارات وبناء Windows وفحص ZIP: [Windows Preview 198](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.198)
+- تنزيل ZIP مباشرة: [Asset-Flow-Windows-Local-SQLite.zip](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.198/Asset-Flow-Windows-Local-SQLite.zip)
 - جميع الإصدارات التجريبية: https://github.com/ibrahemsy/asset-flow-flutter/releases
 - متابعة البناء والاختبارات: https://github.com/ibrahemsy/asset-flow-flutter/actions
 
-حزمة Windows Preview 196 مبنية من الالتزام `91a6e16c9935f1ff77cd12f4259eeea04959b0ec`، واجتازت التحليل الثابت و**119 اختباراً آلياً** وبناء Windows والتحقق من محتويات ZIP. هذه اختبارات CI وليست بديلاً عن اختبار التشغيل على جهاز Windows فعلي.
+حزمة Windows Preview 198 مبنية من الالتزام `52f0139dcef7fe049cb0544ab2f0e9a424a6341a`، واجتازت التحليل الثابت و**123 اختباراً آلياً** وبناء Windows والتحقق من محتويات ZIP. هذه اختبارات CI وليست بديلاً عن اختبار التشغيل على جهاز Windows فعلي.
 
 الإصدار الحالي موجّه لمحطة Windows محلية واحدة. يجب اجتياز اختبار التشغيل على Windows وقارئ USB والنسخ الاحتياطي/الاستعادة وترحيل عينة بيانات قبل وصفه بأنه إصدار إنتاجي نهائي.
 
 
-**سلامة ملف التنزيل (Preview 196):** الحجم `14,352,850` بايت، وبصمة SHA-256:
-`d3678a0d7c547e7ef843545c894e37a95f094f0756a1ad8ff98d4346aa6deaf6`
+**سلامة ملف التنزيل (Preview 198):** الحجم `14,353,294` بايت، وبصمة SHA-256:
+`022be2af53461cbeb2712f45eff77e952aac6d2b7faf1a459c74ce2764bb438b`
