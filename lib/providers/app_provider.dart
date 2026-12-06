@@ -212,7 +212,7 @@ class AppProvider extends ChangeNotifier {
         : _excel.importTicketsFromBytes(result);
   }
   Future<Uint8List?> _pickExcelBytes() async {
-    final result = await FilePicker.platform.pickFiles(
+    final result = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['xlsx', 'xls'],
       withData: true,
