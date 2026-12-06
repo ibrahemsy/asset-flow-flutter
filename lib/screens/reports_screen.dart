@@ -26,7 +26,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       builder: (dialogContext) => AlertDialog(
         title: Text(title),
         content: Text(
-          '$description\\n\\nعدد السجلات: $count\\n'
+          '$description\n\nعدد السجلات: $count\n'
           'سيتم الحفظ في قاعدة SQLite المحلية ضمن عملية واحدة. '
           'عند حدوث تعارض أو خطأ تُلغى العملية كاملة دون استيراد جزئي. '
           'السجلات التي تحمل معرّفات موجودة قد يتم تحديثها.',
@@ -191,7 +191,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                             }
                           }
                           if (!mounted) return;
-                          setState(() => _status = '${res.message}\\n$result');
+                          setState(() => _status = '${res.message}\n$result');
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(content: Text(result)),
                           );
@@ -221,7 +221,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                             }
                           }
                           if (!mounted) return;
-                          setState(() => _status = '${res.message}\\n$result');
+                          setState(() => _status = '${res.message}\n$result');
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(content: Text(result)),
                           );
