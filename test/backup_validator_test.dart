@@ -113,9 +113,7 @@ void main() {
       );
     });
   });
-}
 
-  
   group('Asset Flow SQLite backup record validation', () {
     test('accepts valid JSON records whose payload IDs match SQLite IDs', () {
       expect(
@@ -170,3 +168,4 @@ void main() {
       );
     });
   });
+}
