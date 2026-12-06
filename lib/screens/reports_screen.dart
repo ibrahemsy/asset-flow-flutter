@@ -142,7 +142,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 icon: Icons.summarize_rounded,
                 color: AppTheme.primary,
                 title: 'تقرير Excel شامل',
-                subtitle: 'أجهزة + عهدة + حركات + صيانة + هواتف',
+                subtitle: 'أجهزة + عهدة + حركات + صيانة + هواتف + شبكات + سويتشات ومنافذ',
                 onTap: _busy
                     ? null
                     : () => _run(() async {
