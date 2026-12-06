@@ -9,9 +9,9 @@
 
 ## البناء الآلي
 - [x] نجاح dependency resolution وفحص local-only.
-- [x] نجاح `flutter analyze` و`flutter test`: **127 اختباراً ناجحاً** على Commit `86a9c8544b39ff8a237304e2df98b3c8c379e17e`، بما فيها اختبارات توافق صيغ منافذ السويتشات القديمة وملخص تقارير الشبكة.
+- [x] نجاح `flutter analyze` و`flutter test`: **127 اختباراً ناجحاً** على Commit `0e97f541ad3338eba2c9dd29d6729796b4d93407`، بما فيها اختبارات توافق صيغ منافذ السويتشات القديمة وملخص تقارير الشبكة.
 - [x] نجاح `flutter build windows --release` على Windows runner.
-- [x] التحقق الآلي من محتويات ZIP ونشر الحزمة في GitHub Release — Preview 206.
+- [x] التحقق الآلي من محتويات ZIP ونشر الحزمة في GitHub Release — Preview 207.
 - [ ] فك ZIP وتشغيله على جهاز Windows فعلي واختبار الوظائف يدوياً.
 
 روابط: [Actions](https://github.com/ibrahemsy/asset-flow-flutter/actions) · [Releases](https://github.com/ibrahemsy/asset-flow-flutter/releases)
@@ -56,8 +56,8 @@
 - يجب حماية حساب Windows ومجلد البيانات والنسخ الاحتياطية.
 
 ## قرار التسليم
-- [x] نجاح التحليل والاختبارات الآلية (127 اختباراً) على commit `86a9c8544b39ff8a237304e2df98b3c8c379e17e`.
-- [x] نجاح بناء Windows والتحقق من ZIP ونشر [Preview 206](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.206) على GitHub Releases.
+- [x] نجاح التحليل والاختبارات الآلية (127 اختباراً) على commit `0e97f541ad3338eba2c9dd29d6729796b4d93407`.
+- [x] نجاح بناء Windows والتحقق من ZIP ونشر [Preview 207](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.207) على GitHub Releases.
 - [ ] اجتياز اختبار Windows الفعلي.
 - [ ] اجتياز اختبار قارئ USB.
 - [ ] اجتياز النسخ الاحتياطي والاستعادة.
@@ -68,17 +68,17 @@
 لا توصف النسخة بأنها إنتاجية نهائية قبل إغلاق اختبارات القبول العملية.
 
 
-## أحدث تحقق آلي — Preview 206
-- [x] نجاح التحليل الثابت وجميع الاختبارات: **127 اختباراً** على commit `86a9c8544b39ff8a237304e2df98b3c8c379e17e`.
+## أحدث تحقق آلي — Preview 207
+- [x] نجاح التحليل الثابت وجميع الاختبارات: **127 اختباراً** على commit `0e97f541ad3338eba2c9dd29d6729796b4d93407`.
 - [x] نجاح بناء Windows وفحص ZIP والتأكد من وجود EXE وFlutter runtime وICU وFlutter assets.
-- [x] نشر [Windows Preview 206](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.206).
+- [x] نشر [Windows Preview 207](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.207).
 - [ ] اختبار Windows فعلي وقارئ USB والنسخ الاحتياطي/الاستعادة وترحيل عينة بيانات.
 
-الحزمة: `14,354,917` بايت. SHA-256: `c8cf53ad007e1a2de41ce1eaa82b11a8dc64f59bd8eb64bc3e0a6b1ec8c6143f`.
+الحزمة: `14,354,915` بايت. SHA-256: `d66cc415ec0291b1363db33ad7a3ff08cee93b927155595ba6cefdc8d8b73c83`.
 
 
 ## تحقق مصدر التطوير الأحدث
 
 - [x] اجتياز التحليل الثابت و**131 اختباراً آلياً** على commit `0e97f541ad3338eba2c9dd29d6729796b4d93407`.
 - [x] إضافة اختبارات regression لأرقام المنافذ ذات الأصفار البادئة، والقيم غير الرقمية/غير الموجبة، وبنية mapping غير الصحيحة، وتطبيع معرّف السويتش.
-- [ ] اكتمال بناء Windows ونشر حزمة لهذا commit؛ لا تستبدل رابط Preview 206 حتى يتم التحقق من الإصدار الجديد.
+- [x] اكتمال بناء Windows والتحقق من ZIP ونشر Preview 207 على commit `0e97f541ad3338eba2c9dd29d6729796b4d93407`.
