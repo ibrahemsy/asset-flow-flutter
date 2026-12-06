@@ -47,6 +47,47 @@ void main() {
       expect(result.single['deviceId'], 'new-id');
     });
 
+
+    test('uses populated legacy mapping list when current alias is empty', () {
+      final result = readSwitchPortMappings({
+        'portMappings': <dynamic>[],
+        'port_mappings': [
+          {'port_number': '6', 'device_id': 'legacy-device'},
+        ],
+      });
+      expect(result, hasLength(1));
+      expect(result.single['portNumber'], '6');
+      expect(result.single['deviceId'], 'legacy-device');
+    });
+
+    test('falls back to populated legacy field when current alias is blank', () {
+      final result = readSwitchPortMappings({
+        'portMappings': [
+          {
+            'portNumber': '',
+            'deviceId': null,
+            'connectionType': ' ',
+            'port_number': '9',
+            'device_id': 'legacy-9',
+            'connection_type': 'external',
+          },
+        ],
+      });
+      expect(result.single['portNumber'], '9');
+      expect(result.single['deviceId'], 'legacy-9');
+      expect(result.single['connectionType'], 'external');
+    });
+
+    test('keeps current populated values when legacy aliases are also populated', () {
+      final result = readSwitchPortMappings({
+        'portMappings': [
+          {'portNumber': '4', 'port_number': '7', 'deviceId': 'current', 'device_id': 'legacy'},
+        ],
+      });
+      expect(result.single['portNumber'], '4');
+      expect(result.single['deviceId'], 'current');
+    });
+
     test('returns an empty list for missing or malformed mappings', () {
       expect(readSwitchPortMappings({}), isEmpty);
       expect(readSwitchPortMappings({'portMappings': 'invalid'}), isEmpty);

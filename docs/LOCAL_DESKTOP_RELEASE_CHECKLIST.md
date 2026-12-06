@@ -9,7 +9,7 @@
 
 ## البناء الآلي
 - [x] نجاح dependency resolution وفحص local-only.
-- [x] نجاح `flutter analyze` و`flutter test`: **108 اختبارات ناجحة** على Commit `3715053`.
+- [x] نجاح `flutter analyze` و`flutter test`: **112 اختباراً ناجحاً** على Commit `8261346`، بما فيها اختبارات توافق صيغ منافذ السويتشات القديمة.
 - [x] نجاح `flutter build windows --release` على Windows runner.
 - [x] التحقق الآلي من محتويات ZIP (20 ملفاً) ونشر الحزمة في GitHub Release.
 - [ ] فك ZIP وتشغيله على جهاز Windows فعلي واختبار الوظائف يدوياً.
@@ -56,8 +56,8 @@
 - يجب حماية حساب Windows ومجلد البيانات والنسخ الاحتياطية.
 
 ## قرار التسليم
-- [x] نجاح الاختبارات الآلية على آخر commit (108 اختبارات، Commit `3715053`).
-- [x] إتاحة ZIP لإصدار [Preview 183](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.183) على GitHub Releases.
+- [x] نجاح الاختبارات الآلية على آخر commit (108 اختبارات، Commit `8261346`).
+- [x] إتاحة ZIP لإصدار [Preview 185](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.185) على GitHub Releases.
 - [ ] اجتياز اختبار Windows الفعلي.
 - [ ] اجتياز اختبار قارئ USB.
 - [ ] اجتياز النسخ الاحتياطي والاستعادة.

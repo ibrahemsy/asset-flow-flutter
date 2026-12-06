@@ -72,9 +72,7 @@ class _NetworkSwitchesScreenState extends State<NetworkSwitchesScreen> {
                     itemCount: filtered.length,
                     itemBuilder: (context, index) {
                       final item = filtered[index];
-                      final ports = item['portMappings'] is List
-                          ? item['portMappings'] as List
-                          : const [];
+                      final ports = readSwitchPortMappings(item);
                       return Card(
                         child: ListTile(
                           leading: const CircleAvatar(child: Icon(Icons.hub_outlined)),
