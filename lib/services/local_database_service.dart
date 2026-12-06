@@ -393,9 +393,15 @@ class LocalDatabaseService {
     await _db.execute('PRAGMA wal_checkpoint(FULL)');
     await _database?.close();
     _database = null;
+    var movedOriginal = false;
+    var installedRestored = false;
     try {
-      if (await target.exists()) await target.rename(previous.path);
+      if (await target.exists()) {
+        await target.rename(previous.path);
+        movedOriginal = true;
+      }
       await staging.rename(targetPath);
+      installedRestored = true;
       final wal = File('$targetPath-wal');
       final shm = File('$targetPath-shm');
       if (await wal.exists()) await wal.delete();
@@ -406,8 +412,11 @@ class LocalDatabaseService {
         await _database?.close();
         _database = null;
       }
-      if (await target.exists()) await target.delete();
-      if (await previous.exists()) await previous.rename(targetPath);
+      // Never delete the original database unless it was safely moved aside.
+      if (installedRestored && await target.exists()) await target.delete();
+      if (movedOriginal && await previous.exists()) {
+        await previous.rename(targetPath);
+      }
       rethrow;
     } finally {
       if (await staging.exists()) await staging.delete();
