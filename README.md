@@ -83,15 +83,24 @@ flutter build windows --release
 
 - دليل تشغيل Windows وتنزيل الحزمة: [SETUP.md](SETUP.md)
 - قائمة اختبار القبول والتسليم: [docs/LOCAL_DESKTOP_RELEASE_CHECKLIST.md](docs/LOCAL_DESKTOP_RELEASE_CHECKLIST.md)
-- أحدث إصدار معاينة اجتاز التحليل والاختبارات وبناء Windows وفحص ZIP: [Windows Preview 198](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.198)
-- تنزيل ZIP مباشرة: [Asset-Flow-Windows-Local-SQLite.zip](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.198/Asset-Flow-Windows-Local-SQLite.zip)
+- أحدث إصدار معاينة اجتاز التحليل والاختبارات وبناء Windows وفحص ZIP: [Windows Preview 198](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.206)
+- تنزيل ZIP مباشرة: [Asset-Flow-Windows-Local-SQLite.zip](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.206/Asset-Flow-Windows-Local-SQLite.zip)
 - جميع الإصدارات التجريبية: https://github.com/ibrahemsy/asset-flow-flutter/releases
 - متابعة البناء والاختبارات: https://github.com/ibrahemsy/asset-flow-flutter/actions
 
-حزمة Windows Preview 198 مبنية من الالتزام `52f0139dcef7fe049cb0544ab2f0e9a424a6341a`، واجتازت التحليل الثابت و**123 اختباراً آلياً** وبناء Windows والتحقق من محتويات ZIP. هذه اختبارات CI وليست بديلاً عن اختبار التشغيل على جهاز Windows فعلي.
+حزمة Windows Preview 198 مبنية من الالتزام `86a9c8544b39ff8a237304e2df98b3c8c379e17e`، واجتازت التحليل الثابت و**127 اختباراً آلياً** وبناء Windows والتحقق من محتويات ZIP. هذه اختبارات CI وليست بديلاً عن اختبار التشغيل على جهاز Windows فعلي.
 
 الإصدار الحالي موجّه لمحطة Windows محلية واحدة. يجب اجتياز اختبار التشغيل على Windows وقارئ USB والنسخ الاحتياطي/الاستعادة وترحيل عينة بيانات قبل وصفه بأنه إصدار إنتاجي نهائي.
 
 
-**سلامة ملف التنزيل (Preview 198):** الحجم `14,353,294` بايت، وبصمة SHA-256:
-`022be2af53461cbeb2712f45eff77e952aac6d2b7faf1a459c74ce2764bb438b`
+**سلامة ملف التنزيل (Preview 198):** الحجم `14,354,917` بايت، وبصمة SHA-256:
+`c8cf53ad007e1a2de41ce1eaa82b11a8dc64f59bd8eb64bc3e0a6b1ec8c6143f`
+
+
+## تحديث التحقق — Windows Preview 206
+
+- اجتاز commit `86a9c8544b39ff8a237304e2df98b3c8c379e17e` فحص local-only والتحليل الثابت و**127 اختباراً آلياً**.
+- نجح بناء Windows Release وفحص ZIP؛ تحقق CI من وجود EXE وFlutter runtime وملفات ICU وFlutter assets.
+- نُشر [Windows Preview 206](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.206) مع حزمة ZIP بحجم `14,354,917` بايت.
+- بصمة SHA-256 للحزمة: `c8cf53ad007e1a2de41ce1eaa82b11a8dc64f59bd8eb64bc3e0a6b1ec8c6143f`.
+- أضيفت اختبارات ملخص تقارير البنية التحتية للشبكة (4 اختبارات). نجاح CI لا يغني عن اختبار القبول العملي على جهاز Windows وقارئ USB والنسخ/الاستعادة وترحيل البيانات.
