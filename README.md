@@ -83,11 +83,11 @@ flutter build windows --release
 
 - دليل تشغيل Windows وتنزيل الحزمة: [SETUP.md](SETUP.md)
 - قائمة اختبار القبول والتسليم: [docs/LOCAL_DESKTOP_RELEASE_CHECKLIST.md](docs/LOCAL_DESKTOP_RELEASE_CHECKLIST.md)
-- أحدث إصدار معاينة اجتاز التحليل والاختبارات وبناء Windows وفحص ZIP: [Windows Preview 187](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.187)
-- تنزيل ZIP مباشرة: [Asset-Flow-Windows-Local-SQLite.zip](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.183/Asset-Flow-Windows-Local-SQLite.zip)
+- أحدث إصدار معاينة اجتاز التحليل والاختبارات وبناء Windows وفحص ZIP: [Windows Preview 190](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.190)
+- تنزيل ZIP مباشرة: [Asset-Flow-Windows-Local-SQLite.zip](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.190/Asset-Flow-Windows-Local-SQLite.zip)
 - جميع الإصدارات التجريبية: https://github.com/ibrahemsy/asset-flow-flutter/releases
 - متابعة البناء والاختبارات: https://github.com/ibrahemsy/asset-flow-flutter/actions
 
-حزمة Windows Preview 187 مبنية من الالتزام `b33d5149fd7f4e162c37fe55db3e611a7aa99fb2`، واجتازت التحليل الثابت و**115 اختباراً آلياً** وبناء Windows والتحقق من 20 ملفاً داخل ZIP. هذه اختبارات CI وليست بديلاً عن اختبار التشغيل على جهاز Windows فعلي.
+حزمة Windows Preview 190 مبنية من الالتزام `86e01dacdd834ba4f0fbd7f8c2a8e7655beeb9b8`، واجتازت التحليل الثابت و**118 اختباراً آلياً** وبناء Windows والتحقق من محتويات ZIP. هذه اختبارات CI وليست بديلاً عن اختبار التشغيل على جهاز Windows فعلي.
 
 الإصدار الحالي موجّه لمحطة Windows محلية واحدة. يجب اجتياز اختبار التشغيل على Windows وقارئ USB والنسخ الاحتياطي/الاستعادة وترحيل عينة بيانات قبل وصفه بأنه إصدار إنتاجي نهائي.
