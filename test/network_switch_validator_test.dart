@@ -49,6 +49,36 @@ void main() {
       expect(mappings[1]['connectedDevice'], 'Printer');
     });
 
+    test('detaches deleted devices in legacy snake_case switch records', () {
+      final updated = detachDeviceFromSwitchMappings(
+        {
+          'id': 'sw-legacy',
+          'port_mappings': [
+            {
+              'port_number': '7',
+              'device_id': 'pc-legacy',
+              'connected_device': '',
+            },
+            {
+              'port_number': '8',
+              'device_id': 'pc-other',
+              'connected_device': 'Printer',
+            },
+          ],
+        },
+        deviceId: 'pc-legacy',
+        fallbackName: 'Legacy Office PC',
+      );
+
+      expect(updated.containsKey('portMappings'), isFalse);
+      final mappings = updated['port_mappings'] as List;
+      expect(mappings[0]['port_number'], '7');
+      expect(mappings[0]['device_id'], isEmpty);
+      expect(mappings[0]['connected_device'], 'Legacy Office PC');
+      expect(mappings[1]['device_id'], 'pc-other');
+      expect(mappings[1]['connected_device'], 'Printer');
+    });
+
     test('accepts valid unique port assignments', () {
       expect(
         () => validateNetworkSwitch({
