@@ -186,6 +186,19 @@ void main() {
       );
     });
 
+    test('rejects payload IDs that only match after whitespace trimming', () {
+      expect(
+        validateAssetFlowBackupRecords([
+          {
+            'bucket': 'devices',
+            'id': 'device-1',
+            'payload': '{"id":" device-1 ","name":"حاسوب"}',
+          },
+        ]),
+        contains('لا يطابق'),
+      );
+    });
+
     test('rejects duplicate composite record keys in crafted backups', () {
       expect(
         validateAssetFlowBackupRecords([
