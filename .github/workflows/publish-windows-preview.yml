@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: asset-flow-windows-preview-release
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-and-publish:
