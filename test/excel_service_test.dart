@@ -198,6 +198,32 @@ void main() {
     expect(mappings.last['connectionType'], 'external');
   });
 
+  test('imports legacy snake_case serial, IP and description fields for switch ports', () {
+    final workbook = Excel.createExcel();
+    final sheet = workbook['السويتشات والمنافذ'];
+    workbook.delete('Sheet1');
+    final headers = [
+      'record id', 'switch number', 'switch name', 'ports count',
+      'port number', 'serial_number', 'ip_address', 'device_description',
+    ];
+    final values = [
+      'switch-legacy', 'SW-LEGACY', 'Legacy switch', '8',
+      '3', 'LEGACY-SN', '10.0.0.3', 'Legacy workstation',
+    ];
+    for (var column = 0; column < headers.length; column++) {
+      sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 0)).value = TextCellValue(headers[column]);
+      sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 1)).value = TextCellValue(values[column]);
+    }
+    final result = ExcelService().importNetworkSwitchesFromBytes(
+      Uint8List.fromList(workbook.encode()!),
+    );
+    expect(result.success, isTrue);
+    final mapping = (result.items.single['portMappings'] as List).single as Map;
+    expect(mapping['serialNumber'], 'LEGACY-SN');
+    expect(mapping['ipAddress'], '10.0.0.3');
+    expect(mapping['deviceDescription'], 'Legacy workstation');
+  });
+
   group('Excel import sheet selection safety', () {
 
     test('does not treat the first sheet as devices when the named sheet is missing', () {
