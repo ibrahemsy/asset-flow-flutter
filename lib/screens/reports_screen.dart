@@ -298,6 +298,51 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
                 }),
               ),
+
+              _ActionTile(
+                icon: Icons.phone_in_talk_outlined,
+                color: const Color(0xFF2563EB),
+                title: 'استيراد دليل الهواتف من Excel',
+                subtitle: 'يدعم ورقة دليل الهواتف في التقرير الشامل',
+                onTap: _busy ? null : () => _run(() async {
+                  final res = await app.importPhonesExcel();
+                  var result = res.message;
+                  if (res.success && res.items.isNotEmpty) {
+                    if (!mounted) return;
+                    final approved = await _confirmImport(
+                      title: 'تأكيد استيراد دليل الهواتف',
+                      description: 'سيتم فحص أرقام الهواتف لمنع التكرار.',
+                      count: res.items.length,
+                    );
+                    result = approved ? await app.importPhones(res.items) : 'تم إلغاء الاستيراد.';
+                  }
+                  if (!mounted) return;
+                  setState(() => _status = '${res.message}\\n$result');
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
+                }),
+              ),
+              _ActionTile(
+                icon: Icons.hub_outlined,
+                color: const Color(0xFF0F766E),
+                title: 'استيراد بيانات الشبكات من Excel',
+                subtitle: 'يدعم ورقة الشبكات في التقرير الشامل',
+                onTap: _busy ? null : () => _run(() async {
+                  final res = await app.importNetworksExcel();
+                  var result = res.message;
+                  if (res.success && res.items.isNotEmpty) {
+                    if (!mounted) return;
+                    final approved = await _confirmImport(
+                      title: 'تأكيد استيراد الشبكات',
+                      description: 'سيتم حفظ بيانات الشبكات المستوردة دفعة واحدة.',
+                      count: res.items.length,
+                    );
+                    result = approved ? await app.importNetworks(res.items) : 'تم إلغاء الاستيراد.';
+                  }
+                  if (!mounted) return;
+                  setState(() => _status = '${res.message}\\n$result');
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
+                }),
+              ),
               if (_status != null) ...[
                 const SizedBox(height: 12),
                 Container(
