@@ -363,41 +363,47 @@ class LocalDatabaseService {
   Future<void> deleteNetworkSwitch(String id, String name) => submitOrCommit(table:'network_switches', actionType:'delete_network_switch', title:'حذف سويتش شبكة', details:name, payload:{'id':id});
 
   Future<void> approveRequest(PendingRequest req) async {
-    const supportedCollections = {
-      'devices',
-      'custody_cards',
-      'movements',
-      'maintenance_tickets',
-      'phone_directory',
-      'telecom_networks',
-      'network_switches',
-    };
-    if (!supportedCollections.contains(pending.targetCollection)) {
-      throw ArgumentError('نوع السجل المطلوب اعتماده غير مدعوم');
-    }
-    final targetId = (pending.targetDocId ?? pending.payload['id'] ?? pending.id).toString().trim();
-    if (targetId.isEmpty) throw ArgumentError('معرّف السجل المطلوب اعتماده مفقود');
-
     await _db.transaction((txn) async {
       final storedRequests = await txn.query(
         'records',
         where: 'bucket = ? AND id = ?',
-        whereArgs: ['pending_requests', pending.id],
+        whereArgs: ['pending_requests', req.id],
         limit: 1,
       );
       if (storedRequests.isEmpty) throw StateError('الطلب غير موجود');
+
       final storedRequest = jsonDecode(
         storedRequests.first['payload']! as String,
       ) as Map;
       if (storedRequest['status'] != 'pending') {
         throw StateError('تمت مراجعة هذا الطلب مسبقاً');
       }
-      // Use the persisted request as the source of truth. The caller may hold
-      // a stale object or pass altered payload/target fields.
+
+      // The persisted request is authoritative; do not trust a stale or
+      // caller-modified PendingRequest object.
       final pending = PendingRequest.fromMap(
         Map<String, dynamic>.from(storedRequest),
-        pending.id,
+        req.id,
       );
+      const supportedCollections = {
+        'devices',
+        'custody_cards',
+        'movements',
+        'maintenance_tickets',
+        'phone_directory',
+        'telecom_networks',
+        'network_switches',
+      };
+      if (!supportedCollections.contains(pending.targetCollection)) {
+        throw ArgumentError('نوع السجل المطلوب اعتماده غير مدعوم');
+      }
+      final targetId =
+          (pending.targetDocId ?? pending.payload['id'] ?? pending.id)
+              .toString()
+              .trim();
+      if (targetId.isEmpty) {
+        throw ArgumentError('معرّف السجل المطلوب اعتماده مفقود');
+      }
 
       if (pending.actionType.startsWith('delete')) {
         await _delete(pending.targetCollection, targetId, executor: txn);
@@ -450,12 +456,14 @@ class LocalDatabaseService {
             where: 'bucket = ?',
             whereArgs: ['devices'],
           );
-          final knownDeviceIds = deviceRows.map((row) => row['id'].toString()).toSet();
+          final knownDeviceIds =
+              deviceRows.map((row) => row['id'].toString()).toSet();
           validateSwitchDeviceReferences(
             pending.payload,
             knownDeviceIds: knownDeviceIds,
           );
         }
+
         await _save(
           pending.targetCollection,
           targetId,
@@ -463,12 +471,19 @@ class LocalDatabaseService {
           executor: txn,
         );
       }
+
       final updated = pending.toMap()
         ..['status'] = 'approved'
         ..['reviewedAt'] = DateTime.now().toIso8601String()
         ..['reviewedBy'] = userName;
       await _save('pending_requests', pending.id, updated, executor: txn);
-      await _audit('اعتماد طلب', pending.targetCollection, pending.targetDocId ?? pending.id, pending.details, executor: txn);
+      await _audit(
+        'اعتماد طلب',
+        pending.targetCollection,
+        targetId,
+        pending.details,
+        executor: txn,
+      );
     });
   }
 
