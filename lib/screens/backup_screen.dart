@@ -63,7 +63,7 @@ class _BackupScreenState extends State<BackupScreen> {
       allowMultiple: false,
       withData: false,
     );
-    if (selected == null || selected.files.isEmpty) return;
+    if (!mounted || selected == null || selected.files.isEmpty) return;
     final path = selected.files.single.path;
     if (path == null || path.isEmpty) {
       if (mounted) setState(() => _status = 'تعذر الوصول إلى مسار الملف المحدد.');
