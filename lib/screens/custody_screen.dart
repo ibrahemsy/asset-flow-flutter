@@ -347,10 +347,25 @@ class _CustodyScreenState extends State<CustodyScreen> {
     Device? selectedDevice;
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (_) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
         title: const Text('إضافة مادة'),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'اسم المادة *')),
+          TextField(
+            controller: nameCtrl,
+            decoration: const InputDecoration(labelText: 'اسم المادة *'),
+            onChanged: (_) => setDialogState(() {}),
+          ),
+          if (nameCtrl.text.trim().isNotEmpty)
+            ...app.catalog.suggestItemNames(nameCtrl.text)
+                .where((value) => value.toLowerCase() != nameCtrl.text.trim().toLowerCase())
+                .take(5)
+                .map((value) => ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.history_rounded, size: 18),
+                      title: Text(value),
+                      onTap: () => setDialogState(() => nameCtrl.text = value),
+                    )),
           const SizedBox(height: 8),
           TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'الوصف / المواصفات')),
           const SizedBox(height: 8),
@@ -419,6 +434,7 @@ class _CustodyScreenState extends State<CustodyScreen> {
             setModal(() {});
           }, child: const Text('حفظ')),
         ],
+      ),
       ),
     ).whenComplete(() {
       nameCtrl.dispose();
