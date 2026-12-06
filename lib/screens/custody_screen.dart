@@ -406,12 +406,17 @@ class _CustodyScreenState extends State<CustodyScreen> {
               balance: quantity,
               notes: '',
             );
-            Navigator.pop(context);
             final msg = await app.saveCustodyCard(_copyCard(card, items: [...card.items, newItem]));
-            setModal(() {});
+            final failed = msg != null && msg.startsWith('خطأ:');
             if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg ?? 'تمت الإضافة')));
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text(msg ?? 'تمت الإضافة'),
+                backgroundColor: failed ? AppTheme.danger : AppTheme.success,
+              ));
             }
+            if (failed || !context.mounted) return;
+            Navigator.pop(context);
+            setModal(() {});
           }, child: const Text('حفظ')),
         ],
       ),
@@ -459,7 +464,14 @@ class _CustodyScreenState extends State<CustodyScreen> {
             TextField(controller: officeCtrl, decoration: const InputDecoration(labelText: 'المكتب')),
             const SizedBox(height: 20),
             ElevatedButton(onPressed: () async {
-              if (nameCtrl.text.trim().isEmpty || cardNoCtrl.text.trim().isEmpty) return;
+              if (nameCtrl.text.trim().isEmpty ||
+                  cardNoCtrl.text.trim().isEmpty ||
+                  nationalIdCtrl.text.trim().isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('رقم البطاقة واسم الموظف والرقم الوطني حقول مطلوبة')),
+                );
+                return;
+              }
               final now = DateTime.now().toIso8601String();
               final card = CustodyCard(
                 id: existing?.id ?? const Uuid().v4(),
@@ -486,9 +498,13 @@ class _CustodyScreenState extends State<CustodyScreen> {
                 createdBy: app.currentUser?.email,
               );
               final msg = await app.saveCustodyCard(card);
+              final failed = msg != null && msg.startsWith('خطأ:');
               if (context.mounted) {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg ?? 'تم الحفظ')));
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text(msg ?? 'تم الحفظ'),
+                  backgroundColor: failed ? AppTheme.danger : AppTheme.success,
+                ));
+                if (!failed) Navigator.pop(context);
               }
             }, child: const Text('حفظ')),
             const SizedBox(height: 20),
