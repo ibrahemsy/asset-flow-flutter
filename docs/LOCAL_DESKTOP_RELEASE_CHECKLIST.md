@@ -9,7 +9,7 @@
 
 ## البناء الآلي
 - [x] نجاح dependency resolution وفحص local-only.
-- [x] نجاح `flutter analyze` و`flutter test` (96 اختباراً).
+- [x] نجاح `flutter analyze` و`flutter test` (100 اختباراً في آخر تحقق ناجح على Commit `e09a1e4`؛ تحقق التعديل الأحدث قيد التشغيل).
 - [x] نجاح `flutter build windows --release`.
 - [x] التحقق الآلي من ZIP ومحتوياته ورفع الحزمة إلى GitHub Actions artifact.
 - [ ] فك ZIP وتشغيله على Windows فعلي.
@@ -57,7 +57,7 @@
 
 ## قرار التسليم
 - [ ] نجاح الاختبارات الآلية على آخر commit.
-- [x] إتاحة ZIP لإصدار Preview 161 على GitHub Releases.
+- [x] إتاحة ZIP لإصدار Preview 173 على GitHub Releases.
 - [ ] اجتياز اختبار Windows الفعلي.
 - [ ] اجتياز اختبار قارئ USB.
 - [ ] اجتياز النسخ الاحتياطي والاستعادة.
