@@ -9,9 +9,9 @@
 
 ## البناء الآلي
 - [x] نجاح dependency resolution وفحص local-only.
-- [x] نجاح `flutter analyze` و`flutter test`: **123 اختباراً ناجحاً** على Commit `52f0139dcef7fe049cb0544ab2f0e9a424a6341a`، بما فيها اختبارات توافق صيغ منافذ السويتشات القديمة.
+- [x] نجاح `flutter analyze` و`flutter test`: **127 اختباراً ناجحاً** على Commit `86a9c8544b39ff8a237304e2df98b3c8c379e17e`، بما فيها اختبارات توافق صيغ منافذ السويتشات القديمة وملخص تقارير الشبكة.
 - [x] نجاح `flutter build windows --release` على Windows runner.
-- [x] التحقق الآلي من محتويات ZIP ونشر الحزمة في GitHub Release — Preview 198.
+- [x] التحقق الآلي من محتويات ZIP ونشر الحزمة في GitHub Release — Preview 206.
 - [ ] فك ZIP وتشغيله على جهاز Windows فعلي واختبار الوظائف يدوياً.
 
 روابط: [Actions](https://github.com/ibrahemsy/asset-flow-flutter/actions) · [Releases](https://github.com/ibrahemsy/asset-flow-flutter/releases)
@@ -56,8 +56,8 @@
 - يجب حماية حساب Windows ومجلد البيانات والنسخ الاحتياطية.
 
 ## قرار التسليم
-- [x] نجاح التحليل والاختبارات الآلية (123 اختباراً) على commit `52f0139dcef7fe049cb0544ab2f0e9a424a6341a`.
-- [x] نجاح بناء Windows والتحقق من ZIP ونشر [Preview 198](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.198) على GitHub Releases.
+- [x] نجاح التحليل والاختبارات الآلية (127 اختباراً) على commit `86a9c8544b39ff8a237304e2df98b3c8c379e17e`.
+- [x] نجاح بناء Windows والتحقق من ZIP ونشر [Preview 206](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.206) على GitHub Releases.
 - [ ] اجتياز اختبار Windows الفعلي.
 - [ ] اجتياز اختبار قارئ USB.
 - [ ] اجتياز النسخ الاحتياطي والاستعادة.
@@ -66,3 +66,12 @@
 - [ ] موافقة مالك المستودع قبل دمج PR إلى main.
 
 لا توصف النسخة بأنها إنتاجية نهائية قبل إغلاق اختبارات القبول العملية.
+
+
+## أحدث تحقق آلي — Preview 206
+- [x] نجاح التحليل الثابت وجميع الاختبارات: **127 اختباراً** على commit `86a9c8544b39ff8a237304e2df98b3c8c379e17e`.
+- [x] نجاح بناء Windows وفحص ZIP والتأكد من وجود EXE وFlutter runtime وICU وFlutter assets.
+- [x] نشر [Windows Preview 206](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.206).
+- [ ] اختبار Windows فعلي وقارئ USB والنسخ الاحتياطي/الاستعادة وترحيل عينة بيانات.
+
+الحزمة: `14,354,917` بايت. SHA-256: `c8cf53ad007e1a2de41ce1eaa82b11a8dc64f59bd8eb64bc3e0a6b1ec8c6143f`.
