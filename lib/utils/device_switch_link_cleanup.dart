@@ -6,46 +6,51 @@ Map<String, dynamic> detachDeviceFromSwitchMappings(
   required String fallbackName,
 }) {
   final updated = Map<String, dynamic>.from(switchRecord);
-  final usesSnakeCaseMappings = !updated.containsKey('portMappings') &&
-      updated.containsKey('port_mappings');
-  final rawMappings = updated['portMappings'] ?? updated['port_mappings'];
-  if (rawMappings is! List) return updated;
 
-  final mappings = <Map<String, dynamic>>[];
-  for (final raw in rawMappings) {
-    if (raw is! Map) continue;
-    final mapping = Map<String, dynamic>.from(raw);
-    final linkedId = (mapping['deviceId'] ?? mapping['device_id'] ?? '').toString();
-    if (linkedId == deviceId) {
-      if (mapping.containsKey('device_id')) mapping['device_id'] = '';
-      if (mapping.containsKey('deviceId') || !mapping.containsKey('device_id')) {
-        mapping['deviceId'] = '';
-      }
+  List<Map<String, dynamic>> detach(List<dynamic> rawMappings) {
+    final mappings = <Map<String, dynamic>>[];
+    for (final raw in rawMappings) {
+      if (raw is! Map) continue;
+      final mapping = Map<String, dynamic>.from(raw);
+      final linkedId =
+          (mapping['deviceId'] ?? mapping['device_id'] ?? '').toString();
+      if (linkedId == deviceId) {
+        if (mapping.containsKey('device_id')) mapping['device_id'] = '';
+        if (mapping.containsKey('deviceId') ||
+            !mapping.containsKey('device_id')) {
+          mapping['deviceId'] = '';
+        }
 
-      final description =
-          (mapping['connectedDevice'] ?? mapping['connected_device'] ?? '')
-              .toString()
-              .trim();
-      if (description.isEmpty) {
-        if (mapping.containsKey('connected_device')) {
-          mapping['connected_device'] = fallbackName;
-        }
-        if (mapping.containsKey('connectedDevice') ||
-            !mapping.containsKey('connected_device')) {
-          mapping['connectedDevice'] = fallbackName;
+        final description =
+            (mapping['connectedDevice'] ?? mapping['connected_device'] ?? '')
+                .toString()
+                .trim();
+        if (description.isEmpty) {
+          if (mapping.containsKey('connected_device')) {
+            mapping['connected_device'] = fallbackName;
+          }
+          if (mapping.containsKey('connectedDevice') ||
+              !mapping.containsKey('connected_device')) {
+            mapping['connectedDevice'] = fallbackName;
+          }
         }
       }
+      mappings.add(mapping);
     }
-    mappings.add(mapping);
+    return mappings;
   }
 
-  if (usesSnakeCaseMappings) {
-    updated['port_mappings'] = mappings;
-  } else {
-    updated['portMappings'] = mappings;
-    if (updated.containsKey('port_mappings')) {
-      updated['port_mappings'] = mappings;
-    }
+  // Legacy records can contain both aliases during a gradual schema migration.
+  // Update each independently so each mapping retains its original key style.
+  final camelMappings = updated['portMappings'];
+  if (camelMappings is List) {
+    updated['portMappings'] = detach(camelMappings);
   }
+
+  final snakeMappings = updated['port_mappings'];
+  if (snakeMappings is List) {
+    updated['port_mappings'] = detach(snakeMappings);
+  }
+
   return updated;
 }
