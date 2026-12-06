@@ -147,6 +147,10 @@ class AppProvider extends ChangeNotifier {
     return _run(() => _local.deleteCustodyCard(id, c?.cardNumber ?? id));
   }
   Future<String?> saveMovement(Movement m) => _run(() => _local.saveMovement(m));
+  Future<String?> deleteMovement(String id) {
+    final movement = movements.where((item) => item.id == id).firstOrNull;
+    return _run(() => _local.deleteMovement(id, movement?.referenceNumber ?? id));
+  }
   Future<String?> saveTicket(MaintenanceTicket t) => _run(() => _local.saveTicket(t));
   Future<String?> deleteTicket(String id) {
     final t = tickets.where((x) => x.id == id).firstOrNull;
