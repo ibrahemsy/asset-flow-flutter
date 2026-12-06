@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import '../providers/app_provider.dart';
 import '../utils/network_switch_filter.dart';
+import '../utils/network_switch_compat.dart';
 
 class NetworkSwitchesScreen extends StatefulWidget {
   const NetworkSwitchesScreen({super.key});
@@ -118,8 +119,7 @@ class _NetworkSwitchesScreenState extends State<NetworkSwitchesScreen> {
     final location = TextEditingController(text: '${existing?['location'] ?? ''}');
     final ports = TextEditingController(text: '${existing?['portsCount'] ?? existing?['ports_count'] ?? '24'}');
     final notes = TextEditingController(text: '${existing?['notes'] ?? ''}');
-    final mappings = (existing?['portMappings'] as List?)
-        ?.map((e) => Map<String, dynamic>.from(e as Map)).toList() ?? <Map<String, dynamic>>[];
+    final mappings = existing == null ? <Map<String, dynamic>>[] : readSwitchPortMappings(existing);
     final result = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -262,7 +262,7 @@ class _NetworkSwitchesScreenState extends State<NetworkSwitchesScreen> {
   }
 
   static void _showDetails(BuildContext context, Map<String, dynamic> item) {
-    final mappings = item['portMappings'] is List ? item['portMappings'] as List : const [];
+    final mappings = readSwitchPortMappings(item);
     final devices = context.read<AppProvider>().devices;
     final devicesById = {for (final device in devices) device.id: device};
     showModalBottomSheet(

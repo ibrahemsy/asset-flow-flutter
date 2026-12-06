@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../models/models.dart';
+import '../utils/network_switch_compat.dart';
 
 /// رسم هيكل الشبكة: إنترنت → ألياف → سيرفرات → سويتشات → مكاتب + شبكة المقاسم
 class NetworkMapScreen extends StatelessWidget {
@@ -192,11 +193,7 @@ Widget _switchTopologyCard(
   Map<String, dynamic> networkSwitch,
   Map<String, Device> devicesById,
 ) {
-  final mappings = (networkSwitch['portMappings'] as List?)
-          ?.whereType<Map>()
-          .map((entry) => Map<String, dynamic>.from(entry))
-          .toList() ??
-      <Map<String, dynamic>>[];
+  final mappings = readSwitchPortMappings(networkSwitch);
   final internal = mappings.where((entry) => (entry['connectionType'] ?? 'internal') == 'internal').toList();
   final external = mappings.where((entry) => entry['connectionType'] == 'external').toList();
   final other = mappings.where((entry) => !{'internal', 'external'}.contains(entry['connectionType'] ?? 'internal')).toList();
