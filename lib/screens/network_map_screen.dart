@@ -19,6 +19,13 @@ class NetworkMapScreen extends StatelessWidget {
     final fiber = app.devices.where((d) => d.category == DeviceCategory.cablesFiber).toList();
     final phones = app.phoneDirectory;
     final networks = app.telecomNetworks;
+    final devicesById = {for (final device in app.devices) device.id: device};
+    final switchesByLocation = <String, List<Map<String, dynamic>>>{};
+    for (final networkSwitch in app.networkSwitches) {
+      final location = (networkSwitch['location'] ?? '').toString().trim();
+      final key = location.isEmpty ? 'طابق / موقع غير محدد' : location;
+      switchesByLocation.putIfAbsent(key, () => []).add(networkSwitch);
+    }
 
     return Scaffold(
       backgroundColor: const Color(0xFF0F172A),
@@ -80,6 +87,32 @@ class NetworkMapScreen extends StatelessWidget {
               ]),
             _arrow('إلى المكاتب'),
           ])),
+
+          if (switchesByLocation.isNotEmpty)
+            _layer(
+              'توصيلات السويتشات حسب الطابق ونوع الاتصال',
+              Icons.hub_rounded,
+              Colors.lightGreenAccent,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: switchesByLocation.entries.map((entry) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8, top: 4),
+                      child: Row(children: [
+                        const Icon(Icons.apartment_rounded, color: Colors.white70, size: 16),
+                        const SizedBox(width: 6),
+                        Text(entry.key, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                        const Spacer(),
+                        Text('${entry.value.length} سويتش', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                      ]),
+                    ),
+                    ...entry.value.map((networkSwitch) => _switchTopologyCard(networkSwitch, devicesById)),
+                  ],
+                )).toList(),
+              ),
+            ),
 
           _layer('شبكة المقاسم الأرضية (PBX)', Icons.phone_in_talk_rounded, Colors.amberAccent, Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -153,6 +186,91 @@ class NetworkMapScreen extends StatelessWidget {
     }
     return map;
   }
+}
+
+Widget _switchTopologyCard(
+  Map<String, dynamic> networkSwitch,
+  Map<String, Device> devicesById,
+) {
+  final mappings = (networkSwitch['portMappings'] as List?)
+          ?.whereType<Map>()
+          .map((entry) => Map<String, dynamic>.from(entry))
+          .toList() ??
+      <Map<String, dynamic>>[];
+  final internal = mappings.where((entry) => (entry['connectionType'] ?? 'internal') == 'internal').toList();
+  final external = mappings.where((entry) => entry['connectionType'] == 'external').toList();
+  final other = mappings.where((entry) => !{'internal', 'external'}.contains(entry['connectionType'] ?? 'internal')).toList();
+  final portsCount = networkSwitch['portsCount'] ?? networkSwitch['ports_count'] ?? '?';
+
+  Widget portGroup(String title, Color color, List<Map<String, dynamic>> ports) {
+    if (ports.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold)),
+          ...ports.map((port) {
+            final device = devicesById[port['deviceId']?.toString()];
+            final deviceName = device?.name ??
+                (port['connectedDevice'] ?? 'منفذ غير مرتبط').toString();
+            final portNumber = (port['portNumber'] ?? '').toString().trim();
+            final pointNumber = (port['pointNumber'] ?? '').toString().trim();
+            final location = (port['officeLocation'] ?? '').toString().trim();
+            final ip = device?.ipAddress ?? '';
+            final details = [
+              if (portNumber.isNotEmpty) 'منفذ $portNumber' else 'منفذ غير محدد',
+              if (pointNumber.isNotEmpty) 'نقطة $pointNumber',
+              if (location.isNotEmpty) location,
+              if (ip.isNotEmpty) 'IP: $ip',
+            ].join(' • ');
+            return ListTile(
+              dense: true,
+              visualDensity: VisualDensity.compact,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+              leading: Icon(
+                device == null ? Icons.settings_ethernet_rounded : Icons.computer_rounded,
+                color: color,
+                size: 18,
+              ),
+              title: Text(deviceName, style: const TextStyle(color: Colors.white, fontSize: 12)),
+              subtitle: Text(details, style: const TextStyle(color: Colors.white54, fontSize: 10)),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  return Card(
+    color: const Color(0xFF172338),
+    margin: const EdgeInsets.only(bottom: 10),
+    child: Padding(
+      padding: const EdgeInsets.all(10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Icon(Icons.device_hub_rounded, color: Colors.lightGreenAccent, size: 18),
+            const SizedBox(width: 8),
+            Expanded(child: Text(
+              '${networkSwitch['name'] ?? 'سويتش'} — ${networkSwitch['switchNumber'] ?? networkSwitch['switch_number'] ?? '-'}',
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+            )),
+            Text('$portsCount منفذ', style: const TextStyle(color: Colors.white54, fontSize: 10)),
+          ]),
+          portGroup('شبكة داخلية / خادم داخلي', Colors.cyanAccent, internal),
+          portGroup('إنترنت خارجي', Colors.orangeAccent, external),
+          portGroup('اتصالات أخرى', Colors.purpleAccent, other),
+          if (mappings.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('لم تُسجل توصيلات منافذ بعد', style: TextStyle(color: Colors.white38, fontSize: 11)),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 Widget _layer(String title, IconData icon, Color color, Widget child) {
