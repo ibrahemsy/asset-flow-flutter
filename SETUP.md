@@ -1,131 +1,80 @@
-# تشغيل نظام إدارة الأصول والعهدة
+# تشغيل Asset Flow — Windows Desktop
 
-## المتطلبات
-- Flutter SDK (الإصدار المستقر المستخدم في CI).
-- مشروع Supabase المرتبط بالتطبيق.
-- Android SDK لبناء APK؛ لا يلزم إعداد Firebase.
+هذا الإصدار يعمل محلياً باستخدام Flutter Desktop وSQLite. لا يحتاج إلى Supabase أو Firebase أو اتصال إنترنت لحفظ البيانات.
 
-## إعداد Supabase
+## المتطلبات للبناء من المصدر
+- Windows 10/11 64-bit.
+- Flutter SDK stable.
+- Visual Studio مع workload **Desktop development with C++**.
 
-المشروع مهيأ افتراضياً على مشروع Supabase المرتبط بالمستودع. عنوان المشروع والمفتاح العام publishable key موجودان كقيم افتراضية عامة داخل خدمة التهيئة، ويمكن تجاوزهما عند البناء:
-
-```bash
+## تشغيل من المصدر
+```powershell
+flutter doctor
+flutter config --enable-windows-desktop
 flutter pub get
-flutter run \
-  --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
-  --dart-define=SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
+flutter analyze
+flutter test
+flutter run -d windows
 ```
 
-لا تضع مفتاح `service_role` في تطبيق Flutter أو GitHub؛ التطبيق يستخدم المفتاح العام فقط، والحماية تعتمد على RLS.
-
-### إعداد أول مدير
-1. أنشئ مستخدم المدير في Supabase → Authentication → Users.
-2. تحقق من البريد ومعرّف Auth UID.
-3. عيّن الدور `primary_admin` لذلك المعرّف في `private.admin_assignments` من SQL Editor بصلاحيات مالك المشروع.
-4. لا تستخدم كلمة مرور افتراضية أو تضعها في المستودع.
-
-لا ينشئ التطبيق مديراً تلقائياً ولا يسمح للمستخدم بمنح نفسه صلاحيات مدير. راجع `docs/SUPABASE_DATABASE_ACCESS.md` وملفات `supabase/migrations/`.
-
-## منصات التشغيل والبناء
-
-ملفات Android وWeb موجودة في المستودع:
-
-```bash
-flutter pub get
-flutter analyze --no-pub --no-fatal-infos
-flutter test --no-pub
-flutter build web --release
-flutter build apk --release
+## بناء Windows
+```powershell
+flutter build windows --release
 ```
+المخرجات في `build/windows/x64/runner/Release/`. وزّع المجلد كاملاً أو ZIP، وليس EXE وحده؛ يحتاج التطبيق إلى ملفات DLL ومجلد data.
 
-- الويب: `build/web/`
-- Android APK: `build/app/outputs/flutter-apk/app-release.apk` (للتثبيت المباشر).
-- Android App Bundle: `build/app/outputs/bundle/release/app-release.aab` (صيغة Google Play).
-- لا ترفع APK/AAB إلى المتجر قبل التأكد من أن البناء موقّع بمفتاح الإصدار الخاص بمالك التطبيق. إذا لم تُضف أسرار التوقيع إلى GitHub Actions فالناتج مخصص للاختبار فقط.
-- iOS: يخرج CI نسخة `Runner.app` غير موقّعة للتحقق والبناء؛ التوزيع الفعلي يتطلب Apple Developer Team وشهادة توزيع وملف Provisioning Profile ثم إنشاء IPA موقّع.
+## تنزيل نسخة دون بناء محلي
+1. افتح https://github.com/ibrahemsy/asset-flow-flutter/actions
+2. اختر أحدث تشغيل **Publish Asset Flow Windows preview** وتأكد من نجاحه.
+3. نزّل حزمة Windows من صفحة الإصدار أو Artifacts وفك ضغطها كاملة.
+4. شغّل EXE الموجود داخل المجلد.
 
-## قارئ الباركود
-- USB: استخدم قارئاً يعمل بوضع Keyboard Wedge، ثم ضع المؤشر في حقل الباركود وامسح الرمز.
-- كاميرا الهاتف: اضغط زر مسح الكاميرا بجانب حقل الباركود وامنح إذن الكاميرا.
+الإصدارات: https://github.com/ibrahemsy/asset-flow-flutter/releases
 
-## التصدير
-- تصدير Excel مدعوم.
-- تصدير Google Sheets متوقف مؤقتاً إلى أن تتم إضافة تكامل Google OAuth مستقل عن Firebase.
+نجاح التحليل والاختبارات وحده لا يثبت أن البرنامج اختُبر على جهاز Windows فعلي.
 
-## ملاحظات التسليم
-- التطوير يتم على فرع `feature/supabase-admin-handover`.
-- لا تدمج PR #2 إلى `main` قبل مراجعة المالك وموافقته.
-- لم يتم تنفيذ نقل بيانات أو صلاحيات إلى مدير جديد؛ عملية التسليم تتطلب تحديد حساب الوجهة والتحقق منه أولاً.
+## قاعدة البيانات
+- ينشئ التطبيق SQLite تلقائياً عند أول تشغيل.
+- يعرض مسار قاعدة البيانات في شاشة النسخ الاحتياطي والاستعادة.
+- البيانات تخص حساب Windows الحالي ولا تتزامن تلقائياً مع أجهزة أو حسابات أخرى.
+- لا توجد شاشة دخول أو صلاحيات منفصلة؛ كل من يستطيع فتح التطبيق يستطيع تنفيذ العمليات المتاحة بما فيها الحذف.
 
+## الباركود
+- قارئ USB: استخدم قارئ Keyboard Wedge، وضع المؤشر في حقل الباركود ثم امسح الرمز.
+- كاميرا الهاتف: نموذج الجهاز يتضمن ماسح mobile_scanner على المنصات المدعومة. نسخة Windows تعتمد على قارئ USB أو الإدخال اليدوي ما لم يتوفر دعم كاميرا Windows ويُختبر فعلياً.
 
-## توقيع Android للإنتاج
+## النسخ الاحتياطي والنقل
+1. افتح شاشة النسخ الاحتياطي وأنشئ ملف `.sqlite` أو `.db` على قرص خارجي.
+2. انقل الملف إلى الكمبيوتر الآخر.
+3. شغّل التطبيق مرة لتهيئة مجلد البيانات.
+4. من شاشة النسخ الاحتياطي اختر الملف وأكد الاستعادة.
+5. تحقق من أعداد الأجهزة والعهدة والحركات والسويتشات والتقارير.
 
-البناء الآلي الحالي يستخدم توقيع debug إذا لم يُجهّز المالك مفتاح نشر. لتفعيل توقيع الإصدار:
+الاستعادة تستبدل البيانات الحالية. يتحقق التطبيق من سلامة الملف ويحتفظ بنسخة جانبية من قاعدة البيانات السابقة قبل الاستبدال. احتفظ بنسخة مستقلة قبل أي استعادة مهمة.
 
-1. أنشئ keystore خاصاً بالمالك على جهاز آمن باستخدام الأمر التالي (غيّر alias إذا رغبت، ولا تستخدم كلمة مرور ضعيفة):
-   ```bash
-   keytool -genkeypair -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
-   ```
-   احفظ كلمات المرور واسم alias؛ ستحتاجها عند إعداد أسرار GitHub.
-2. لا ترفع keystore أو كلمات المرور إلى Git ولا ترسلها في المحادثة.
-3. أضف القيم التالية في إعدادات المستودع → Settings → Secrets and variables → Actions:
-   - `ANDROID_KEYSTORE_BASE64`: محتوى keystore بعد تحويله إلى Base64.
-   - `ANDROID_STORE_PASSWORD`: كلمة مرور keystore.
-   - `ANDROID_KEY_ALIAS`: اسم المفتاح.
-   - `ANDROID_KEY_PASSWORD`: كلمة مرور المفتاح.
-   لتحويل الملف إلى Base64 على Windows PowerShell (نفّذ الأمر من المجلد الذي يحتوي الملف):
-   ```powershell
-   [Convert]::ToBase64String([IO.File]::ReadAllBytes("upload-keystore.jks")) | Set-Clipboard
-   ```
-   وعلى Linux/macOS:
-   ```bash
-   base64 -w 0 upload-keystore.jks
-   ```
-4. سيجهز GitHub Actions ملف التوقيع مؤقتاً أثناء البناء، ثم يستخدم توقيع المالك تلقائياً.
-5. احتفظ بالمفتاح وكلمات المرور بأمان؛ فقدان مفتاح التوقيع قد يمنع تحديث التطبيق المنشور بنفس هوية الحزمة.
+## ترحيل الإصدار السحابي القديم
+التحويل إلى SQLite لا ينقل بيانات Supabase تلقائياً. لا تحذف المشروع القديم قبل التحقق من اكتمال النقل.
+1. خذ نسخة احتياطية من المصدر.
+2. صدّر الجداول المدعومة إلى Excel.
+3. استورد أوراق الأجهزة وبطاقات العهدة والحركات والصيانة ودليل الهواتف والشبكات والسويتشات والمنافذ من الشاشات المناسبة.
+4. راجع السجلات المرفوضة والتكرارات.
+5. قارن أعداد السجلات وعينات البيانات وعلاقات الأجهزة بالمنافذ.
+6. أنشئ نسخة SQLite بعد نجاح النقل.
 
-إذا لم تُضف الأسرار، يبقى APK الناتج مخصصاً للاختبار وليس للنشر في المتجر.
+قد لا تنتقل حسابات Auth والجلسات وملفات Storage وإعدادات المشروع وخدماته عبر Excel. لا تعتبر نقل الجداول نقلاً كاملاً لكل خدمات النظام القديم.
 
+## حدود التشغيل والأمان
+- التطبيق محطة عمل محلية وليس نظاماً متعدد المستخدمين المتزامنين.
+- لا تشارك ملف SQLite عبر مجلد شبكة ولا تفتحه من عدة أجهزة في الوقت نفسه.
+- احمِ حساب Windows ومجلد البيانات والنسخ الاحتياطية؛ لا توجد صلاحيات داخل التطبيق تمنع الحذف.
+- إذا لزم تشغيل عدة أجهزة على قاعدة مشتركة، فهذا يتطلب خادماً محلياً ومصادقة وصلاحيات مناسبة، وليس مشاركة ملف SQLite.
 
-### توقيع iOS
-بناء iOS الموجود في CI غير موقع (no-codesign) ولا يمكن تثبيته أو توزيعه كنسخة إنتاجية قبل إعداد Apple Developer signing. يتطلب ذلك حساب Apple Developer، وApple Distribution certificate، وProvisioning Profile، وTeam ID، ثم إعداد أسرار GitHub Actions المناسبة. لا ترفع ملفات الشهادة أو كلمات مرورها إلى Git.
-
-## نتيجة بناء التحقق الأخيرة (16 نوفمبر 2026)
-
-تم التحقق من commit `3fa8e76e091ffdf9263d19330d6ecd837ba6320b` عبر [GitHub Actions run #249](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/43775661458)، وكانت المهام التالية ناجحة:
-- Flutter static analysis وUnit/Widget tests.
-- Web release build.
-- Android APK وAndroid App Bundle.
-- iOS unsigned app build ورفع مشروع iOS الناتج.
-
-أسماء مخرجات التشغيل:
-- `asset-flow-web`
-- `asset-flow-android-apk-testing-only`
-- `asset-flow-android-aab-testing-only`
-- `asset-flow-ios-unsigned-app`
-- `asset-flow-ios-project`
-
-**تنبيه توقيع موثق:** لم تكن أسرار توقيع المالك مضافة إلى هذا التشغيل؛ لذلك صنّف CI مخرجات Android صراحةً على أنها `testing-only`. كما أن iOS مخرج غير موقّع. نجاح البناء والاختبارات لا يعني أن التطبيق اجتاز اختبار أجهزة فعلية أو أصبح جاهزاً للنشر في المتاجر. لا تستخدم هذه الملفات كإصدار إنتاجي.
-
-مخرجات GitHub Actions محفوظة وفق مدة الاحتفاظ الافتراضية للـ artifacts، وقد تنتهي صلاحية روابط التنزيل؛ أنشئ إصداراً جديداً عند الحاجة إلى ملفات حديثة.
-
-### تدقيق إزالة Firebase وتوقيع CI (16 نوفمبر 2026)
-- لا توجد حزم Firebase مباشرة في `pubspec.yaml` ولا حزم Firebase Auth/Database/Firestore في كود التطبيق.
-- يحتوي APK على مكتبات Android أصلية مساعدة بأسماء `firebase-components` و`firebase-encoders` مصدرها سلسلة تبعيات Google ML Kit المستخدمة في مسح الباركود. هذه المكتبات لا تعني أن التطبيق يستخدم Firebase كخلفية أو مصادقة؛ الخلفية الفعلية هي Supabase. لم أحذفها لأن ذلك قد يعطل قارئ الباركود.
-- تم تشديد شروط GitHub Actions: لا تُسمّى مخرجات Android بأنها موقّعة إنتاجياً إلا إذا كانت أسرار التوقيع الأربعة كلها موجودة (Base64 keystore وكلمتا المرور واسم alias). إذا نقص أي سر، تُصنّف المخرجات Testing only.
-- لم تُضف أسرار توقيع المالك إلى المستودع أو المحادثة.
-- أضيف إلى CI فحص وقائي يرفض أي مرجع إلى Firebase SDK أو ملفات Firebase القديمة داخل `lib/` أو `pubspec.yaml`؛ لا يمنع ذلك مكتبات Google الأصلية الانتقالية التي قد يعتمد عليها ماسح الباركود.
-
-
-## أحدث تحقق آلي — 16 نوفمبر 2026 (CI #256)
-
-تم التحقق من commit `070a221c16120cfa3d5cc1bfd28fe9596f4b0211` عبر [GitHub Actions run #256](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/43831436946). نجحت مهمتا `analyze-and-test` و`build-ios-unsigned` بالكامل، بما يشمل تحليل Flutter والاختبارات وبناء Web وAndroid APK/AAB وiOS.
-
-المخرجات الحالية:
-- `asset-flow-web`
-- `asset-flow-android-apk-testing-only`
-- `asset-flow-android-aab-testing-only`
-- `asset-flow-ios-unsigned-app`
-- `asset-flow-ios-project`
-
-مخرجات Android الحالية ما زالت Testing only لأن أسرار توقيع المالك غير مهيأة في GitHub Actions. ومخرج iOS غير موقّع. لذلك هذا تحقق بناء ناجح وليس إصداراً إنتاجياً قابلاً للنشر في المتاجر. يتطلب الإطلاق توقيع Android بمفتاح المالك، وتوقيع iOS بحساب Apple Developer وشهادة توزيع وملف Provisioning Profile، ثم اختبارات قبول على أجهزة فعلية.
+## القبول قبل التسليم
+- نجاح GitHub Actions على آخر commit: https://github.com/ibrahemsy/asset-flow-flutter/actions
+- نجاح التحليل والاختبارات وبناء Windows والتحقق من ZIP.
+- تشغيل الحزمة على Windows 10/11 فعلياً.
+- اختبار الإضافة والتعديل والحذف والبحث في الوحدات.
+- اختبار قارئ USB فعلياً.
+- اختبار استيراد Excel وتصديره وإعادة الاستيراد.
+- اختبار إنشاء نسخة احتياطية واستعادتها والتحقق من البيانات.
+- مراجعة العربية وRTL وحجم النافذة.
