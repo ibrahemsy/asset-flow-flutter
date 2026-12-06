@@ -110,3 +110,14 @@ flutter build windows --release
 
 - اجتاز commit `0e97f541ad3338eba2c9dd29d6729796b4d93407` التحليل الثابت وجميع **131 اختباراً آلياً**، بما فيها أربعة اختبارات إضافية للتحقق من أرقام المنافذ وتطبيع أرقام/معرّفات السويتشات.
 - هذا تحقق من أحدث مصدر التطوير فقط؛ اكتمل بناء Windows والتحقق من ZIP ونشر الحزمة لهذا commit في Preview 207.
+
+
+## أحدث إصدار Windows والتحقق الحالي — 7 ديسمبر 2026
+
+- الإصدار المنشور: [Windows Preview 211](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.211).
+- [تنزيل الحزمة](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.211/Asset-Flow-Windows-Local-SQLite.zip).
+- بُني الإصدار من commit `3a14942f408cb989df4548e5d3385c042b85acf7` واجتاز **134 اختباراً**، والتحليل الثابت، وبناء Windows وفحص ZIP.
+- الحجم: `14,355,584` بايت. SHA-256: `3a7db7f0367afc07ee7ad47d8d10e6b6a389ebbdf356662bf9738253ca94c734`.
+- أحدث مصدر على فرع التطوير: `3c16a0a10f42af3db8448f3b447d42848af5512f`؛ أضاف تشديداً لفحص نوع معرّف JSON، واجتاز التحليل والاختبارات **135 اختباراً** وفحص local-only.
+- بناء Windows ونشر المعاينة للمصدر الأحدث قيد التنفيذ؛ لا تعتبره إصداراً منشوراً قبل نجاح workflow.
+- لا تزال اختبارات Windows الفعلي وقارئ USB والطباعة والنسخ/الاستعادة وترحيل عينة بيانات مطلوبة.
