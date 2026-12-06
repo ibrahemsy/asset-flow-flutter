@@ -248,7 +248,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         : 'تم إلغاء الاستيراد.';
                   }
                   if (!mounted) return;
-                  setState(() => _status = '${res.message}\\n$result');
+                  setState(() => _status = '${res.message}\n$result');
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
                 }),
               ),
@@ -272,7 +272,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         : 'تم إلغاء الاستيراد.';
                   }
                   if (!mounted) return;
-                  setState(() => _status = '${res.message}\\n$result');
+                  setState(() => _status = '${res.message}\n$result');
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
                 }),
               ),
@@ -295,7 +295,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     result = approved ? await app.importPhones(res.items) : 'تم إلغاء الاستيراد.';
                   }
                   if (!mounted) return;
-                  setState(() => _status = '${res.message}\\n$result');
+                  setState(() => _status = '${res.message}\n$result');
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
                 }),
               ),
@@ -317,7 +317,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     result = approved ? await app.importNetworks(res.items) : 'تم إلغاء الاستيراد.';
                   }
                   if (!mounted) return;
-                  setState(() => _status = '${res.message}\\n$result');
+                  setState(() => _status = '${res.message}\n$result');
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
                 }),
               ),
@@ -340,7 +340,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     result = approved ? await app.importNetworkSwitches(res.items) : 'تم إلغاء الاستيراد.';
                   }
                   if (!mounted) return;
-                  setState(() => _status = '${res.message}\\n$result');
+                  setState(() => _status = '${res.message}\n$result');
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
                 }),
               ),
