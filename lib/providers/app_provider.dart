@@ -192,7 +192,7 @@ class AppProvider extends ChangeNotifier {
   }
   Future<String?> exportFullExcel() async {
     try {
-      return await _excel.exportFullReport(devices: devices, cards: custodyCards, movements: movements, tickets: tickets, phones: phoneDirectory, networks: telecomNetworks);
+      return await _excel.exportFullReport(devices: devices, cards: custodyCards, movements: movements, tickets: tickets, phones: phoneDirectory, networks: telecomNetworks, networkSwitches: networkSwitches);
     } catch (e) { return 'خطأ التصدير: $e'; }
   }
   Future<ImportResult<Device>> importDevicesExcel() => _excel.importDevicesFromFile();
