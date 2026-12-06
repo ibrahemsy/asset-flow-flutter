@@ -220,6 +220,60 @@ void main() {
       );
     });
 
+
+    test('validates populated legacy mappings when the current alias is empty', () {
+      expect(
+        () => validateNetworkSwitch({
+          'portsCount': 8,
+          'portMappings': <dynamic>[],
+          'port_mappings': [
+            {'port_number': '2', 'device_id': 'pc-1'},
+            {'port_number': '2', 'device_id': 'pc-2'},
+          ],
+        }),
+        throwsArgumentError,
+      );
+    });
+
+    test('checks legacy references when the current mapping alias is empty', () {
+      expect(
+        () => validateSwitchDeviceReferences(
+          {
+            'portMappings': <dynamic>[],
+            'port_mappings': [
+              {'port_number': '1', 'device_id': 'missing-device'},
+            ],
+          },
+          knownDeviceIds: {'known-device'},
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('detects cross-switch duplicates when either current alias is empty', () {
+      expect(
+        () => validateDeviceAssignmentsAcrossSwitches(
+          {
+            'id': 'switch-new',
+            'portMappings': <dynamic>[],
+            'port_mappings': [
+              {'port_number': '1', 'device_id': 'pc-shared'},
+            ],
+          },
+          existingSwitches: [
+            {
+              'id': 'switch-old',
+              'portMappings': <dynamic>[],
+              'port_mappings': [
+                {'port_number': '4', 'device_id': 'pc-shared'},
+              ],
+            },
+          ],
+        ),
+        throwsArgumentError,
+      );
+    });
+
     test('rejects malformed switch capacity and mapping structures', () {
       expect(() => validateNetworkSwitch({'portsCount': 0}), throwsArgumentError);
       expect(
