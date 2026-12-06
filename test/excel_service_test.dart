@@ -30,6 +30,44 @@ void main() {
       expect(result.items.single.serialNumber, 'SN-STABLE-001');
     });
 
+
+    test('keeps custody card and item IDs when importing exported sheets', () {
+      final workbook = Excel.createExcel();
+      final cards = workbook['بطاقات العهدة'];
+      cards.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 0)).value =
+          const TextCellValue('معرّف السجل');
+      cards.cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: 0)).value =
+          const TextCellValue('رقم البطاقة');
+      cards.cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: 0)).value =
+          const TextCellValue('اسم الموظف');
+      cards.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 1)).value =
+          const TextCellValue('custody-stable-001');
+      cards.cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: 1)).value =
+          const TextCellValue('C-001');
+      cards.cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: 1)).value =
+          const TextCellValue('موظف الاختبار');
+
+      final items = workbook['تفاصيل مواد العهدة'];
+      final itemHeaders = ['معرّف المادة', 'رقم البطاقة', 'اسم المادة', 'الكمية'];
+      for (var column = 0; column < itemHeaders.length; column++) {
+        items.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 0)).value =
+            TextCellValue(itemHeaders[column]);
+      }
+      final itemValues = ['custody-item-stable-001', 'C-001', 'حاسوب', '1'];
+      for (var column = 0; column < itemValues.length; column++) {
+        items.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 1)).value =
+            TextCellValue(itemValues[column]);
+      }
+
+      final result = ExcelService().importCustodyCardsFromBytes(
+        Uint8List.fromList(workbook.encode()!),
+      );
+
+      expect(result.success, isTrue);
+      expect(result.items.single.id, 'custody-stable-001');
+      expect(result.items.single.items.single.id, 'custody-item-stable-001');
+    });
+
     test('generates an ID for legacy device sheets without an ID column', () {
       final workbook = Excel.createExcel();
       final sheet = workbook['الأجهزة'];
