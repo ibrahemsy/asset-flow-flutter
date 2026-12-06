@@ -463,6 +463,10 @@ class LocalDatabaseService {
                   ))
               .toList();
           validateNetworkSwitch(pending.payload, existing: switches);
+          validateDeviceAssignmentsAcrossSwitches(
+            pending.payload,
+            existingSwitches: switches,
+          );
           final deviceRows = await txn.query(
             'records',
             where: 'bucket = ?',
