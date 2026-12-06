@@ -25,7 +25,7 @@ class _BackupScreenState extends State<BackupScreen> {
       _status = null;
     });
     try {
-      final path = await FilePicker.platform.saveFile(
+      final path = await FilePicker.saveFile(
         dialogTitle: 'حفظ نسخة احتياطية من قاعدة البيانات',
         fileName: 'Asset-Flow-backup-${DateTime.now().toIso8601String().substring(0, 10)}.sqlite',
         type: FileType.custom,
@@ -55,7 +55,8 @@ class _BackupScreenState extends State<BackupScreen> {
   }
 
   Future<void> _restore() async {
-    final selected = await FilePicker.platform.pickFiles(
+    final appProvider = context.read<AppProvider>();
+    final selected = await FilePicker.pickFiles(
       dialogTitle: 'اختيار نسخة Asset Flow الاحتياطية',
       type: FileType.custom,
       allowedExtensions: ['sqlite', 'db'],
@@ -100,7 +101,7 @@ class _BackupScreenState extends State<BackupScreen> {
     try {
       await LocalDatabaseService().restoreFrom(File(path));
       if (!mounted) return;
-      await context.read<AppProvider>().refreshData();
+      await appProvider.refreshData();
       if (!mounted) return;
       setState(() => _status = 'تمت استعادة قاعدة البيانات والتحقق من سلامتها بنجاح.');
       ScaffoldMessenger.of(context).showSnackBar(
