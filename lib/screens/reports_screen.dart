@@ -46,28 +46,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return approved == true;
   }
 
-  Future<bool> _confirmImport({
-    required String title,
-    required String description,
-    required int count,
-  }) async {
-    final approved = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(title),
-        content: Text(
-          '$description\\n\\nعدد السجلات: $count\\n'
-          'سيتم الحفظ في قاعدة SQLite ضمن عملية واحدة، وعند حدوث خطأ يُلغى الاستيراد بالكامل.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('تأكيد الاستيراد')),
-        ],
-      ),
-    );
-    return approved == true;
-  }
-
   Future<void> _run(Future<void> Function() action) async {
     setState(() {
       _busy = true;
