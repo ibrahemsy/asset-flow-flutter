@@ -12,19 +12,23 @@ Map<String, dynamic> detachDeviceFromSwitchMappings(
     for (final raw in rawMappings) {
       if (raw is! Map) continue;
       final mapping = Map<String, dynamic>.from(raw);
-      final linkedId =
-          (mapping['deviceId'] ?? mapping['device_id'] ?? '').toString();
-      if (linkedId == deviceId) {
+      final linkedIds = [
+        mapping['deviceId'],
+        mapping['device_id'],
+      ].map((value) => (value ?? '').toString().trim());
+      if (linkedIds.contains(deviceId)) {
         if (mapping.containsKey('device_id')) mapping['device_id'] = '';
         if (mapping.containsKey('deviceId') ||
             !mapping.containsKey('device_id')) {
           mapping['deviceId'] = '';
         }
 
-        final description =
-            (mapping['connectedDevice'] ?? mapping['connected_device'] ?? '')
-                .toString()
-                .trim();
+        final description = [
+          mapping['connectedDevice'],
+          mapping['connected_device'],
+        ]
+            .map((value) => (value ?? '').toString().trim())
+            .firstWhere((value) => value.isNotEmpty, orElse: () => '');
         if (description.isEmpty) {
           if (mapping.containsKey('connected_device')) {
             mapping['connected_device'] = fallbackName;
