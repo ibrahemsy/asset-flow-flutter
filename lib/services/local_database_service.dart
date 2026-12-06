@@ -363,25 +363,85 @@ class LocalDatabaseService {
   Future<void> deleteNetworkSwitch(String id, String name) => submitOrCommit(table:'network_switches', actionType:'delete_network_switch', title:'حذف سويتش شبكة', details:name, payload:{'id':id});
 
   Future<void> approveRequest(PendingRequest req) async {
+    const supportedCollections = {
+      'devices',
+      'custody_cards',
+      'movements',
+      'maintenance_tickets',
+      'phone_directory',
+      'telecom_networks',
+      'network_switches',
+    };
+    if (!supportedCollections.contains(req.targetCollection)) {
+      throw ArgumentError('نوع السجل المطلوب اعتماده غير مدعوم');
+    }
+    final targetId = (req.targetDocId ?? req.payload['id'] ?? req.id).toString().trim();
+    if (targetId.isEmpty) throw ArgumentError('معرّف السجل المطلوب اعتماده مفقود');
+
     await _db.transaction((txn) async {
       if (req.actionType.startsWith('delete')) {
-        await _delete(
+        await _delete(req.targetCollection, targetId, executor: txn);
+      } else {
+        if (req.targetCollection == 'devices') {
+          final rows = await txn.query(
+            'records',
+            where: 'bucket = ?',
+            whereArgs: ['devices'],
+          );
+          final existing = rows
+              .map((row) => Map<String, dynamic>.from(
+                    jsonDecode(row['payload']! as String) as Map,
+                  ))
+              .toList();
+          validateDeviceIdentity(req.payload, existing);
+        }
+
+        const uniqueFields = <String, (String, String)>{
+          'custody_cards': ('cardNumber', 'رقم بطاقة العهدة'),
+          'movements': ('referenceNumber', 'رقم سند الحركة'),
+          'maintenance_tickets': ('ticketNumber', 'رقم بلاغ الصيانة'),
+          'phone_directory': ('phoneNumber', 'رقم الهاتف'),
+        };
+        final uniqueField = uniqueFields[req.targetCollection];
+        if (uniqueField != null) {
+          await _validateUniqueRecord(
+            txn,
+            req.targetCollection,
+            req.payload,
+            uniqueField.$1,
+            uniqueField.$2,
+          );
+        }
+
+        if (req.targetCollection == 'network_switches') {
+          final switchRows = await txn.query(
+            'records',
+            where: 'bucket = ?',
+            whereArgs: ['network_switches'],
+          );
+          final switches = switchRows
+              .map((row) => Map<String, dynamic>.from(
+                    jsonDecode(row['payload']! as String) as Map,
+                  ))
+              .toList();
+          validateNetworkSwitch(req.payload, existing: switches);
+          final deviceRows = await txn.query(
+            'records',
+            where: 'bucket = ?',
+            whereArgs: ['devices'],
+          );
+          final knownDeviceIds = deviceRows.map((row) => row['id'].toString()).toSet();
+          validateSwitchDeviceReferences(
+            req.payload,
+            knownDeviceIds: knownDeviceIds,
+          );
+        }
+        await _save(
           req.targetCollection,
-          req.targetDocId ?? req.payload['id']?.toString() ?? '',
+          targetId,
+          req.payload,
           executor: txn,
         );
-      } else {
-        if (req.targetCollection == 'network_switches') {
-          final switchRows = await txn.query('records', where: 'bucket = ?', whereArgs: ['network_switches']);
-          final switches = switchRows.map((row) => Map<String, dynamic>.from(
-            jsonDecode(row['payload']! as String) as Map,
-          )).toList();
-          validateNetworkSwitch(req.payload, existing: switches);
-          final deviceRows = await txn.query('records', where: 'bucket = ?', whereArgs: ['devices']);
-          final knownDeviceIds = deviceRows.map((row) => row['id'].toString()).toSet();
-          validateSwitchDeviceReferences(req.payload, knownDeviceIds: knownDeviceIds);
-        }
-        await _save(req.targetCollection, req.targetDocId ?? req.id, req.payload, executor: txn);
       }
       final updated = req.toMap()
         ..['status'] = 'approved'
