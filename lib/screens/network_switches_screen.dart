@@ -2,43 +2,106 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import '../providers/app_provider.dart';
+import '../utils/network_switch_filter.dart';
 
-class NetworkSwitchesScreen extends StatelessWidget {
+class NetworkSwitchesScreen extends StatefulWidget {
   const NetworkSwitchesScreen({super.key});
+
+  @override
+  State<NetworkSwitchesScreen> createState() => _NetworkSwitchesScreenState();
+}
+
+class _NetworkSwitchesScreenState extends State<NetworkSwitchesScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppProvider>();
+    final filtered = filterNetworkSwitches(app.networkSwitches, _query);
     return Scaffold(
-      body: app.networkSwitches.isEmpty
-          ? const Center(child: Text('لا توجد سويتشات مسجلة بعد'))
-          : ListView.builder(
-              padding: const EdgeInsets.all(12),
-              itemCount: app.networkSwitches.length,
-              itemBuilder: (context, index) {
-                final item = app.networkSwitches[index];
-                final ports = item['portMappings'] is List ? item['portMappings'] as List : const [];
-                return Card(
-                  child: ListTile(
-                    leading: const CircleAvatar(child: Icon(Icons.hub_outlined)),
-                    title: Text('${item['name'] ?? 'سويتش بدون اسم'}'),
-                    subtitle: Text('الرقم: ${item['switchNumber'] ?? item['switch_number'] ?? '-'} • المنافذ: ${item['portsCount'] ?? item['ports_count'] ?? ports.length} • ${item['location'] ?? 'الطابق غير محدد'}'),
-                    isThreeLine: true,
-                    trailing: PopupMenuButton<String>(
-                      onSelected: (value) {
-                        if (value == 'edit') _showEditor(context, item);
-                        if (value == 'delete') _confirmDelete(context, item);
-                      },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'edit', child: Text('تعديل')),
-                        PopupMenuItem(value: 'delete', child: Text('حذف')),
-                      ],
-                    ),
-                    onTap: () => _showDetails(context, item),
-                  ),
-                );
-              },
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (value) => setState(() => _query = value),
+              decoration: InputDecoration(
+                labelText: 'بحث في السويتشات والمنافذ والأجهزة المرتبطة',
+                prefixIcon: const Icon(Icons.search),
+                border: const OutlineInputBorder(),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'مسح البحث',
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
+                      ),
+              ),
             ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Text('عرض ${filtered.length} من ${app.networkSwitches.length} سويتش'),
+            ),
+          ),
+          Expanded(
+            child: filtered.isEmpty
+                ? Center(
+                    child: Text(
+                      app.networkSwitches.isEmpty
+                          ? 'لا توجد سويتشات مسجلة بعد'
+                          : 'لا توجد نتائج مطابقة للبحث',
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.all(12),
+                    itemCount: filtered.length,
+                    itemBuilder: (context, index) {
+                      final item = filtered[index];
+                      final ports = item['portMappings'] is List
+                          ? item['portMappings'] as List
+                          : const [];
+                      return Card(
+                        child: ListTile(
+                          leading: const CircleAvatar(child: Icon(Icons.hub_outlined)),
+                          title: Text('${item['name'] ?? 'سويتش بدون اسم'}'),
+                          subtitle: Text(
+                            'الرقم: ${item['switchNumber'] ?? item['switch_number'] ?? '-'} • '
+                            'المنافذ: ${item['portsCount'] ?? item['ports_count'] ?? ports.length} • '
+                            '${item['location'] ?? 'الطابق غير محدد'}',
+                          ),
+                          isThreeLine: true,
+                          trailing: PopupMenuButton<String>(
+                            onSelected: (value) {
+                              if (value == 'edit') _showEditor(context, item);
+                              if (value == 'delete') _confirmDelete(context, item);
+                            },
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(value: 'edit', child: Text('تعديل')),
+                              PopupMenuItem(value: 'delete', child: Text('حذف')),
+                            ],
+                          ),
+                          onTap: () => _showDetails(context, item),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showEditor(context, null),
         icon: const Icon(Icons.add),
