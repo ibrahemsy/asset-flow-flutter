@@ -35,17 +35,17 @@ void main() {
       final workbook = Excel.createExcel();
       final cards = workbook['بطاقات العهدة'];
       cards.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 0)).value =
-          const TextCellValue('معرّف السجل');
+          TextCellValue('معرّف السجل');
       cards.cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: 0)).value =
-          const TextCellValue('رقم البطاقة');
+          TextCellValue('رقم البطاقة');
       cards.cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: 0)).value =
-          const TextCellValue('اسم الموظف');
+          TextCellValue('اسم الموظف');
       cards.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 1)).value =
-          const TextCellValue('custody-stable-001');
+          TextCellValue('custody-stable-001');
       cards.cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: 1)).value =
-          const TextCellValue('C-001');
+          TextCellValue('C-001');
       cards.cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: 1)).value =
-          const TextCellValue('موظف الاختبار');
+          TextCellValue('موظف الاختبار');
 
       final items = workbook['تفاصيل مواد العهدة'];
       final itemHeaders = ['معرّف المادة', 'رقم البطاقة', 'اسم المادة', 'الكمية'];
@@ -73,13 +73,13 @@ void main() {
       final sheet = workbook['الأجهزة'];
       workbook.delete('Sheet1');
       sheet.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 0)).value =
-          const TextCellValue('اسم الجهاز');
+          TextCellValue('اسم الجهاز');
       sheet.cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: 0)).value =
-          const TextCellValue('الرقم التسلسلي');
+          TextCellValue('الرقم التسلسلي');
       sheet.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 1)).value =
-          const TextCellValue('طابعة');
+          TextCellValue('طابعة');
       sheet.cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: 1)).value =
-          const TextCellValue('PRN-001');
+          TextCellValue('PRN-001');
 
       final bytes = Uint8List.fromList(workbook.encode()!);
       final result = ExcelService().importDevicesFromBytes(bytes);
