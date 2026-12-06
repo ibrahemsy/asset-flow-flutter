@@ -12,6 +12,7 @@ import '../utils/record_identity_validator.dart';
 import '../utils/record_action_validator.dart';
 import '../utils/device_switch_link_cleanup.dart';
 import '../utils/backup_validator.dart';
+import '../utils/catalog_value_normalizer.dart';
 
 class LocalUser {
   final String id;
@@ -566,7 +567,10 @@ class LocalDatabaseService {
     if (!supportedCategories.contains(category)) {
       throw ArgumentError('نوع القائمة غير مدعوم');
     }
-    final cleaned = values.map((value) => value.trim()).where((value) => value.isNotEmpty).toSet();
+    final cleaned = <String>{};
+    for (final value in values) {
+      addCatalogValueIfAbsent(cleaned, value);
+    }
     await _db.transaction((txn) async {
       await txn.delete('catalog_entries', where: 'category = ?', whereArgs: [category]);
       final batch = txn.batch();
