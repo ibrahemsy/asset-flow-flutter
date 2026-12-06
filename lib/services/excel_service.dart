@@ -1273,10 +1273,12 @@ class ExcelService {
       return DeviceCategory.spareParts;
     }
 
-    if (lower.contains('حاسب مكتبي') || lower.contains('مكتبي') || lower.contains('desktop')) return DeviceCategory.desktop;
-    if (lower.contains('حاسب محمول') || lower.contains('محمول') || lower.contains('laptop')) return DeviceCategory.laptop;
-    if (lower.contains('شاشة') || lower.contains('monitor')) return DeviceCategory.monitor;
+    // Use the complete computer labels: peripheral labels such as
+    // "طابعة مكتبية" also contain the word "مكتبية".
+    if (lower.contains('حاسب مكتبي') || lower == 'مكتبي' || lower.contains('desktop')) return DeviceCategory.desktop;
+    if (lower.contains('حاسب محمول') || lower == 'محمول' || lower.contains('laptop')) return DeviceCategory.laptop;
     if (lower.contains('طابعة') || lower.contains('printer')) return DeviceCategory.printer;
+    if (lower.contains('شاشة') || lower.contains('monitor')) return DeviceCategory.monitor;
     if (lower.contains('ماسح') || lower.contains('scanner')) return DeviceCategory.scanner;
     if (lower.contains('ups') || lower.contains('طاقة')) return DeviceCategory.ups;
     if (lower.contains('router') || lower.contains('توجيه') || lower.contains('راوتر')) return DeviceCategory.router;
