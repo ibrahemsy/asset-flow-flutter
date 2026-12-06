@@ -265,7 +265,7 @@ class LocalDatabaseService {
     required String bucket,
     required List<Map<String, dynamic>> records,
   }) async {
-    const supportedBuckets = {'devices', 'custody_cards', 'movements', 'maintenance_tickets', 'phone_directory', 'telecom_networks'};
+    const supportedBuckets = {'devices', 'custody_cards', 'movements', 'maintenance_tickets', 'phone_directory', 'telecom_networks', 'network_switches'};
     if (!supportedBuckets.contains(bucket)) {
       throw ArgumentError('استيراد هذا النوع من السجلات غير مدعوم');
     }
@@ -296,6 +296,8 @@ class LocalDatabaseService {
 
         if (bucket == 'devices') {
           validateDeviceIdentity(payload, existing);
+        } else if (bucket == 'network_switches') {
+          validateNetworkSwitch(payload, existing: existing);
         } else {
           final unique = switch (bucket) {
             'custody_cards' => ('cardNumber', 'رقم بطاقة العهدة'),
