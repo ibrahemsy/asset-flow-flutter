@@ -192,6 +192,17 @@ void main() {
 
   group('Excel import sheet selection safety', () {
 
+    test('does not treat the first sheet as devices when the named sheet is missing', () {
+      final workbook = Excel.createExcel();
+      workbook['الحركات'];
+      workbook['ملاحظات'];
+      final result = ExcelService().importDevicesFromBytes(
+        Uint8List.fromList(workbook.encode()!),
+      );
+      expect(result.success, isFalse);
+      expect(result.items, isEmpty);
+    });
+
     test('does not treat the first sheet as custody cards when the named sheet is missing', () {
       final workbook = Excel.createExcel();
       workbook['الأجهزة'];
