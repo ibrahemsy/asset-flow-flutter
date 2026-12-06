@@ -128,6 +128,21 @@ void main() {
       );
     });
 
+    test('rejects SQLite keys padded with whitespace even when payload IDs are trimmed', () {
+      expect(
+        validateAssetFlowBackupRecords([
+          {'bucket': 'devices', 'id': ' device-1 ', 'payload': '{"id":"device-1"}'},
+        ]),
+        contains('مسافات زائدة'),
+      );
+      expect(
+        validateAssetFlowBackupRecords([
+          {'bucket': ' devices ', 'id': 'device-1', 'payload': '{"id":"device-1"}'},
+        ]),
+        contains('مسافات زائدة'),
+      );
+    });
+
     test('rejects non-string SQLite bucket and ID values', () {
       expect(
         validateAssetFlowBackupRecords([
