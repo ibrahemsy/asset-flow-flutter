@@ -7,6 +7,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../models/models.dart';
 import '../utils/network_switch_validator.dart';
+import '../utils/device_identity_validator.dart';
 
 class LocalUser {
   final String id;
@@ -150,6 +151,15 @@ class LocalDatabaseService {
         if (actionType.startsWith('delete')) {
           await _delete(table, id, executor: txn);
         } else {
+          if (table == 'devices') {
+            final rows = await txn.query('records', where: 'bucket = ?', whereArgs: ['devices']);
+            final existing = rows
+                .map((row) => Map<String, dynamic>.from(
+                      jsonDecode(row['payload']! as String) as Map,
+                    ))
+                .toList();
+            validateDeviceIdentity(payload, existing);
+          }
           if (table == 'network_switches') validateNetworkSwitch(payload);
           await _save(table, id, payload, executor: txn);
         }
