@@ -185,6 +185,7 @@ void main() {
         executorName: 'مسؤول العهدة',
         date: '2026-11-15',
         reason: 'تسليم',
+        notes: 'تم التسليم مع الشاحن والحقيبة',
         createdAt: '2026-11-15T00:00:00Z',
       );
 
@@ -193,6 +194,7 @@ void main() {
       expect(restored.barcode, movement.barcode);
       expect(restored.deviceId, movement.deviceId);
       expect(restored.referenceNumber, movement.referenceNumber);
+      expect(restored.notes, 'تم التسليم مع الشاحن والحقيبة');
     });
 
     test('Maintenance ticket preserves workflow status and repair details when edited', () {
