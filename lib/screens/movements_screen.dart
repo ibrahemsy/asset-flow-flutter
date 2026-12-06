@@ -189,7 +189,12 @@ class MovementsScreen extends StatelessWidget {
                   const SizedBox(height: 20),
                   ElevatedButton(
                     onPressed: () async {
-                      if (refCtrl.text.trim().isEmpty || (selectedDevice == null && existing == null)) return;
+                      if (refCtrl.text.trim().isEmpty || (selectedDevice == null && existing == null)) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('يرجى إدخال رقم السند واختيار جهاز أو مسح باركوده.')),
+                        );
+                        return;
+                      }
                       final now = DateTime.now().toIso8601String();
                       final m = Movement(
                         id: existing?.id ?? const Uuid().v4(),
