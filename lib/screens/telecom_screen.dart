@@ -44,7 +44,23 @@ class TelecomScreen extends StatelessWidget {
                                 ),
                                 title: Text(p.employeeName, style: const TextStyle(fontWeight: FontWeight.w600)),
                                 subtitle: Text('${p.department} • ${p.officeLocation}'),
-                                trailing: Text(p.phoneNumber, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.primary)),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(p.phoneNumber, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.primary)),
+                                    PopupMenuButton<String>(
+                                      tooltip: 'إجراءات الرقم',
+                                      onSelected: (value) {
+                                        if (value == 'edit') _addPhone(context, app, existing: p);
+                                        if (value == 'delete') _deletePhone(context, app, p);
+                                      },
+                                      itemBuilder: (_) => const [
+                                        PopupMenuItem(value: 'edit', child: Text('تعديل')),
+                                        PopupMenuItem(value: 'delete', child: Text('حذف')),
+                                      ],
+                                    ),
+                                  ],
+                                ),
                               ),
                             );
                           },
@@ -75,6 +91,17 @@ class TelecomScreen extends StatelessWidget {
                                 title: Text(n.name, style: const TextStyle(fontWeight: FontWeight.w600)),
                                 subtitle: Text('${n.type}\n${n.location}${n.ipRange != null ? ' • ${n.ipRange}' : ''}'),
                                 isThreeLine: true,
+                                trailing: PopupMenuButton<String>(
+                                  tooltip: 'إجراءات الشبكة',
+                                  onSelected: (value) {
+                                    if (value == 'edit') _addNetwork(context, app, existing: n);
+                                    if (value == 'delete') _deleteNetwork(context, app, n);
+                                  },
+                                  itemBuilder: (_) => const [
+                                    PopupMenuItem(value: 'edit', child: Text('تعديل')),
+                                    PopupMenuItem(value: 'delete', child: Text('حذف')),
+                                  ],
+                                ),
                               ),
                             );
                           },
@@ -92,12 +119,58 @@ class TelecomScreen extends StatelessWidget {
     );
   }
 
-  void _addPhone(BuildContext context, AppProvider app) {
-    final nameCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController();
-    final deptCtrl = TextEditingController();
-    final officeCtrl = TextEditingController();
-    final pbxCtrl = TextEditingController();
+  Future<void> _deletePhone(BuildContext context, AppProvider app, PhoneDirectoryEntry entry) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تأكيد حذف رقم الهاتف'),
+        content: Text('هل تريد حذف الرقم ' + entry.phoneNumber + ' الخاص بـ ' + entry.employeeName + '؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('حذف')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final msg = await app.deletePhoneEntry(entry.id);
+    if (context.mounted) {
+      final failed = msg != null && msg.startsWith('خطأ:');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(msg ?? 'تم حذف رقم الهاتف'),
+        backgroundColor: failed ? AppTheme.danger : AppTheme.success,
+      ));
+    }
+  }
+
+  Future<void> _deleteNetwork(BuildContext context, AppProvider app, TelecomNetworkInfo network) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تأكيد حذف الشبكة'),
+        content: Text('هل تريد حذف الشبكة ' + network.name + '؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('حذف')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final msg = await app.deleteTelecomNetwork(network.id);
+    if (context.mounted) {
+      final failed = msg != null && msg.startsWith('خطأ:');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(msg ?? 'تم حذف الشبكة'),
+        backgroundColor: failed ? AppTheme.danger : AppTheme.success,
+      ));
+    }
+  }
+
+  void _addPhone(BuildContext context, AppProvider app, {PhoneDirectoryEntry? existing}) {
+    final nameCtrl = TextEditingController(text: existing?.employeeName ?? '');
+    final phoneCtrl = TextEditingController(text: existing?.phoneNumber ?? '');
+    final deptCtrl = TextEditingController(text: existing?.department ?? '');
+    final officeCtrl = TextEditingController(text: existing?.officeLocation ?? '');
+    final pbxCtrl = TextEditingController(text: existing?.pbxPortNumber ?? '');
 
     showModalBottomSheet(
       context: context,
@@ -111,7 +184,7 @@ class TelecomScreen extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('إضافة رقم هاتف', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
+              Text(existing == null ? 'إضافة رقم هاتف' : 'تعديل رقم هاتف', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
               const SizedBox(height: 16),
               TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'اسم الموظف')),
               const SizedBox(height: 10),
@@ -132,13 +205,15 @@ class TelecomScreen extends StatelessWidget {
                     return;
                   }
                   final e = PhoneDirectoryEntry(
-                    id: const Uuid().v4(),
+                    id: existing?.id ?? const Uuid().v4(),
                     phoneNumber: phoneCtrl.text.trim(),
                     employeeName: nameCtrl.text.trim(),
                     department: deptCtrl.text.trim(),
                     officeLocation: officeCtrl.text.trim(),
                     pbxPortNumber: pbxCtrl.text.trim(),
-                    status: 'active',
+                    status: existing?.status ?? 'active',
+                    pointNumber: existing?.pointNumber,
+                    notes: existing?.notes,
                   );
                   final msg = await app.savePhoneEntry(e);
                   final failed = msg != null && msg.startsWith('خطأ:');
@@ -160,11 +235,11 @@ class TelecomScreen extends StatelessWidget {
     );
   }
 
-  void _addNetwork(BuildContext context, AppProvider app) {
-    final nameCtrl = TextEditingController();
-    final typeCtrl = TextEditingController(text: 'شبكة داخلية');
-    final locCtrl = TextEditingController();
-    final ipCtrl = TextEditingController();
+  void _addNetwork(BuildContext context, AppProvider app, {TelecomNetworkInfo? existing}) {
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final typeCtrl = TextEditingController(text: existing?.type ?? 'شبكة داخلية');
+    final locCtrl = TextEditingController(text: existing?.location ?? '');
+    final ipCtrl = TextEditingController(text: existing?.ipRange ?? '');
 
     showModalBottomSheet(
       context: context,
@@ -178,7 +253,7 @@ class TelecomScreen extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('إضافة شبكة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
+              Text(existing == null ? 'إضافة شبكة' : 'تعديل شبكة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
               const SizedBox(height: 16),
               TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'اسم الشبكة')),
               const SizedBox(height: 10),
@@ -197,12 +272,16 @@ class TelecomScreen extends StatelessWidget {
                     return;
                   }
                   final n = TelecomNetworkInfo(
-                    id: const Uuid().v4(),
+                    id: existing?.id ?? const Uuid().v4(),
                     name: nameCtrl.text.trim(),
                     type: typeCtrl.text.trim(),
                     location: locCtrl.text.trim(),
                     ipRange: ipCtrl.text.trim().isEmpty ? null : ipCtrl.text.trim(),
-                    status: 'active',
+                    status: existing?.status ?? 'active',
+                    gateway: existing?.gateway,
+                    bandwidth: existing?.bandwidth,
+                    frequency: existing?.frequency,
+                    notes: existing?.notes,
                   );
                   final msg = await app.saveTelecomNetwork(n);
                   final failed = msg != null && msg.startsWith('خطأ:');
