@@ -1,0 +1,36 @@
+/// Pure validation for switch port assignments, shared by persistence and tests.
+void validateNetworkSwitch(Map<String, dynamic> item) {
+  final rawCount = item['portsCount'] ?? item['ports_count'];
+  final maxPorts = int.tryParse((rawCount ?? '').toString());
+  if (maxPorts == null || maxPorts < 1) {
+    throw ArgumentError('عدد منافذ السويتش غير صالح');
+  }
+
+  final mappings = item['portMappings'] ?? item['port_mappings'];
+  if (mappings == null) return;
+  if (mappings is! List) {
+    throw ArgumentError('قائمة توصيلات منافذ السويتش غير صالحة');
+  }
+
+  final seenPorts = <int>{};
+  final seenDevices = <String>{};
+  for (final raw in mappings) {
+    if (raw is! Map) {
+      throw ArgumentError('يوجد توصيل منفذ بتنسيق غير صالح');
+    }
+    final mapping = Map<String, dynamic>.from(raw);
+    final rawPort = (mapping['portNumber'] ?? mapping['port_number'] ?? '').toString().trim();
+    final device = (mapping['deviceId'] ?? mapping['device_id'] ?? '').toString().trim();
+
+    // An unassigned port is allowed while the physical cabling is pending.
+    if (rawPort.isNotEmpty) {
+      final port = int.tryParse(rawPort);
+      if (port == null || port < 1 || port > maxPorts || !seenPorts.add(port)) {
+        throw ArgumentError('أرقام المنافذ يجب أن تكون صحيحة وغير مكررة وضمن عدد منافذ السويتش');
+      }
+    }
+    if (device.isNotEmpty && !seenDevices.add(device)) {
+      throw ArgumentError('لا يمكن ربط الجهاز نفسه بأكثر من منفذ');
+    }
+  }
+}
