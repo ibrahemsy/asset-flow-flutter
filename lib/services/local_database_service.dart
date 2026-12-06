@@ -9,6 +9,7 @@ import '../models/models.dart';
 import '../utils/network_switch_validator.dart';
 import '../utils/device_identity_validator.dart';
 import '../utils/record_identity_validator.dart';
+import '../utils/device_switch_link_cleanup.dart';
 
 class LocalUser {
   final String id;
@@ -112,7 +113,45 @@ class LocalDatabaseService {
   }
 
   Future<void> _delete(String bucket, String id, {DatabaseExecutor? executor}) async {
-    await (executor ?? _db).delete(
+    final db = executor ?? _db;
+    if (bucket == 'devices') {
+      final deviceRows = await db.query(
+        'records',
+        where: 'bucket = ? AND id = ?',
+        whereArgs: ['devices', id],
+        limit: 1,
+      );
+      if (deviceRows.isNotEmpty) {
+        final device = Map<String, dynamic>.from(
+          jsonDecode(deviceRows.first['payload']! as String) as Map,
+        );
+        final deviceName = (device['name'] ?? id).toString();
+        final switchRows = await db.query(
+          'records',
+          where: 'bucket = ?',
+          whereArgs: ['network_switches'],
+        );
+        for (final row in switchRows) {
+          final current = Map<String, dynamic>.from(
+            jsonDecode(row['payload']! as String) as Map,
+          );
+          final updated = detachDeviceFromSwitchMappings(
+            current,
+            deviceId: id,
+            fallbackName: deviceName,
+          );
+          if (jsonEncode(updated) != jsonEncode(current)) {
+            await _save(
+              'network_switches',
+              row['id']! as String,
+              updated,
+              executor: db,
+            );
+          }
+        }
+      }
+    }
+    await db.delete(
       'records',
       where: 'bucket = ? AND id = ?',
       whereArgs: [bucket, id],
