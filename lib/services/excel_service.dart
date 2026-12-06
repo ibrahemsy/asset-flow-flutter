@@ -539,6 +539,33 @@ class ExcelService {
   }
 
   // ============================================================
+  /// إنشاء مصنف سجل التدقيق محلياً لاختباره أو تصديره دون تعديل السجلات الأصلية.
+  Uint8List buildAuditLogsWorkbookBytes(List<AuditLog> logs) {
+    final excel = Excel.createExcel();
+    final sheet = excel['سجل التدقيق'];
+    excel.delete('Sheet1');
+    final headers = ['معرّف السجل', 'العملية', 'نوع السجل', 'معرّف العنصر', 'المستخدم', 'البريد الإلكتروني', 'التاريخ والوقت', 'التفاصيل'];
+    for (var column = 0; column < headers.length; column++) {
+      sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 0)).value = TextCellValue(headers[column]);
+    }
+    for (var row = 0; row < logs.length; row++) {
+      final log = logs[row];
+      final values = [log.id, log.action, log.entity, log.entityId, log.userName, log.userEmail, log.timestamp, log.details];
+      for (var column = 0; column < values.length; column++) {
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: row + 1)).value = TextCellValue(values[column]);
+      }
+    }
+    final bytes = excel.encode();
+    if (bytes == null) throw StateError('تعذر إنشاء ملف سجل التدقيق');
+    return Uint8List.fromList(bytes);
+  }
+
+  Future<String?> exportAuditLogs(List<AuditLog> logs) async {
+    final bytes = buildAuditLogsWorkbookBytes(logs);
+    final workbook = Excel.decodeBytes(bytes);
+    return _saveAndShare(workbook, 'سجل_التدقيق_${_dateStamp()}.xlsx');
+  }
+
   // استيراد Excel
   // ============================================================
 
