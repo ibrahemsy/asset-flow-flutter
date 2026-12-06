@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
@@ -342,7 +343,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      IconButton.filledTonal(
+                      if (defaultTargetPlatform != TargetPlatform.windows)
+                        IconButton.filledTonal(
                         tooltip: 'مسح بالكاميرا',
                         icon: const Icon(Icons.qr_code_scanner),
                         onPressed: () async {
