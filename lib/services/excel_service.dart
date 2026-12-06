@@ -22,6 +22,7 @@ class ExcelService {
 
     // العنوان
     final headers = [
+      'معرّف السجل',
       'م',
       'اسم الجهاز',
       'التصنيف',
@@ -50,6 +51,7 @@ class ExcelService {
       final d = devices[i];
       final row = i + 1;
       final values = [
+        d.id,
         i + 1,
         d.name,
         d.category.labelAr,
@@ -87,6 +89,7 @@ class ExcelService {
     excel.delete('Sheet1');
 
     final headers = [
+      'معرّف السجل',
       'رقم البطاقة',
       'اسم الموظف',
       'رقم الهوية',
@@ -115,6 +118,7 @@ class ExcelService {
       final c = cards[i];
       final row = i + 1;
       final values = [
+        c.id,
         c.cardNumber,
         c.employeeName,
         c.nationalId,
@@ -144,6 +148,7 @@ class ExcelService {
     // ورقة تفاصيل المواد
     final itemsSheet = excel['تفاصيل مواد العهدة'];
     final itemHeaders = [
+      'معرّف المادة',
       'رقم البطاقة',
       'اسم الموظف',
       'م',
@@ -169,6 +174,7 @@ class ExcelService {
     for (final c in cards) {
       for (final item in c.items) {
         final values = [
+          item.id,
           c.cardNumber,
           c.employeeName,
           item.no.toString(),
@@ -315,7 +321,7 @@ class ExcelService {
     // --- الأجهزة ---
     final devSheet = excel['الأجهزة'];
     final devHeaders = [
-      'م', 'اسم الجهاز', 'التصنيف', 'الشركة', 'الطراز', 'الرقم التسلسلي',
+      'معرّف السجل', 'م', 'اسم الجهاز', 'التصنيف', 'الشركة', 'الطراز', 'الرقم التسلسلي',
       'الباركود', 'رقم العهدة', 'المعالج CPU', 'الذاكرة RAM', 'التخزين Storage',
       'الحالة الفنية', 'حالة التواجد', 'الموقع', 'الموظف', 'تاريخ الشراء',
       'المورد', 'تاريخ التسليم', 'ملاحظات',
@@ -327,7 +333,7 @@ class ExcelService {
     for (var i = 0; i < devices.length; i++) {
       final d = devices[i];
       final vals = [
-        '${i + 1}', d.name, d.category.labelAr, d.manufacturer, d.model,
+        d.id, '${i + 1}', d.name, d.category.labelAr, d.manufacturer, d.model,
         d.serialNumber, d.barcode, d.assetNumber, d.cpu ?? '', d.ram ?? '',
         d.storage ?? '', d.condition.labelAr, d.status.labelAr, d.location,
         d.assignedEmployee ?? '', d.purchaseDate, d.supplier, d.deliveryDate ?? '',
@@ -342,7 +348,7 @@ class ExcelService {
     // --- العهدة ---
     final cardSheet = excel['بطاقات العهدة'];
     final cardHeaders = [
-      'رقم البطاقة', 'اسم الموظف', 'رقم الهوية', 'الوظيفة', 'المديرية', 'الدائرة',
+      'معرّف السجل', 'رقم البطاقة', 'اسم الموظف', 'رقم الهوية', 'الوظيفة', 'المديرية', 'الدائرة',
       'الشعبة', 'المكتب', 'مركز العمل', 'تاريخ الإنشاء', 'عدد المواد',
       'الحالة', 'المصادقة الإدارية', 'تاريخ المصادقة', 'توقيع الموظف',
       'توقيع مسؤول التسليم', 'توقيع رئيس الدائرة', 'توقيع أمين المستودع', 'ملاحظات',
@@ -354,7 +360,7 @@ class ExcelService {
     for (var i = 0; i < cards.length; i++) {
       final c = cards[i];
       final vals = [
-        c.cardNumber, c.employeeName, c.nationalId, c.jobTitle, c.directorate, c.department,
+        c.id, c.cardNumber, c.employeeName, c.nationalId, c.jobTitle, c.directorate, c.department,
         c.division, c.officeOrCenter, c.workCenter, c.creationDate,
         '${c.items.length}', c.status, c.adminEndorsement, c.endorsementDate,
         c.employeeSignature, c.deliveryOfficerSignature, c.deptHeadSignature,
@@ -397,14 +403,14 @@ class ExcelService {
 
     // --- الحركات ---
     final movSheet = excel['الحركات'];
-    final movHeaders = ['رقم السند', 'النوع', 'الجهاز', 'الرقم التسلسلي', 'الباركود', 'من', 'إلى', 'المنفذ', 'التاريخ', 'السبب', 'ملاحظات'];
+    final movHeaders = ['معرّف السجل', 'رقم السند', 'النوع', 'الجهاز', 'الرقم التسلسلي', 'الباركود', 'من', 'إلى', 'المنفذ', 'التاريخ', 'السبب', 'ملاحظات'];
     for (var i = 0; i < movHeaders.length; i++) {
       movSheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0)).value =
           TextCellValue(movHeaders[i]);
     }
     for (var i = 0; i < movements.length; i++) {
       final m = movements[i];
-      final vals = [m.referenceNumber, m.type.labelAr, m.deviceName, m.serialNumber, m.barcode ?? '', m.fromEntity, m.toEntity, m.executorName, m.date, m.reason, m.notes ?? ''];
+      final vals = [m.id, m.referenceNumber, m.type.labelAr, m.deviceName, m.serialNumber, m.barcode ?? '', m.fromEntity, m.toEntity, m.executorName, m.date, m.reason, m.notes ?? ''];
       for (var c = 0; c < vals.length; c++) {
         movSheet.cell(CellIndex.indexByColumnRow(columnIndex: c, rowIndex: i + 1)).value =
             TextCellValue(vals[c]);
@@ -414,7 +420,7 @@ class ExcelService {
     // --- الصيانة ---
     final tktSheet = excel['الصيانة'];
     final tktHeaders = [
-      'رقم البلاغ', 'معرّف الجهاز', 'الجهاز', 'الرقم التسلسلي', 'الباركود',
+      'معرّف السجل', 'رقم البلاغ', 'معرّف الجهاز', 'الجهاز', 'الرقم التسلسلي', 'الباركود',
       'وصف العطل', 'القسم / المكتب', 'تاريخ البلاغ', 'الأولوية', 'الفني المكلف',
       'الإجراءات المتخذة', 'قطع الغيار', 'تاريخ الإصلاح', 'الحالة', 'تاريخ الإنشاء',
     ];
@@ -425,7 +431,7 @@ class ExcelService {
     for (var i = 0; i < tickets.length; i++) {
       final t = tickets[i];
       final vals = [
-        t.ticketNumber, t.deviceId ?? '', t.deviceName, t.serialNumber ?? '',
+        t.id, t.ticketNumber, t.deviceId ?? '', t.deviceName, t.serialNumber ?? '',
         t.barcode ?? '', t.faultDescription, t.stationOrDept, t.reportDate,
         t.priority.labelAr, t.assignedTech, t.actionsTaken, t.sparePartsUsed,
         t.resolutionDate ?? '', t.status.labelAr, t.createdAt,
@@ -438,14 +444,14 @@ class ExcelService {
 
     // --- الهواتف ---
     final phoneSheet = excel['دليل الهواتف'];
-    final phoneHeaders = ['الرقم', 'الموظف', 'القسم', 'المكتب', 'منفذ PBX', 'رقم النقطة', 'الحالة', 'ملاحظات'];
+    final phoneHeaders = ['معرّف السجل', 'الرقم', 'الموظف', 'القسم', 'المكتب', 'منفذ PBX', 'رقم النقطة', 'الحالة', 'ملاحظات'];
     for (var i = 0; i < phoneHeaders.length; i++) {
       phoneSheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0)).value =
           TextCellValue(phoneHeaders[i]);
     }
     for (var i = 0; i < phones.length; i++) {
       final p = phones[i];
-      final vals = [p.phoneNumber, p.employeeName, p.department, p.officeLocation,
+      final vals = [p.id, p.phoneNumber, p.employeeName, p.department, p.officeLocation,
         p.pbxPortNumber, p.pointNumber ?? '', p.status, p.notes ?? ''];
       for (var c = 0; c < vals.length; c++) {
         phoneSheet.cell(CellIndex.indexByColumnRow(columnIndex: c, rowIndex: i + 1)).value =
@@ -455,14 +461,14 @@ class ExcelService {
 
     // --- الشبكات ---
     final netSheet = excel['الشبكات'];
-    final netHeaders = ['الاسم', 'النوع', 'نطاق IP', 'البوابة', 'عرض النطاق', 'التردد', 'الموقع', 'الحالة', 'ملاحظات'];
+    final netHeaders = ['معرّف السجل', 'الاسم', 'النوع', 'نطاق IP', 'البوابة', 'عرض النطاق', 'التردد', 'الموقع', 'الحالة', 'ملاحظات'];
     for (var i = 0; i < netHeaders.length; i++) {
       netSheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0)).value =
           TextCellValue(netHeaders[i]);
     }
     for (var i = 0; i < networks.length; i++) {
       final n = networks[i];
-      final vals = [n.name, n.type, n.ipRange ?? '', n.gateway ?? '', n.bandwidth ?? '',
+      final vals = [n.id, n.name, n.type, n.ipRange ?? '', n.gateway ?? '', n.bandwidth ?? '',
         n.frequency ?? '', n.location, n.status, n.notes ?? ''];
       for (var c = 0; c < vals.length; c++) {
         netSheet.cell(CellIndex.indexByColumnRow(columnIndex: c, rowIndex: i + 1)).value =
@@ -473,7 +479,7 @@ class ExcelService {
     // --- السويتشات وتوزيع المنافذ ---
     final switchSheet = excel['السويتشات والمنافذ'];
     final switchHeaders = [
-      'رقم السويتش', 'اسم السويتش', 'الموديل', 'الموقع / الطابق',
+      'معرّف السجل', 'رقم السويتش', 'اسم السويتش', 'الموديل', 'الموقع / الطابق',
       'عدد المنافذ', 'حالة السويتش', 'رقم المنفذ', 'رقم النقطة',
       'المكتب / الموقع', 'معرّف الجهاز', 'اسم الجهاز', 'الرقم التسلسلي',
       'IP', 'نوع الاتصال', 'وصف الجهاز', 'ملاحظات المنفذ',
@@ -499,6 +505,7 @@ class ExcelService {
                 ? 'اتصال آخر'
                 : 'شبكة داخلية / خادم داخلي';
         final values = [
+          (networkSwitch['id'] ?? '').toString(),
           (networkSwitch['switchNumber'] ?? networkSwitch['switch_number'] ?? '').toString(),
           (networkSwitch['name'] ?? '').toString(),
           (networkSwitch['model'] ?? '').toString(),
@@ -587,6 +594,7 @@ class ExcelService {
         return null;
       }
 
+      final idCol = col(['معرّف السجل', 'record id', 'id']);
       final nameCol = col(['اسم الجهاز', 'name', 'الجهاز', 'التجهيز']);
       final serialCol = col(['الرقم التسلسلي', 'serial', 'serialnumber', 'سيريال']);
       final manufacturerCol = col(['الشركة المصنعة', 'الشركة', 'manufacturer', 'المصنع']);
@@ -635,7 +643,9 @@ class ExcelService {
         final statusStr = statusCol != null ? _cellStr(row.length > statusCol ? row[statusCol] : null) : '';
 
         devices.add(Device(
-          id: const Uuid().v4(),
+          id: (idCol != null ? _cellStr(row.length > idCol ? row[idCol] : null).trim() : '').isNotEmpty
+              ? _cellStr(row.length > idCol! ? row[idCol] : null).trim()
+              : const Uuid().v4(),
           name: name.isEmpty ? 'جهاز مستورد ${r}' : name,
           category: _parseCategory(categoryStr),
           manufacturer: manufacturerCol != null ? _cellStr(row.length > manufacturerCol ? row[manufacturerCol] : null) : '',
@@ -736,6 +746,7 @@ class ExcelService {
           int.tryParse(value.replaceAll(',', '').trim()) ?? fallback;
 
       final cardHeaders = headersOf(cardSheet);
+      final idCol = findColumn(cardHeaders, ['معرّف السجل', 'record id', 'id']);
       final cardNoCol = findColumn(cardHeaders, ['رقم البطاقة', 'cardnumber']);
       final nameCol = findColumn(cardHeaders, ['اسم الموظف', 'employee name', 'الاسم']);
       final jobCol = findColumn(cardHeaders, ['الصفة الوظيفية', 'الوظيفة', 'jobtitle']);
@@ -766,6 +777,7 @@ class ExcelService {
       }
       if (itemsSheet != null && itemsSheet.maxRows > 1) {
         final itemHeaders = headersOf(itemsSheet);
+        final itemIdCol = findColumn(itemHeaders, ['معرّف المادة', 'item id', 'id']);
         final itemCardCol = findColumn(itemHeaders, ['رقم البطاقة', 'cardnumber']);
         final itemNoCol = findColumn(itemHeaders, ['م', 'رقم المادة', 'no']);
         final itemNameCol = findColumn(itemHeaders, ['اسم المادة', 'المادة', 'name']);
@@ -789,7 +801,7 @@ class ExcelService {
           if (cardNo.isEmpty || itemName.isEmpty) continue;
           final quantity = number(cell(row, quantityCol), fallback: 1);
           final item = CustodyCardItem(
-            id: const Uuid().v4(),
+            id: cell(row, itemIdCol).isNotEmpty ? cell(row, itemIdCol) : const Uuid().v4(),
             no: number(cell(row, itemNoCol), fallback: (itemsByCard[cardNo]?.length ?? 0) + 1),
             name: itemName,
             description: cell(row, descriptionCol),
@@ -822,7 +834,7 @@ class ExcelService {
             ? 'C-${DateTime.now().millisecondsSinceEpoch}-$rowIndex'
             : cardNo;
         cards.add(CustodyCard(
-          id: const Uuid().v4(),
+          id: cell(row, idCol).isNotEmpty ? cell(row, idCol) : const Uuid().v4(),
           cardNumber: cardNumber,
           employeeName: employeeName.isEmpty ? 'موظف مستورد' : employeeName,
           nationalId: cell(row, nationalIdCol),
