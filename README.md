@@ -79,7 +79,9 @@ flutter build windows --release
 
 - دليل تشغيل Windows وتنزيل الحزمة: [SETUP.md](SETUP.md)
 - قائمة اختبار القبول والتسليم: [docs/LOCAL_DESKTOP_RELEASE_CHECKLIST.md](docs/LOCAL_DESKTOP_RELEASE_CHECKLIST.md)
-- تنزيل الإصدارات التجريبية: https://github.com/ibrahemsy/asset-flow-flutter/releases
+- أحدث إصدار اجتاز التحليل والاختبارات وبناء Windows وفحص ZIP: [Windows Preview 146](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.146)
+- تنزيل ZIP مباشرة: [Asset-Flow-Windows-Local-SQLite.zip](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.146/Asset-Flow-Windows-Local-SQLite.zip)
+- جميع الإصدارات التجريبية: https://github.com/ibrahemsy/asset-flow-flutter/releases
 - متابعة البناء والاختبارات: https://github.com/ibrahemsy/asset-flow-flutter/actions
 
 الإصدار الحالي موجّه لمحطة Windows محلية واحدة. يجب اجتياز اختبار التشغيل على Windows وقارئ USB والنسخ الاحتياطي/الاستعادة وترحيل عينة بيانات قبل وصفه بأنه إصدار إنتاجي نهائي.
