@@ -98,8 +98,11 @@ String? validateAssetFlowBackupRecords(
       return 'محتوى السجل رقم $rowNumber يجب أن يكون كائناً JSON';
     }
 
-    final payloadId = (decoded['id'] ?? '').toString().trim();
-    if (payloadId != id) {
+    // The payload ID must exactly match the SQLite primary key. Trimming here
+    // would accept a crafted backup whose row key and decoded model identity
+    // differ, causing later lookups/updates to target a different record.
+    final payloadId = (decoded['id'] ?? '').toString();
+    if (payloadId != (row['id'] ?? '').toString()) {
       return 'معرّف السجل رقم $rowNumber لا يطابق معرّفه داخل البيانات';
     }
   }
