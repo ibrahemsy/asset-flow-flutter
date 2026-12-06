@@ -126,26 +126,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
 
               const SizedBox(height: 16),
-              const Text('Google Sheets', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppTheme.textSecondary.withOpacity(0.25)),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.lock_outline_rounded, color: AppTheme.textSecondary),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'التصدير إلى Google Sheets غير متاح حالياً. سيُفعّل بعد إعداد تكامل Google OAuth مستقل. استخدم تصدير Excel في الوقت الحالي.',
-                        style: TextStyle(fontSize: 12, color: AppTheme.textSecondary, height: 1.5),
-                      ),
-                    ),
-                  ],
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.offline_pin_outlined, color: AppTheme.success),
+                  title: const Text('التصدير المحلي'),
+                  subtitle: const Text('تُنشأ ملفات Excel مباشرة من قاعدة البيانات المحلية، دون إرسال بيانات الجرد إلى خدمات سحابية.'),
                 ),
               ),
 
