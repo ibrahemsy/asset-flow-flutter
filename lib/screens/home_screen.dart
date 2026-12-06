@@ -16,6 +16,7 @@ import 'users_screen.dart';
 import 'network_map_screen.dart';
 import 'network_switches_screen.dart';
 import 'help_screen.dart';
+import 'backup_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -59,6 +60,8 @@ class _HomeScreenState extends State<HomeScreen> {
         return const ApprovalsScreen();
       case 'users':
         return const UsersScreen();
+      case 'backup':
+        return const BackupScreen();
       case 'audit':
         return const AuditScreen();
       default:
@@ -130,6 +133,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     break;
                   case 'users':
                     app.setActiveTab('users');
+                    break;
+                  case 'backup':
+                    app.setActiveTab('backup');
                     break;
                   case 'telecom':
                     app.setActiveTab('telecom');
@@ -325,7 +331,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (app.isHeadOfDept)
         _DrawerItem(AppIcons.approvals, 'الاعتماد', 'approvals', AppTheme.danger, badge: pendingCount),
       _DrawerItem(AppIcons.audit, 'السجل', 'audit', AppTheme.textSecondary),
-      if (app.isHeadOfDept) _DrawerItem(AppIcons.users, 'النسخ الاحتياطي', 'users', AppTheme.primaryDark),
+      if (app.isHeadOfDept) _DrawerItem(Icons.backup_rounded, 'النسخ الاحتياطي', 'backup', AppTheme.primaryDark),
     ];
 
     return Drawer(
