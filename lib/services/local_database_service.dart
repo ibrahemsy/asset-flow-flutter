@@ -635,11 +635,19 @@ class LocalDatabaseService {
       final recordsError = validateAssetFlowBackupRecords(storedRecords);
       if (recordsError != null) throw FormatException(recordsError);
     } catch (_) {
-      // On Windows an open SQLite handle can prevent deleting the staging file.
-      // Close the candidate database before cleaning up the rejected backup.
-      await candidate?.close();
+      // Preserve the validation/copy error even if closing SQLite or deleting
+      // a partially copied staging file also fails (for example, on Windows).
+      try {
+        await candidate?.close();
+      } catch (_) {
+        // The original failure is more useful than a secondary close error.
+      }
       candidate = null;
-      if (await staging.exists()) await staging.delete();
+      try {
+        if (await staging.exists()) await staging.delete();
+      } catch (_) {
+        // Best-effort cleanup; never mask the original restore failure.
+      }
       rethrow;
     } finally {
       await candidate?.close();
