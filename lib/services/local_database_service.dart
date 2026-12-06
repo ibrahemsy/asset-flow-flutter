@@ -501,13 +501,24 @@ class LocalDatabaseService {
       final integrity = await candidate.rawQuery('PRAGMA integrity_check');
       final integrityValue = integrity.isEmpty ? '' : integrity.first.values.first.toString();
       final requiredTables = await candidate.rawQuery(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('records', 'app_meta', 'users')",
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('records', 'app_meta', 'users', 'catalog_entries')",
       );
       final recordColumns = await candidate.rawQuery('PRAGMA table_info(records)');
+      final appMetaColumns = await candidate.rawQuery('PRAGMA table_info(app_meta)');
+      final userColumns = await candidate.rawQuery('PRAGMA table_info(users)');
+      final catalogColumns = await candidate.rawQuery('PRAGMA table_info(catalog_entries)');
+      final versionRows = await candidate.rawQuery('PRAGMA user_version');
+      final schemaVersion = versionRows.isEmpty
+          ? 0
+          : int.tryParse(versionRows.first.values.first.toString()) ?? 0;
       final validationError = validateAssetFlowBackupSchema(
         integrityResult: integrityValue,
         tableNames: requiredTables.map((row) => row['name'].toString()),
         recordColumns: recordColumns.map((row) => row['name'].toString()),
+        appMetaColumns: appMetaColumns.map((row) => row['name'].toString()),
+        userColumns: userColumns.map((row) => row['name'].toString()),
+        catalogColumns: catalogColumns.map((row) => row['name'].toString()),
+        schemaVersion: schemaVersion,
       );
       if (validationError != null) throw FormatException(validationError);
       await candidate.rawQuery('SELECT bucket, id, payload, updated_at FROM records LIMIT 1');
@@ -592,13 +603,24 @@ class LocalDatabaseService {
         final integrity = await snapshot.rawQuery('PRAGMA integrity_check');
         final integrityValue = integrity.isEmpty ? '' : integrity.first.values.first.toString();
         final tables = await snapshot.rawQuery(
-          "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('records', 'app_meta', 'users')",
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('records', 'app_meta', 'users', 'catalog_entries')",
         );
         final recordColumns = await snapshot.rawQuery('PRAGMA table_info(records)');
+        final appMetaColumns = await snapshot.rawQuery('PRAGMA table_info(app_meta)');
+        final userColumns = await snapshot.rawQuery('PRAGMA table_info(users)');
+        final catalogColumns = await snapshot.rawQuery('PRAGMA table_info(catalog_entries)');
+        final versionRows = await snapshot.rawQuery('PRAGMA user_version');
+        final schemaVersion = versionRows.isEmpty
+            ? 0
+            : int.tryParse(versionRows.first.values.first.toString()) ?? 0;
         final validationError = validateAssetFlowBackupSchema(
           integrityResult: integrityValue,
           tableNames: tables.map((row) => row['name'].toString()),
           recordColumns: recordColumns.map((row) => row['name'].toString()),
+          appMetaColumns: appMetaColumns.map((row) => row['name'].toString()),
+          userColumns: userColumns.map((row) => row['name'].toString()),
+          catalogColumns: catalogColumns.map((row) => row['name'].toString()),
+          schemaVersion: schemaVersion,
         );
         if (validationError != null) throw FormatException(validationError);
       } finally {
