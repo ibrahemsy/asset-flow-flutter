@@ -8,23 +8,67 @@ import '../providers/app_provider.dart';
 import '../utils/app_theme.dart';
 import '../utils/device_lookup.dart';
 
-class MaintenanceScreen extends StatelessWidget {
+class MaintenanceScreen extends StatefulWidget {
   const MaintenanceScreen({super.key});
+
+  @override
+  State<MaintenanceScreen> createState() => _MaintenanceScreenState();
+}
+
+class _MaintenanceScreenState extends State<MaintenanceScreen> {
+  String _search = '';
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppProvider>();
     final list = app.tickets;
+    final query = _search.trim().toLowerCase();
+    final filtered = list.where((ticket) => query.isEmpty || [
+      ticket.ticketNumber, ticket.deviceName, ticket.barcode,
+      ticket.faultDescription, ticket.stationOrDept, ticket.assignedTech,
+      ticket.actionsTaken, ticket.sparePartsUsed, ticket.reportDate,
+      ticket.resolutionDate ?? '', ticket.status.labelAr, ticket.priority.labelAr,
+    ].join(' ').toLowerCase().contains(query)).toList(growable: false);
 
     return Scaffold(
       backgroundColor: AppTheme.background,
-      body: list.isEmpty
-          ? const Center(child: Text('لا توجد بلاغات صيانة', style: TextStyle(color: AppTheme.textSecondary)))
-          : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 80),
-              itemCount: list.length,
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (value) => setState(() => _search = value),
+              decoration: InputDecoration(
+                hintText: 'ابحث برقم البلاغ أو الجهاز أو الباركود أو العطل أو الفني...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _search.isEmpty ? null : IconButton(
+                  tooltip: 'مسح البحث',
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() => _search = '');
+                  },
+                  icon: const Icon(Icons.close),
+                ),
+                isDense: true,
+              ),
+            ),
+          ),
+          Expanded(
+            child: filtered.isEmpty
+                ? Center(child: Text(list.isEmpty ? 'لا توجد بلاغات صيانة' : 'لا توجد نتائج مطابقة', style: const TextStyle(color: AppTheme.textSecondary)))
+                : ListView.builder(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
+              itemCount: filtered.length,
               itemBuilder: (_, i) {
-                final t = list[i];
+                final t = filtered[i];
                 return Card(
                   child: ListTile(
                     leading: CircleAvatar(
@@ -54,6 +98,9 @@ class MaintenanceScreen extends StatelessWidget {
                 );
               },
             ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showForm(context, app),
         icon: const Icon(Icons.add),
