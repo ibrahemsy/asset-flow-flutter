@@ -98,5 +98,75 @@ void main() {
     test('accepts uppercase SQLite integrity result', () {
       expect(validate(integrity: 'OK'), isNull);
     });
+
+    test('rejects a database with an unknown future schema version', () {
+      expect(
+        validate(version: 3),
+        contains('أحدث من التطبيق الحالي'),
+      );
+    });
+
+    test('rejects a database without a valid schema version', () {
+      expect(
+        validate(version: 0),
+        contains('إصدار مخطط قاعدة البيانات'),
+      );
+    });
   });
 }
+
+  
+  group('Asset Flow SQLite backup record validation', () {
+    test('accepts valid JSON records whose payload IDs match SQLite IDs', () {
+      expect(
+        validateAssetFlowBackupRecords([
+          {
+            'bucket': 'devices',
+            'id': 'device-1',
+            'payload': '{"id":"device-1","name":"حاسوب"}',
+          },
+        ]),
+        isNull,
+      );
+    });
+
+    test('rejects records with empty bucket or ID', () {
+      expect(
+        validateAssetFlowBackupRecords([
+          {'bucket': '', 'id': 'device-1', 'payload': '{"id":"device-1"}'},
+        ]),
+        contains('تفتقد نوع السجل'),
+      );
+    });
+
+    test('rejects malformed JSON payloads', () {
+      expect(
+        validateAssetFlowBackupRecords([
+          {'bucket': 'devices', 'id': 'device-1', 'payload': '{invalid'},
+        ]),
+        contains('ليس JSON صالحاً'),
+      );
+    });
+
+    test('rejects non-object JSON payloads', () {
+      expect(
+        validateAssetFlowBackupRecords([
+          {'bucket': 'devices', 'id': 'device-1', 'payload': '[]'},
+        ]),
+        contains('كائناً JSON'),
+      );
+    });
+
+    test('rejects payload IDs that differ from SQLite primary keys', () {
+      expect(
+        validateAssetFlowBackupRecords([
+          {
+            'bucket': 'devices',
+            'id': 'device-1',
+            'payload': '{"id":"device-2"}',
+          },
+        ]),
+        contains('لا يطابق'),
+      );
+    });
+  });
