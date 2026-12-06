@@ -128,6 +128,21 @@ void main() {
       );
     });
 
+    test('rejects non-string SQLite bucket and ID values', () {
+      expect(
+        validateAssetFlowBackupRecords([
+          {'bucket': 7, 'id': 'device-1', 'payload': '{"id":"device-1"}'},
+        ]),
+        contains('يجب أن يكونا نصّين'),
+      );
+      expect(
+        validateAssetFlowBackupRecords([
+          {'bucket': 'devices', 'id': 123, 'payload': '{"id":"123"}'},
+        ]),
+        contains('يجب أن يكونا نصّين'),
+      );
+    });
+
     test('rejects records with empty bucket or ID', () {
       expect(
         validateAssetFlowBackupRecords([
