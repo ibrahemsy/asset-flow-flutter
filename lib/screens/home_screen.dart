@@ -188,7 +188,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   'مستخدم مشترك',
                                   style: TextStyle(
                                     fontSize: 11,
-                                    color: app.isHeadOfDept ? AppTheme.success : AppTheme.primary,
+                                    color: AppTheme.primary,
                                   ),
                                 ),
                               ],
@@ -374,7 +374,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       Row(
                         children: [
                           Icon(
-                            app.isHeadOfDept ? Icons.verified_rounded : Icons.engineering_rounded,
+                            app.isSharedWorkstation ? Icons.people_alt_rounded : Icons.engineering_rounded,
                             size: 13,
                             color: Colors.white70,
                           ),
