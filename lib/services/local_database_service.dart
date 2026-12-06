@@ -239,6 +239,9 @@ class LocalDatabaseService {
               jsonDecode(row['payload']! as String) as Map,
             )).toList();
             validateNetworkSwitch(payload, existing: switches);
+            final deviceRows = await txn.query('records', where: 'bucket = ?', whereArgs: ['devices']);
+            final knownDeviceIds = deviceRows.map((row) => row['id'].toString()).toSet();
+            validateSwitchDeviceReferences(payload, knownDeviceIds: knownDeviceIds);
           }
           await _save(table, id, payload, executor: txn);
         }
@@ -298,6 +301,9 @@ class LocalDatabaseService {
           validateDeviceIdentity(payload, existing);
         } else if (bucket == 'network_switches') {
           validateNetworkSwitch(payload, existing: existing);
+          final deviceRows = await txn.query('records', where: 'bucket = ?', whereArgs: ['devices']);
+          final knownDeviceIds = deviceRows.map((row) => row['id'].toString()).toSet();
+          validateSwitchDeviceReferences(payload, knownDeviceIds: knownDeviceIds);
         } else {
           final unique = switch (bucket) {
             'custody_cards' => ('cardNumber', 'رقم بطاقة العهدة'),
@@ -369,6 +375,9 @@ class LocalDatabaseService {
             jsonDecode(row['payload']! as String) as Map,
           )).toList();
           validateNetworkSwitch(req.payload, existing: switches);
+          final deviceRows = await txn.query('records', where: 'bucket = ?', whereArgs: ['devices']);
+          final knownDeviceIds = deviceRows.map((row) => row['id'].toString()).toSet();
+          validateSwitchDeviceReferences(req.payload, knownDeviceIds: knownDeviceIds);
         }
         await _save(req.targetCollection, req.targetDocId ?? req.id, req.payload, executor: txn);
       }
