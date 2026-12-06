@@ -8,10 +8,10 @@
 - [ ] SQLite محلية لكل حساب Windows ولا يوجد تزامن بين أجهزة متعددة.
 
 ## البناء الآلي
-- [ ] نجاح dependency resolution وفحص local-only.
-- [ ] نجاح `flutter analyze` و`flutter test`.
-- [ ] نجاح `flutter build windows --release`.
-- [ ] ZIP يحتوي EXE و`flutter_windows.dll` و`data/icudtl.dat` وFlutter assets.
+- [x] نجاح dependency resolution وفحص local-only.
+- [x] نجاح `flutter analyze` و`flutter test` (96 اختباراً).
+- [x] نجاح `flutter build windows --release`.
+- [x] التحقق الآلي من ZIP ومحتوياته ورفع الحزمة إلى GitHub Actions artifact.
 - [ ] فك ZIP وتشغيله على Windows فعلي.
 
 روابط: [Actions](https://github.com/ibrahemsy/asset-flow-flutter/actions) · [Releases](https://github.com/ibrahemsy/asset-flow-flutter/releases)
@@ -55,7 +55,7 @@
 
 ## قرار التسليم
 - [ ] نجاح الاختبارات الآلية على آخر commit.
-- [ ] إتاحة ZIP صالح للتنزيل.
+- [x] إتاحة ZIP لإصدار Preview 98 على GitHub Releases.
 - [ ] اجتياز اختبار Windows الفعلي.
 - [ ] اجتياز اختبار قارئ USB.
 - [ ] اجتياز النسخ الاحتياطي والاستعادة.
