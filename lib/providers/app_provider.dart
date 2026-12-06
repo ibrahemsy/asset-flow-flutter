@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import '../models/models.dart';
 import '../services/catalog_service.dart';
@@ -197,8 +199,38 @@ class AppProvider extends ChangeNotifier {
   }
   Future<ImportResult<Device>> importDevicesExcel() => _excel.importDevicesFromFile();
   Future<ImportResult<CustodyCard>> importCustodyExcel() => _excel.importCustodyCardsFromFile();
+  Future<ImportResult<Movement>> importMovementsExcel() async {
+    final result = await _pickExcelBytes();
+    return result == null
+        ? ImportResult(success: false, message: 'لم يتم اختيار ملف أو تعذرت قراءته', items: [])
+        : _excel.importMovementsFromBytes(result);
+  }
+  Future<ImportResult<MaintenanceTicket>> importTicketsExcel() async {
+    final result = await _pickExcelBytes();
+    return result == null
+        ? ImportResult(success: false, message: 'لم يتم اختيار ملف أو تعذرت قراءته', items: [])
+        : _excel.importTicketsFromBytes(result);
+  }
+  Future<Uint8List?> _pickExcelBytes() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['xlsx', 'xls'],
+      withData: true,
+    );
+    return result?.files.isNotEmpty == true ? result!.files.first.bytes : null;
+  }
   Future<String> importDevices(List<Device> items) => _importRecordsAtomically(
         'devices',
+        items.map((item) => <String, dynamic>{'id': item.id, ...item.toMap()}).toList(),
+      );
+
+  Future<String> importMovements(List<Movement> items) => _importRecordsAtomically(
+        'movements',
+        items.map((item) => <String, dynamic>{'id': item.id, ...item.toMap()}).toList(),
+      );
+
+  Future<String> importTickets(List<MaintenanceTicket> items) => _importRecordsAtomically(
+        'maintenance_tickets',
         items.map((item) => <String, dynamic>{'id': item.id, ...item.toMap()}).toList(),
       );
 
