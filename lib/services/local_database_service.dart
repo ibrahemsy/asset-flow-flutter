@@ -250,7 +250,7 @@ class LocalDatabaseService {
         }
 
         if (bucket == 'devices') {
-          validateDeviceIdentity(payload, [...existing, ...records.take(index)]);
+          validateDeviceIdentity(payload, existing);
         } else {
           validateUniqueRecordField(
             candidate: payload,
@@ -258,14 +258,6 @@ class LocalDatabaseService {
             field: 'cardNumber',
             label: 'رقم بطاقة العهدة',
           );
-          for (final earlier in records.take(index)) {
-            validateUniqueRecordField(
-              candidate: payload,
-              existing: [earlier],
-              field: 'cardNumber',
-              label: 'رقم بطاقة العهدة',
-            );
-          }
         }
 
         await _save(bucket, id, payload, executor: txn);
