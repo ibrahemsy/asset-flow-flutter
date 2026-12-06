@@ -73,12 +73,19 @@ String? validateAssetFlowBackupRecords(
   Iterable<Map<String, Object?>> rows,
 ) {
   var rowNumber = 0;
+  final seenRecordKeys = <String>{};
   for (final row in rows) {
     rowNumber++;
     final bucket = (row['bucket'] ?? '').toString().trim();
     final id = (row['id'] ?? '').toString().trim();
     if (bucket.isEmpty || id.isEmpty) {
       return 'بيانات السجل رقم $rowNumber تفتقد نوع السجل أو معرّفه';
+    }
+    // SQLite uses (bucket, id) as the composite primary key. Validate it
+    // explicitly as a backup may have been crafted with a weaker schema.
+    final recordKey = jsonEncode([bucket, id]);
+    if (!seenRecordKeys.add(recordKey)) {
+      return 'النسخة الاحتياطية تحتوي على معرّف سجل مكرر ضمن النوع نفسه في الصف $rowNumber';
     }
 
     dynamic decoded;
