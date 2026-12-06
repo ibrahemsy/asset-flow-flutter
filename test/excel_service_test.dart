@@ -127,4 +127,40 @@ void main() {
       expect(result.items.single.status.name, 'inProgress');
     });
   });
+
+  group('Excel import for phone directory and telecom networks', () {
+    test('preserves phone ID and maps exported phone columns', () {
+      final workbook = Excel.createExcel();
+      final sheet = workbook['دليل الهواتف'];
+      workbook.delete('Sheet1');
+      final headers = ['معرّف السجل', 'الرقم', 'الموظف', 'القسم', 'المكتب', 'منفذ PBX', 'رقم النقطة', 'الحالة', 'ملاحظات'];
+      final values = ['phone-001', '1001', 'موظف أ', 'الاتصالات', 'الطابق 2', 'PBX-01', 'P-10', 'نشط', 'اختبار'];
+      for (var i = 0; i < headers.length; i++) {
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0)).value = TextCellValue(headers[i]);
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 1)).value = TextCellValue(values[i]);
+      }
+      final result = ExcelService().importPhonesFromBytes(Uint8List.fromList(workbook.encode()!));
+      expect(result.success, isTrue);
+      expect(result.items.single.id, 'phone-001');
+      expect(result.items.single.phoneNumber, '1001');
+      expect(result.items.single.pbxPortNumber, 'PBX-01');
+    });
+
+    test('preserves network ID and maps exported network columns', () {
+      final workbook = Excel.createExcel();
+      final sheet = workbook['الشبكات'];
+      workbook.delete('Sheet1');
+      final headers = ['معرّف السجل', 'الاسم', 'النوع', 'نطاق IP', 'البوابة', 'عرض النطاق', 'التردد', 'الموقع', 'الحالة', 'ملاحظات'];
+      final values = ['network-001', 'الشبكة الداخلية', 'LAN', '192.168.1.0/24', '192.168.1.1', '1Gbps', '2.4GHz', 'الطابق 1', 'نشط', 'اختبار'];
+      for (var i = 0; i < headers.length; i++) {
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0)).value = TextCellValue(headers[i]);
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 1)).value = TextCellValue(values[i]);
+      }
+      final result = ExcelService().importNetworksFromBytes(Uint8List.fromList(workbook.encode()!));
+      expect(result.success, isTrue);
+      expect(result.items.single.id, 'network-001');
+      expect(result.items.single.name, 'الشبكة الداخلية');
+      expect(result.items.single.ipRange, '192.168.1.0/24');
+    });
+  });
 }
