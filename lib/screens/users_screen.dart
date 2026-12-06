@@ -82,12 +82,12 @@ class _UsersScreenState extends State<UsersScreen> {
           const Card(child: ListTile(
             leading: Icon(Icons.people_alt_outlined, color: AppTheme.primary, size: 34),
             title: Text('وضع استخدام مشترك', style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text('يفتح البرنامج مباشرة دون حسابات أو كلمات مرور. جميع مستخدمي هذا الكمبيوتر لديهم الصلاحيات نفسها لإضافة البيانات وتعديلها وحذفها وإدارة السجلات.'),
+            subtitle: Text('يفتح البرنامج مباشرة دون حسابات أو كلمات مرور. كل من يستخدم التطبيق ضمن حساب Windows نفسه لديه الصلاحيات الكاملة. حسابات Windows المختلفة تحتفظ بمجلدات بيانات منفصلة.'),
           )),
           const Card(child: ListTile(
             leading: Icon(Icons.storage_rounded, color: AppTheme.primary, size: 34),
             title: Text('قاعدة بيانات محلية SQLite', style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text('تُحفظ البيانات على هذا الكمبيوتر فقط. لا يعتمد الحفظ على Supabase أو Firebase أو الإنترنت.'),
+            subtitle: Text('تُحفظ البيانات في مجلد حساب Windows الحالي على هذا الكمبيوتر فقط. لا يعتمد الحفظ على Supabase أو Firebase أو الإنترنت.'),
           )),
           Card(child: FutureBuilder<String>(
             future: LocalDatabaseService().databasePath,
@@ -121,7 +121,7 @@ class _UsersScreenState extends State<UsersScreen> {
             ),
           )),
           const SizedBox(height: 16),
-          const Text('تنبيه: كل مستخدم لهذا الكمبيوتر يستطيع حذف السجلات وتغيير البيانات. احتفظ بنسخة احتياطية دورية، ولا تترك الكمبيوتر مفتوحاً لأشخاص غير مخولين.',
+          const Text('تنبيه: كل من يستخدم حساب Windows الحالي يستطيع حذف السجلات وتغيير البيانات. احتفظ بنسخة احتياطية دورية، ولا تترك الكمبيوتر مفتوحاً لأشخاص غير مخولين.',
             style: TextStyle(fontSize: 12, color: AppTheme.textSecondary, height: 1.5)),
           const SizedBox(height: 70),
         ],
