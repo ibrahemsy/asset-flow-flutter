@@ -630,6 +630,39 @@ class ExcelService {
       }
     }
 
+    // حفظ مرفقات الأجهزة أيضاً ضمن التقرير الشامل مع تقسيم البيانات الطويلة.
+    final deviceAttachmentsSheet = excel['مرفقات الأجهزة'];
+    final attachmentHeaders = [
+      'معرّف الجهاز', 'معرّف المرفق', 'اسم الملف', 'نوع الملف',
+      'تاريخ الرفع', 'رقم الجزء', 'عدد الأجزاء', 'بيانات المرفق',
+    ];
+    for (var column = 0; column < attachmentHeaders.length; column++) {
+      deviceAttachmentsSheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 0)).value =
+          TextCellValue(attachmentHeaders[column]);
+    }
+    var attachmentRow = 1;
+    const attachmentChunkSize = 28000;
+    for (final device in devices) {
+      for (final attachment in device.attachments) {
+        final data = attachment.dataUrl;
+        final chunkCount = data.isEmpty ? 1 : (data.length / attachmentChunkSize).ceil();
+        for (var chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
+          final start = chunkIndex * attachmentChunkSize;
+          final end = (start + attachmentChunkSize).clamp(0, data.length);
+          final values = [
+            device.id, attachment.id, attachment.name, attachment.type,
+            attachment.uploadedAt, (chunkIndex + 1).toString(),
+            chunkCount.toString(), data.isEmpty ? '' : data.substring(start, end),
+          ];
+          for (var column = 0; column < values.length; column++) {
+            deviceAttachmentsSheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: attachmentRow)).value =
+                TextCellValue(values[column]);
+          }
+          attachmentRow++;
+        }
+      }
+    }
+
     return _saveAndShare(excel, 'تقرير_شامل_دائرة_الاتصالات_${_dateStamp()}.xlsx');
   }
 
