@@ -106,6 +106,75 @@ void main() {
     );
   });
 
+  test('required values are validated before request creation', () async {
+    await expectLater(
+      approvals.submit(
+        actorId: technician.id,
+        actorUsername: technician.username,
+        table: 'devices',
+        action: 'upsert',
+        entityId: 'missing-name',
+        values: {'status': 'متاح'},
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('director revalidates stored payload before applying it', () async {
+    final id = await approvals.submit(
+      actorId: technician.id,
+      actorUsername: technician.username,
+      table: 'devices',
+      action: 'upsert',
+      entityId: 'tampered-device',
+      values: {'name': 'Safe device', 'status': 'متاح'},
+    );
+    final db = await database.database;
+    await db.update(
+      'pending_requests',
+      {'data_json': '{"action":"upsert","table":"devices","values":{"role":"director"}}'},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    await expectLater(
+      approvals.review(
+        requestId: id,
+        administratorId: admin.id,
+        administratorUsername: admin.username,
+        approve: true,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(await db.query('devices', where: 'id = ?', whereArgs: ['tampered-device']), isEmpty);
+    expect((await db.query('pending_requests', where: 'id = ?', whereArgs: [id])).single['status'], 'pending');
+  });
+
+  test('approved deletion removes only the requested record', () async {
+    final db = await database.database;
+    await db.insert('devices', {
+      'id': 'delete-me',
+      'name': 'Device to delete',
+      'status': 'متاح',
+      'data_json': '{}',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    final id = await approvals.submit(
+      actorId: technician.id,
+      actorUsername: technician.username,
+      table: 'devices',
+      action: 'delete',
+      entityId: 'delete-me',
+    );
+    await approvals.review(
+      requestId: id,
+      administratorId: admin.id,
+      administratorUsername: admin.username,
+      approve: true,
+    );
+    expect(await db.query('devices', where: 'id = ?', whereArgs: ['delete-me']), isEmpty);
+  });
+
   test('unsafe table and columns are rejected', () async {
     await expectLater(
       approvals.submit(
