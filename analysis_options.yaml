@@ -3,23 +3,6 @@ analyzer:
     - build/**
     - android/**
     - web/**
-    # Supabase-era UI is disconnected from main.dart; the shipped app uses local SQLite.
-    - lib/providers/app_provider.dart
-    - lib/services/supabase_service.dart
-    - lib/screens/approvals_screen.dart
-    - lib/screens/audit_screen.dart
-    - lib/screens/custody_screen.dart
-    - lib/screens/dashboard_screen.dart
-    - lib/screens/devices_screen.dart
-    - lib/screens/home_screen.dart
-    - lib/screens/login_screen.dart
-    - lib/screens/maintenance_screen.dart
-    - lib/screens/movements_screen.dart
-    - lib/screens/network_map_screen.dart
-    - lib/screens/network_switches_screen.dart
-    - lib/screens/reports_screen.dart
-    - lib/screens/telecom_screen.dart
-    - lib/screens/users_screen.dart
 include: package:flutter_lints/flutter.yaml
 
 linter:
