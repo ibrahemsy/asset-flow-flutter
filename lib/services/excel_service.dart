@@ -179,6 +179,9 @@ class ExcelService {
       'توقيع رئيس الدائرة',
       'توقيع أمين المستودع',
       'ملاحظات',
+      'تاريخ الإنشاء',
+      'تاريخ آخر تحديث',
+      'أنشئ بواسطة',
     ];
     for (var i = 0; i < headers.length; i++) {
       sheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0)).value = TextCellValue(headers[i]);
@@ -208,6 +211,9 @@ class ExcelService {
         c.deptHeadSignature,
         c.warehouseKeeperSignature,
         c.notes ?? '',
+        c.createdAt,
+        c.updatedAt,
+        c.createdBy ?? '',
       ];
       for (var col = 0; col < values.length; col++) {
         sheet.cell(CellIndex.indexByColumnRow(columnIndex: col, rowIndex: row)).value =
@@ -269,6 +275,36 @@ class ExcelService {
               TextCellValue(values[col]);
         }
         itemRow++;
+      }
+    }
+
+    // صور مواد العهدة قد تكون data URLs كبيرة؛ تحفظ مجزأة في ورقة مستقلة.
+    final imagesSheet = excel['صور مواد العهدة'];
+    final imageHeaders = ['معرّف المادة', 'رقم الجزء', 'عدد الأجزاء', 'بيانات الصورة'];
+    for (var column = 0; column < imageHeaders.length; column++) {
+      imagesSheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 0)).value =
+          TextCellValue(imageHeaders[column]);
+    }
+    var imageRow = 1;
+    const imageChunkSize = 28000;
+    for (final card in cards) {
+      for (final item in card.items) {
+        for (final imageUrl in item.imageUrls) {
+          final chunkCount = imageUrl.isEmpty ? 1 : (imageUrl.length / imageChunkSize).ceil();
+          for (var chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
+            final start = chunkIndex * imageChunkSize;
+            final end = (start + imageChunkSize).clamp(0, imageUrl.length);
+            final values = [
+              item.id, (chunkIndex + 1).toString(), chunkCount.toString(),
+              imageUrl.isEmpty ? '' : imageUrl.substring(start, end),
+            ];
+            for (var column = 0; column < values.length; column++) {
+              imagesSheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: imageRow)).value =
+                  TextCellValue(values[column]);
+            }
+            imageRow++;
+          }
+        }
       }
     }
 
@@ -1076,6 +1112,51 @@ class ExcelService {
       final deptHeadSignatureCol = findColumn(cardHeaders, ['توقيع رئيس الدائرة', 'department head signature']);
       final warehouseSignatureCol = findColumn(cardHeaders, ['توقيع أمين المستودع', 'warehouse keeper signature']);
       final cardNotesCol = findColumn(cardHeaders, ['ملاحظات', 'notes']);
+      final cardCreatedAtCol = findColumn(cardHeaders, ['تاريخ الإنشاء الفعلي', 'created at', 'createdat']);
+      final cardUpdatedAtCol = findColumn(cardHeaders, ['تاريخ آخر تحديث', 'updated at', 'updatedat']);
+      final cardCreatedByCol = findColumn(cardHeaders, ['أنشئ بواسطة', 'created by', 'createdby']);
+
+      final itemImages = <String, List<String>>{};
+      final imageSheet = workbook.tables['صور مواد العهدة'];
+      if (imageSheet != null && imageSheet.maxRows > 1) {
+        final imageHeaders = headersOf(imageSheet);
+        final imageItemIdCol = findColumn(imageHeaders, ['معرّف المادة', 'item id', 'itemid']);
+        final imagePartCol = findColumn(imageHeaders, ['رقم الجزء', 'chunk index', 'chunkindex']);
+        final imageCountCol = findColumn(imageHeaders, ['عدد الأجزاء', 'chunk count', 'chunkcount']);
+        final imageDataCol = findColumn(imageHeaders, ['بيانات الصورة', 'image data', 'data']);
+        final chunksByImage = <String, Map<int, String>>{};
+        final countsByImage = <String, int>{};
+        for (var rowIndex = 1; rowIndex < imageSheet.maxRows; rowIndex++) {
+          final row = imageSheet.rows[rowIndex];
+          final itemId = cell(row, imageItemIdCol);
+          if (itemId.isEmpty) continue;
+          final part = number(cell(row, imagePartCol));
+          final count = number(cell(row, imageCountCol));
+          if (part < 1 || count < 1 || part > count || imageDataCol == null) {
+            throw const FormatException('بيانات أجزاء صور مواد العهدة غير صالحة');
+          }
+          final previousCount = countsByImage[itemId];
+          if (previousCount != null && previousCount != count) {
+            throw const FormatException('عدد أجزاء صورة المادة متعارض');
+          }
+          countsByImage[itemId] = count;
+          final chunks = chunksByImage.putIfAbsent(itemId, () => <int, String>{});
+          if (chunks.containsKey(part)) {
+            throw const FormatException('أجزاء صورة المادة مكررة');
+          }
+          chunks[part] = cell(row, imageDataCol);
+        }
+        for (final entry in chunksByImage.entries) {
+          final expected = countsByImage[entry.key]!;
+          if (entry.value.length != expected ||
+              List<int>.generate(expected, (index) => index + 1).any((part) => !entry.value.containsKey(part))) {
+            throw const FormatException('توجد أجزاء مفقودة من صور مواد العهدة');
+          }
+          itemImages[entry.key] = [
+            List<String>.generate(expected, (index) => entry.value[index + 1]!).join(),
+          ];
+        }
+      }
 
       final itemsByCard = <String, List<CustodyCardItem>>{};
       Sheet? itemsSheet = workbook.tables['تفاصيل مواد العهدة'];
@@ -1131,6 +1212,7 @@ class ExcelService {
             balance: number(cell(row, balanceCol), fallback: quantity),
             notes: cell(row, notesCol),
             deviceId: cell(row, deviceIdCol).isEmpty ? null : cell(row, deviceIdCol),
+            imageUrls: itemImages[cell(row, itemIdCol)] ?? const [],
           );
           itemsByCard.putIfAbsent(cardNo, () => []).add(item);
         }
@@ -1174,8 +1256,9 @@ class ExcelService {
               : (statusText.contains('pending') || statusText.contains('اعتماد')
                   ? 'pending'
                   : 'active'),
-          createdAt: now,
-          updatedAt: now,
+          createdAt: cell(row, cardCreatedAtCol).isEmpty ? now : cell(row, cardCreatedAtCol),
+          updatedAt: cell(row, cardUpdatedAtCol).isEmpty ? now : cell(row, cardUpdatedAtCol),
+          createdBy: cell(row, cardCreatedByCol).isEmpty ? null : cell(row, cardCreatedByCol),
         ));
       }
 
