@@ -34,7 +34,7 @@ jobs:
 
       - name: Generate Windows platform scaffolding
         timeout-minutes: 5
-        run: flutter create --platforms=windows --org com.ibrahemsy --project-name asset_flow_flutter --overwrite --no-pub .
+        run: flutter create --platforms=windows --org com.ibrahemsy --project-name asset_flow_flutter --no-pub .
 
       - name: Resolve dependencies
         run: flutter pub get
