@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/models.dart';
+import '../utils/admin_handover_payload.dart';
 
 /// خدمة Supabase للمصادقة والبيانات وطلبات الاعتماد.
 class SupabaseService {
