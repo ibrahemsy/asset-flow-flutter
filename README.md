@@ -18,23 +18,25 @@
 flutter pub get
 flutter run \
   --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
-  --dart-define=SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
+  --dart-define=SUPABASE_PUBLISHABLE_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
 ```
 
 راجع [SETUP.md](SETUP.md) وخطط الترحيل داخل `supabase/migrations/` قبل ربط مشروع Supabase آخر.
 
 لإعداد توقيع Android الإنتاجي، أنشئ keystore خاصاً بالمالك، واحفظه خارج Git، ثم أضف أسراره إلى GitHub Actions كما هو موضح في SETUP.md.
 
-## بناء النسختين
+## بناء المنصات
 
 ```bash
 flutter analyze --no-pub --no-fatal-infos
 flutter test --no-pub
 flutter build web --release
 flutter build apk --release
+flutter build windows --release
 ```
 
 - ملفات الويب: `build/web/`
+- Windows: `build/windows/x64/runner/Release/` (وزّع المجلد كاملاً أو ZIP، لا تنقل EXE وحده).
 - ملف Android APK: `build/app/outputs/flutter-apk/app-release.apk`
 - يدعم Gradle توقيع إصدار Android بمفتاح المالك عند توفير `android/key.properties` وملف keystore؛ من دون ذلك يستخدم CI توقيع debug لأغراض الاختبار فقط.
 
@@ -56,4 +58,4 @@ flutter build apk --release
 - بنية تسليم الإدارة وتوثيق النقل موجودة في مخطط قاعدة البيانات، لكن نقل المشروع والجداول والبيانات وملفات Storage وAuth إلى مشروع مدير جديد لم يُنفذ بعد.
 - لا يُدمج PR #2 إلى `main` دون موافقة مالك المستودع.
 
-التطوير الحالي على الفرع `feature/supabase-admin-handover`.
+التطوير الحالي على الفرع `feature/supabase-windows-completion`، وPR #7 مفتوح كمسودة ولم يُدمج.
