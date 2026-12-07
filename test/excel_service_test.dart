@@ -90,6 +90,60 @@ void main() {
     });
   });
 
+
+  test('device export and import round-trip preserves supported asset identity and details', () {
+    final original = Device(
+      id: 'device-roundtrip-001',
+      name: 'حاسوب محمول للاختبار',
+      category: DeviceCategory.laptop,
+      manufacturer: 'Lenovo',
+      model: 'ThinkPad T14',
+      serialNumber: 'SN-DEVICE-ROUND-001',
+      barcode: 'BC-DEVICE-ROUND-001',
+      assetNumber: 'ASSET-001',
+      cpu: 'Core i7',
+      ram: '16 GB',
+      storage: '512 GB SSD',
+      purchaseDate: '2026-01-15',
+      supplier: 'المورد أ',
+      condition: DeviceCondition.good,
+      status: DeviceStatus.assignedEmployee,
+      location: 'المكتب 4',
+      assignedEmployee: 'الموظف أ',
+      deliveryDate: '2026-02-01',
+      notes: 'ملاحظات جهاز اختبار',
+      attachments: const [],
+      createdAt: '2026-01-15T08:00:00',
+      updatedAt: '2026-02-01T09:00:00',
+    );
+
+    final bytes = ExcelService().buildDevicesWorkbookBytes([original]);
+    final imported = ExcelService().importDevicesFromBytes(bytes);
+
+    expect(imported.success, isTrue);
+    expect(imported.items, hasLength(1));
+    final device = imported.items.single;
+    expect(device.id, original.id);
+    expect(device.name, original.name);
+    expect(device.category, original.category);
+    expect(device.manufacturer, original.manufacturer);
+    expect(device.model, original.model);
+    expect(device.serialNumber, original.serialNumber);
+    expect(device.barcode, original.barcode);
+    expect(device.assetNumber, original.assetNumber);
+    expect(device.cpu, original.cpu);
+    expect(device.ram, original.ram);
+    expect(device.storage, original.storage);
+    expect(device.purchaseDate, original.purchaseDate);
+    expect(device.supplier, original.supplier);
+    expect(device.condition, original.condition);
+    expect(device.status, original.status);
+    expect(device.location, original.location);
+    expect(device.assignedEmployee, original.assignedEmployee);
+    expect(device.deliveryDate, original.deliveryDate);
+    expect(device.notes, original.notes);
+  });
+
   test('movement export and import round-trip preserves linked device identity', () {
     final original = Movement(
       id: 'movement-roundtrip-001',

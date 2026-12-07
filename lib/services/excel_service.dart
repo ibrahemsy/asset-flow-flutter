@@ -15,7 +15,7 @@ class ExcelService {
   // ============================================================
 
   /// تصدير قائمة أجهزة إلى ملف Excel
-  Future<String?> exportDevices(List<Device> devices, {String? filename}) async {
+  Uint8List buildDevicesWorkbookBytes(List<Device> devices) {
     final excel = Excel.createExcel();
     final sheet = excel['سجل الأجهزة'];
     excel.delete('Sheet1');
@@ -79,7 +79,18 @@ class ExcelService {
       }
     }
 
-    return _saveAndShare(excel, filename ?? 'تقرير_الأجهزة_${_dateStamp()}.xlsx');
+    final bytes = excel.encode();
+    if (bytes == null) throw StateError('تعذر إنشاء ملف الأجهزة');
+    return Uint8List.fromList(bytes);
+  }
+
+  /// تصدير الأجهزة من مصنف تم بناؤه واختباره في الذاكرة.
+  Future<String?> exportDevices(List<Device> devices, {String? filename}) async {
+    final bytes = buildDevicesWorkbookBytes(devices);
+    return _saveAndShare(
+      Excel.decodeBytes(bytes),
+      filename ?? 'تقرير_الأجهزة_${_dateStamp()}.xlsx',
+    );
   }
 
   /// بناء مصنف بطاقات العهدة في الذاكرة مع الحفاظ على روابط الأجهزة.
