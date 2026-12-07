@@ -42,8 +42,14 @@ jobs:
       - name: Unit and widget tests
         run: flutter test
 
-      - name: Build Windows release
-        run: flutter build windows --release
+      - name: Build Windows release (obfuscated)
+        run: flutter build windows --release --obfuscate --split-debug-info=build/symbols/windows
+
+      - name: Remove development symbol files from distributable
+        shell: pwsh
+        run: |
+          $source = "build/windows/x64/runner/Release"
+          Get-ChildItem -Path $source -Recurse -File -Include *.pdb,*.ilk,*.map | Remove-Item -Force
 
       - name: Package Windows application
         shell: pwsh
