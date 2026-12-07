@@ -74,6 +74,26 @@ void main() {
     expect(row['assigned_employee'],'أحمد محمد');
   });
 
+  test('transfer rejects an empty source custodian without mutating available devices',() async {
+    await expectLater(custody.transfer(fromEmployee:'',toEmployee:'أحمد محمد',
+      deviceIds:['device-1'],actorId:admin.id,actorUsername:admin.username),
+      throwsA(isA<ArgumentError>()));
+    expect((await custody.documents()).isEmpty,isTrue);
+    final row=(await (await database.database).query('devices',
+      where:'id=?',whereArgs:['device-1'])).single;
+    expect(row['assigned_employee'],isNull);
+    expect(row['status'],'متاح');
+  });
+
+  test('replacement rejects an empty employee before changing device assignments',() async {
+    await expectLater(custody.replaceDevice(employee:'',oldDeviceId:'device-1',
+      newDeviceId:'device-2',actorId:admin.id,actorUsername:admin.username),
+      throwsA(isA<ArgumentError>()));
+    expect((await custody.documents()).isEmpty,isTrue);
+    final rows=await (await database.database).query('devices',orderBy:'id');
+    expect(rows.every((row)=>row['assigned_employee']==null),isTrue);
+  });
+
   test('replacement links the old and new device in one document',() async {
     await custody.handover(employee:'أحمد محمد',deviceIds:['device-1'],
       actorId:admin.id,actorUsername:admin.username);
