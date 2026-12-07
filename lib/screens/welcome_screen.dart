@@ -82,7 +82,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                             ),
                           ),
                           child: const Icon(
-                            Icons.cloud_sync_rounded,
+                            Icons.inventory_2_rounded,
                             size: 66,
                             color: Colors.white,
                           ),
