@@ -1,0 +1,121 @@
+import 'dart:convert';
+
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:uuid/uuid.dart';
+
+import 'local_database.dart';
+
+/// Typed-table boundary for local-only feature services.
+/// All dynamic table names are allow-listed to prevent SQL identifier injection.
+class LocalRepository {
+  LocalRepository({LocalDatabase? database})
+      : _database = database ?? LocalDatabase.instance;
+
+  final LocalDatabase _database;
+  static const _uuid = Uuid();
+
+  static const Map<String, Set<String>> _allowedColumns = {
+    'devices': {
+      'asset_number','barcode','serial_number','name','category','status',
+      'location','assigned_employee','data_json',
+    },
+    'custody_cards': {'card_number','employee_name','status','data_json'},
+    'movements': {'reference_number','type','device_id','date','data_json'},
+    'maintenance_tickets': {
+      'ticket_number','device_id','status','report_date','data_json',
+    },
+    'phone_directory': {'phone_number','employee_name','data_json'},
+    'telecom_networks': {'name','type','data_json'},
+    'network_switches': {'switch_number','name','ports_count','data_json'},
+    'pending_requests': {
+      'request_type','entity_type','entity_id','requested_by','status',
+      'reviewed_by','reviewed_at','data_json',
+    },
+  };
+
+  Future<List<Map<String, Object?>>> all(String table) async {
+    _checkTable(table);
+    final db = await _database.database;
+    return db.query(table, orderBy: 'rowid DESC');
+  }
+
+  Future<Map<String, Object?>?> byId(String table, String id) async {
+    _checkTable(table);
+    final db = await _database.database;
+    final rows = await db.query(table, where: 'id = ?', whereArgs: [id], limit: 1);
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<void> save(
+    String table, {
+    required String id,
+    required Map<String, Object?> values,
+    required String actorId,
+    required String actorUsername,
+  }) async {
+    final columns = _checkTable(table);
+    if (values.keys.any((key) => !columns.contains(key))) {
+      throw ArgumentError('تحتوي البيانات على حقول غير مسموح بها.');
+    }
+    final db = await _database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.transaction((txn) async {
+      final existing = await txn.query(table, columns: ['id'], where: 'id = ?', whereArgs: [id], limit: 1);
+      final row = <String, Object?>{...values, 'id': id};
+      if (table == 'devices' || table == 'custody_cards' ||
+          table == 'phone_directory' || table == 'telecom_networks' ||
+          table == 'network_switches') {
+        row['updated_at'] = now;
+      }
+      if (existing.isEmpty) {
+        row['created_at'] = now;
+        await txn.insert(table, row, conflictAlgorithm: ConflictAlgorithm.abort);
+      } else {
+        row.remove('created_at');
+        await txn.update(table, row, where: 'id = ?', whereArgs: [id]);
+      }
+      await _audit(txn, actorId, actorUsername, 'save', table, id, values);
+    });
+  }
+
+  Future<void> delete(
+    String table, {
+    required String id,
+    required String actorId,
+    required String actorUsername,
+  }) async {
+    _checkTable(table);
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      final count = await txn.delete(table, where: 'id = ?', whereArgs: [id]);
+      if (count > 0) await _audit(txn, actorId, actorUsername, 'delete', table, id, {});
+    });
+  }
+
+  Future<void> _audit(
+    Transaction txn,
+    String actorId,
+    String username,
+    String action,
+    String entity,
+    String entityId,
+    Map<String, Object?> details,
+  ) async {
+    await txn.insert('audit_logs', {
+      'id': _uuid.v4(),
+      'user_id': actorId,
+      'username': username,
+      'action': action,
+      'entity_type': entity,
+      'entity_id': entityId,
+      'details_json': jsonEncode(details),
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
+
+  Set<String> _checkTable(String table) {
+    final columns = _allowedColumns[table];
+    if (columns == null) throw ArgumentError('الجدول غير مسموح: $table');
+    return columns;
+  }
+}
