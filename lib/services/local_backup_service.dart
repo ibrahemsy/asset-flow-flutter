@@ -40,7 +40,7 @@ class LocalBackupService {
 
     final zipped = ZipEncoder().encode(archive);
     if (zipped == null) throw StateError('تعذر إنشاء ملف النسخة الاحتياطية.');
-    final destination = await FilePicker.platform.saveFile(
+    final destination = await FilePicker.saveFile(
       dialogTitle: 'حفظ النسخة الاحتياطية الكاملة',
       fileName: 'asset_flow_backup.zip',
       type: FileType.custom,
@@ -52,7 +52,7 @@ class LocalBackupService {
 
   /// Extracts to a staging directory and validates SQLite before touching live data.
   Future<void> restoreDatabase() async {
-    final selection = await FilePicker.platform.pickFiles(
+    final selection = await FilePicker.pickFiles(
       dialogTitle: 'اختيار نسخة Asset Flow للاستعادة',
       type: FileType.custom,
       allowedExtensions: ['zip'],
