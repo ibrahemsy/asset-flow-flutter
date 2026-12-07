@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:excel/excel.dart';
 import 'package:file_picker/file_picker.dart';
@@ -42,6 +43,18 @@ class ExcelService {
       'المورد',
       'تاريخ التسليم',
       'ملاحظات',
+      'نوع الهيكل',
+      'كابلات الشبكة',
+      'عنوان IP',
+      'عنوان MAC',
+      'عدد المنافذ',
+      'تعيين المنافذ JSON',
+      'القسم / المحطة المسند إليها',
+      'نهاية الضمان',
+      'تم التحقق',
+      'تم التحقق بواسطة',
+      'تاريخ الإنشاء',
+      'تاريخ آخر تحديث',
     ];
     for (var i = 0; i < headers.length; i++) {
       sheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0)).value = TextCellValue(headers[i]);
@@ -71,6 +84,18 @@ class ExcelService {
         d.supplier,
         d.deliveryDate ?? '',
         d.notes ?? '',
+        d.caseType ?? '',
+        d.networkCables ?? '',
+        d.ipAddress ?? '',
+        d.macAddress ?? '',
+        d.portsCount?.toString() ?? '',
+        jsonEncode(d.portMappings?.map((mapping) => mapping.toMap()).toList() ?? []),
+        d.assignedStationOrDept ?? '',
+        d.warrantyEnd ?? '',
+        d.isVerified == null ? '' : (d.isVerified! ? 'true' : 'false'),
+        d.verifiedBy ?? '',
+        d.createdAt,
+        d.updatedAt,
       ];
       for (var c = 0; c < values.length; c++) {
         final v = values[c];
@@ -594,6 +619,39 @@ class ExcelService {
     return _saveAndShare(workbook, 'سجل_التدقيق_${_dateStamp()}.xlsx');
   }
 
+  List<NetworkPortMapping>? _parseDevicePortMappings(String raw) {
+    if (raw.trim().isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return null;
+      return decoded.map((entry) {
+        if (entry is! Map) throw const FormatException('Invalid port mapping');
+        return NetworkPortMapping.fromMap(Map<String, dynamic>.from(entry));
+      }).toList();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool? _parseOptionalBool(String raw) {
+    switch (raw.trim().toLowerCase()) {
+      case 'true':
+      case '1':
+      case 'yes':
+      case 'نعم':
+      case 'تم':
+        return true;
+      case 'false':
+      case '0':
+      case 'no':
+      case 'لا':
+      case 'لم يتم':
+        return false;
+      default:
+        return null;
+    }
+  }
+
   // استيراد Excel
   // ============================================================
 
@@ -675,6 +733,18 @@ class ExcelService {
       final ramCol = col(['الذاكرة ram', 'الذاكرة', 'ram', 'memory']);
       final storageCol = col(['التخزين storage', 'التخزين', 'storage', 'disk']);
       final deliveryCol = col(['تاريخ التسليم', 'delivery date', 'deliverydate']);
+      final caseTypeCol = col(['نوع الهيكل', 'case type', 'casetype']);
+      final networkCablesCol = col(['كابلات الشبكة', 'network cables', 'networkcables']);
+      final ipAddressCol = col(['عنوان ip', 'ip address', 'ipaddress']);
+      final macAddressCol = col(['عنوان mac', 'mac address', 'macaddress']);
+      final portsCountCol = col(['عدد المنافذ', 'ports count', 'portscount']);
+      final portMappingsCol = col(['تعيين المنافذ json', 'port mappings json', 'portmappings']);
+      final assignedStationCol = col(['القسم / المحطة المسند إليها', 'assigned station or department', 'assignedstationordept']);
+      final warrantyEndCol = col(['نهاية الضمان', 'warranty end', 'warrantyend']);
+      final verifiedCol = col(['تم التحقق', 'is verified', 'isverified']);
+      final verifiedByCol = col(['تم التحقق بواسطة', 'verified by', 'verifiedby']);
+      final createdAtCol = col(['تاريخ الإنشاء', 'created at', 'createdat']);
+      final updatedAtCol = col(['تاريخ آخر تحديث', 'updated at', 'updatedat']);
 
       if (nameCol == null && serialCol == null) {
         return ImportResult(
@@ -722,14 +792,24 @@ class ExcelService {
           ram: ramCol != null ? _cellStr(row.length > ramCol ? row[ramCol] : null) : null,
           storage: storageCol != null ? _cellStr(row.length > storageCol ? row[storageCol] : null) : null,
           deliveryDate: deliveryCol != null ? _cellStr(row.length > deliveryCol ? row[deliveryCol] : null) : null,
+          caseType: caseTypeCol != null ? _cellStr(row.length > caseTypeCol ? row[caseTypeCol] : null) : null,
+          networkCables: networkCablesCol != null ? _cellStr(row.length > networkCablesCol ? row[networkCablesCol] : null) : null,
+          ipAddress: ipAddressCol != null ? _cellStr(row.length > ipAddressCol ? row[ipAddressCol] : null) : null,
+          macAddress: macAddressCol != null ? _cellStr(row.length > macAddressCol ? row[macAddressCol] : null) : null,
+          portsCount: portsCountCol == null ? null : int.tryParse(_cellStr(row.length > portsCountCol ? row[portsCountCol] : null).trim()),
+          portMappings: _parseDevicePortMappings(portMappingsCol == null ? '' : _cellStr(row.length > portMappingsCol ? row[portMappingsCol] : null)),
+          assignedStationOrDept: assignedStationCol != null ? _cellStr(row.length > assignedStationCol ? row[assignedStationCol] : null) : null,
+          warrantyEnd: warrantyEndCol != null ? _cellStr(row.length > warrantyEndCol ? row[warrantyEndCol] : null) : null,
+          isVerified: verifiedCol == null ? null : _parseOptionalBool(_cellStr(row.length > verifiedCol ? row[verifiedCol] : null)),
+          verifiedBy: verifiedByCol != null ? _cellStr(row.length > verifiedByCol ? row[verifiedByCol] : null) : null,
           condition: _parseCondition(conditionStr),
           status: _parseStatus(statusStr),
           location: locationCol != null ? _cellStr(row.length > locationCol ? row[locationCol] : null) : '',
           assignedEmployee: employeeCol != null ? _cellStr(row.length > employeeCol ? row[employeeCol] : null) : null,
           notes: notesCol != null ? _cellStr(row.length > notesCol ? row[notesCol] : null) : null,
           attachments: [],
-          createdAt: now,
-          updatedAt: now,
+          createdAt: createdAtCol != null && _cellStr(row.length > createdAtCol ? row[createdAtCol] : null).isNotEmpty ? _cellStr(row[createdAtCol]) : now,
+          updatedAt: updatedAtCol != null && _cellStr(row.length > updatedAtCol ? row[updatedAtCol] : null).isNotEmpty ? _cellStr(row[updatedAtCol]) : now,
         ));
       }
 
