@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
-import 'providers/app_provider.dart';
-import 'screens/login_screen.dart';
-import 'screens/home_screen.dart';
+
+
+
 import 'screens/welcome_screen.dart';
-import 'services/supabase_service.dart';
+
 import 'utils/app_theme.dart';
 
 void main() async {
