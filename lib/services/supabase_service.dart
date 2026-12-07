@@ -82,6 +82,24 @@ class SupabaseService {
 
   /// Current administrator nominates the next manager and selects the destination
   /// Supabase project. This creates a request only; it does not transfer data.
+  /// Returns only the handover request nominated for the currently signed-in email.
+  Future<Map<String, dynamic>?> fetchMyPendingAdminHandover() async {
+    final result = await _client.rpc('get_my_pending_admin_handover');
+    if (result is! List || result.isEmpty || result.first is! Map) {
+      return null;
+    }
+    return Map<String, dynamic>.from(result.first as Map);
+  }
+
+  /// Records nominee acceptance. This does not transfer data or change roles.
+  Future<void> acceptAdminHandover(String requestId) async {
+    final id = requestId.trim();
+    if (id.isEmpty) throw ArgumentError('معرّف طلب التسليم مطلوب');
+    await _client.rpc('accept_admin_handover', params: {
+      'p_request_id': id,
+    });
+  }
+
   Future<String> requestAdminHandover({
     required String proposedAdminEmail,
     required String targetProjectRef,
