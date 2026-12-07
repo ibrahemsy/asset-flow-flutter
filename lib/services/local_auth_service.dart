@@ -1,0 +1,232 @@
+import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:uuid/uuid.dart';
+
+import 'local_database.dart';
+
+/// Authentication and account administration stored exclusively in SQLite.
+/// Passwords are never stored in clear text.
+class LocalUser {
+  const LocalUser({
+    required this.id,
+    required this.username,
+    required this.displayName,
+    required this.role,
+  });
+
+  final String id;
+  final String username;
+  final String displayName;
+  final String role;
+
+  bool get isAdministrator => role == 'director';
+}
+
+class LocalAuthService {
+  LocalAuthService({LocalDatabase? database})
+      : _database = database ?? LocalDatabase.instance;
+
+  final LocalDatabase _database;
+  static const int _iterations = 120000;
+  static const int _saltLength = 16;
+  static const int _keyLength = 32;
+  static const _uuid = Uuid();
+
+  Future<bool> hasAnyUser() async {
+    final db = await _database.database;
+    final rows = await db.rawQuery('SELECT COUNT(*) AS total FROM app_users');
+    return (rows.first['total'] as int? ?? 0) > 0;
+  }
+
+  /// First-run bootstrap is atomic and can only succeed once.
+  Future<LocalUser> createFirstAdministrator({
+    required String username,
+    required String displayName,
+    required String password,
+  }) async {
+    final normalized = _validate(username, displayName, password);
+    return _database.transaction((txn) async {
+      final count = Sqflite.firstIntValue(
+            await txn.rawQuery('SELECT COUNT(*) FROM app_users'),
+          ) ??
+          0;
+      if (count != 0) {
+        throw StateError('تم إنشاء المدير الأول مسبقاً.');
+      }
+      return _insertUser(
+        txn,
+        username: normalized.$1,
+        displayName: normalized.$2,
+        password: password,
+        role: 'director',
+      );
+    });
+  }
+
+  Future<LocalUser> createUser({
+    required String username,
+    required String displayName,
+    required String password,
+    required String role,
+    required String actingAdministratorId,
+  }) async {
+    if (role != 'director' && role != 'technician' && role != 'viewer') {
+      throw ArgumentError('الدور الوظيفي غير صالح.');
+    }
+    final normalized = _validate(username, displayName, password);
+    return _database.transaction((txn) async {
+      final admins = await txn.query(
+        'app_users',
+        columns: ['id'],
+        where: 'id = ? AND role = ? AND is_active = 1',
+        whereArgs: [actingAdministratorId, 'director'],
+        limit: 1,
+      );
+      if (admins.isEmpty) throw StateError('هذه العملية تتطلب صلاحية المدير.');
+      return _insertUser(
+        txn,
+        username: normalized.$1,
+        displayName: normalized.$2,
+        password: password,
+        role: role,
+      );
+    });
+  }
+
+  Future<LocalUser?> signIn(String username, String password) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'app_users',
+      where: 'username = ? COLLATE NOCASE AND is_active = 1',
+      whereArgs: [username.trim()],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.first;
+    final salt = base64Decode(row['password_salt'] as String);
+    final expected = base64Decode(row['password_hash'] as String);
+    final actual = _pbkdf2(password, salt);
+    if (!_constantTimeEquals(expected, actual)) return null;
+    return LocalUser(
+      id: row['id'] as String,
+      username: row['username'] as String,
+      displayName: row['display_name'] as String,
+      role: row['role'] as String,
+    );
+  }
+
+  Future<void> changePassword({
+    required String userId,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    if (newPassword.length < 10) {
+      throw ArgumentError('كلمة المرور الجديدة يجب ألا تقل عن 10 محارف.');
+    }
+    final db = await _database.database;
+    final rows = await db.query('app_users', where: 'id = ?', whereArgs: [userId], limit: 1);
+    if (rows.isEmpty) throw StateError('الحساب غير موجود.');
+    final row = rows.first;
+    final salt = base64Decode(row['password_salt'] as String);
+    final expected = base64Decode(row['password_hash'] as String);
+    if (!_constantTimeEquals(expected, _pbkdf2(currentPassword, salt))) {
+      throw StateError('كلمة المرور الحالية غير صحيحة.');
+    }
+    final newSalt = _randomBytes(_saltLength);
+    await db.update(
+      'app_users',
+      {
+        'password_salt': base64Encode(newSalt),
+        'password_hash': base64Encode(_pbkdf2(newPassword, newSalt)),
+        'must_change_password': 0,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [userId],
+    );
+  }
+
+  Future<LocalUser> _insertUser(
+    Transaction txn, {
+    required String username,
+    required String displayName,
+    required String password,
+    required String role,
+  }) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    final salt = _randomBytes(_saltLength);
+    final id = _uuid.v4();
+    await txn.insert('app_users', {
+      'id': id,
+      'username': username,
+      'display_name': displayName,
+      'password_hash': base64Encode(_pbkdf2(password, salt)),
+      'password_salt': base64Encode(salt),
+      'role': role,
+      'is_active': 1,
+      'must_change_password': 0,
+      'created_at': now,
+      'updated_at': now,
+    });
+    await txn.insert('audit_logs', {
+      'id': _uuid.v4(),
+      'user_id': id,
+      'username': username,
+      'action': 'create_user',
+      'entity_type': 'app_users',
+      'entity_id': id,
+      'details_json': jsonEncode({'role': role}),
+      'created_at': now,
+    });
+    return LocalUser(id: id, username: username, displayName: displayName, role: role);
+  }
+
+  (String, String) _validate(String username, String displayName, String password) {
+    final user = username.trim();
+    final name = displayName.trim();
+    if (!RegExp(r'^[a-zA-Z0-9_.-]{3,40}$').hasMatch(user)) {
+      throw ArgumentError('اسم المستخدم يجب أن يكون 3-40 محرفاً إنجليزياً أو رقماً.');
+    }
+    if (name.length < 2 || name.length > 100) {
+      throw ArgumentError('يرجى إدخال الاسم الكامل (2-100 محرف).');
+    }
+    if (password.length < 10) {
+      throw ArgumentError('كلمة المرور يجب ألا تقل عن 10 محارف.');
+    }
+    return (user, name);
+  }
+
+  List<int> _randomBytes(int length) {
+    final random = Random.secure();
+    return List<int>.generate(length, (_) => random.nextInt(256));
+  }
+
+  /// PBKDF2-HMAC-SHA256 (RFC 8018), 120k iterations.
+  Uint8List _pbkdf2(String password, List<int> salt) {
+    final hmac = Hmac(sha256, utf8.encode(password));
+    final block = Uint8List(salt.length + 4)..setRange(0, salt.length, salt);
+    block[salt.length + 3] = 1;
+    var u = hmac.convert(block).bytes;
+    final result = Uint8List.fromList(u);
+    for (var i = 1; i < _iterations; i++) {
+      u = hmac.convert(u).bytes;
+      for (var j = 0; j < result.length; j++) {
+        result[j] ^= u[j];
+      }
+    }
+    return result.sublist(0, _keyLength);
+  }
+
+  bool _constantTimeEquals(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    var difference = 0;
+    for (var i = 0; i < a.length; i++) {
+      difference |= a[i] ^ b[i];
+    }
+    return difference == 0;
+  }
+}
