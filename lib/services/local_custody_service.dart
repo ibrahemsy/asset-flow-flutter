@@ -37,6 +37,7 @@ class LocalCustodyService {
   Future<String> replaceDevice({required String employee,required String oldDeviceId,
     required String newDeviceId,required String actorId,required String actorUsername,String notes=''}) async {
     if(oldDeviceId==newDeviceId) throw ArgumentError('يجب اختيار جهازين مختلفين للاستبدال.');
+    if(employee.trim().isEmpty) throw ArgumentError('اسم الموظف مطلوب لإجراء الاستبدال.');
     final db=await _database.database, now=DateTime.now().toUtc().toIso8601String();
     return db.transaction((txn) async {
       await _requireOperator(txn,actorId,actorUsername);
@@ -64,8 +65,9 @@ class LocalCustodyService {
     if(employee.isEmpty) throw ArgumentError('اسم الموظف مطلوب.');
     if(deviceIds.isEmpty) throw ArgumentError('اختر جهازاً واحداً على الأقل.');
     if(deviceIds.toSet().length!=deviceIds.length) throw ArgumentError('توجد أجهزة مكررة في الاختيار.');
-    if(type=='transfer'&&(employeeFrom==null||employeeTo==null||employeeFrom.trim()==employeeTo.trim())) {
-      throw ArgumentError('بيانات نقل العهدة غير صحيحة.');
+    if(type=='transfer'&&(employeeFrom==null||employeeTo==null||employeeFrom.trim().isEmpty||
+      employeeTo.trim().isEmpty||employeeFrom.trim()==employeeTo.trim())) {
+      throw ArgumentError('يجب تحديد الموظف الحالي والموظف الجديد بشكل صحيح لنقل العهدة.');
     }
     final db=await _database.database, now=DateTime.now().toUtc().toIso8601String();
     return db.transaction((txn) async {
@@ -119,7 +121,8 @@ class LocalCustodyService {
     }
   }
   void _requireAssigned(Map<String,Object?> d,String employee) {
-    if((d['assigned_employee']?.toString()??'').trim()!=employee.trim()) {
+    if(employee.trim().isEmpty || (d['assigned_employee']?.toString()??'').trim().isEmpty ||
+      (d['assigned_employee']?.toString()??'').trim()!=employee.trim()) {
       throw StateError('الجهاز ${d['name']} ليس بعهدة الموظف $employee.');
     }
   }
