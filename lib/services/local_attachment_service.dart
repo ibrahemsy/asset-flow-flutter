@@ -44,7 +44,7 @@ class LocalAttachmentService {
     if (entityType.trim().isEmpty || entityId.trim().isEmpty) {
       throw ArgumentError('نوع السجل ومعرّفه مطلوبان.');
     }
-    final result = await FilePicker.platform.pickFiles(
+    final result = await FilePicker.pickFiles(
       allowMultiple: true,
       withData: false,
       dialogTitle: 'اختيار مرفقات محلية',
