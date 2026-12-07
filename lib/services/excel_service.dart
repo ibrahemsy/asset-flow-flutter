@@ -266,61 +266,50 @@ class ExcelService {
     );
   }
 
-  /// تصدير بلاغات الصيانة
-  Future<String?> exportTickets(List<MaintenanceTicket> tickets, {String? filename}) async {
+  /// بناء مصنف بلاغات الصيانة في الذاكرة لاختبار دورة التصدير والاستيراد.
+  Uint8List buildMaintenanceWorkbookBytes(List<MaintenanceTicket> tickets) {
     final excel = Excel.createExcel();
     final sheet = excel['بلاغات الصيانة'];
     excel.delete('Sheet1');
 
     final headers = [
-      'معرّف السجل',
-      'رقم البلاغ',
-      'معرّف الجهاز',
-      'اسم الجهاز',
-      'الرقم التسلسلي',
-      'الباركود',
-      'وصف العطل',
-      'القسم / المكتب',
-      'تاريخ البلاغ',
-      'الأولوية',
-      'الفني المكلف',
-      'الإجراءات المتخذة',
-      'قطع الغيار',
-      'تاريخ الإصلاح',
-      'الحالة',
-      'تاريخ الإنشاء',
+      'معرّف السجل', 'رقم البلاغ', 'معرّف الجهاز', 'اسم الجهاز',
+      'الرقم التسلسلي', 'الباركود', 'وصف العطل', 'القسم / المكتب',
+      'تاريخ البلاغ', 'الأولوية', 'الفني المكلف', 'الإجراءات المتخذة',
+      'قطع الغيار', 'تاريخ الإصلاح', 'الحالة', 'تاريخ الإنشاء',
     ];
-    for (var i = 0; i < headers.length; i++) {
-      sheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0)).value = TextCellValue(headers[i]);
+    for (var column = 0; column < headers.length; column++) {
+      sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 0)).value =
+          TextCellValue(headers[column]);
     }
 
-    for (var i = 0; i < tickets.length; i++) {
-      final t = tickets[i];
+    for (var row = 0; row < tickets.length; row++) {
+      final ticket = tickets[row];
       final values = [
-        t.id,
-        t.ticketNumber,
-        t.deviceId ?? '',
-        t.deviceName,
-        t.serialNumber ?? '',
-        t.barcode ?? '',
-        t.faultDescription,
-        t.stationOrDept,
-        t.reportDate,
-        t.priority.labelAr,
-        t.assignedTech,
-        t.actionsTaken,
-        t.sparePartsUsed,
-        t.resolutionDate ?? '',
-        t.status.labelAr,
-        t.createdAt,
+        ticket.id, ticket.ticketNumber, ticket.deviceId ?? '', ticket.deviceName,
+        ticket.serialNumber ?? '', ticket.barcode ?? '', ticket.faultDescription,
+        ticket.stationOrDept, ticket.reportDate, ticket.priority.labelAr,
+        ticket.assignedTech, ticket.actionsTaken, ticket.sparePartsUsed,
+        ticket.resolutionDate ?? '', ticket.status.labelAr, ticket.createdAt,
       ];
-      for (var c = 0; c < values.length; c++) {
-        sheet.cell(CellIndex.indexByColumnRow(columnIndex: c, rowIndex: i + 1)).value =
-            TextCellValue(values[c]);
+      for (var column = 0; column < values.length; column++) {
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: row + 1)).value =
+            TextCellValue(values[column]);
       }
     }
 
-    return _saveAndShare(excel, filename ?? 'تقرير_الصيانة_${_dateStamp()}.xlsx');
+    final bytes = excel.encode();
+    if (bytes == null) throw StateError('تعذر إنشاء ملف بلاغات الصيانة');
+    return Uint8List.fromList(bytes);
+  }
+
+  /// تصدير بلاغات الصيانة
+  Future<String?> exportTickets(List<MaintenanceTicket> tickets, {String? filename}) async {
+    final bytes = buildMaintenanceWorkbookBytes(tickets);
+    return _saveAndShare(
+      Excel.decodeBytes(bytes),
+      filename ?? 'تقرير_الصيانة_${_dateStamp()}.xlsx',
+    );
   }
 
   /// تصدير تقرير شامل (عدة أوراق)
