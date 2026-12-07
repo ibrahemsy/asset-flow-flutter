@@ -18,19 +18,19 @@ void main() {
         'first-admin-display-name');
 
     await tester.enterText(fields.at(0), 'مدير النظام');
-    tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.testTextInput.receiveAction(TextInputAction.next);
     await tester.pump();
     expect(FocusManager.instance.primaryFocus?.debugLabel,
         'first-admin-username');
 
     await tester.enterText(fields.at(1), 'localadmin');
-    tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.testTextInput.receiveAction(TextInputAction.next);
     await tester.pump();
     expect(FocusManager.instance.primaryFocus?.debugLabel,
         'first-admin-password');
 
     await tester.enterText(fields.at(2), 'StrongPass123');
-    tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.testTextInput.receiveAction(TextInputAction.next);
     await tester.pump();
     expect(FocusManager.instance.primaryFocus?.debugLabel,
         'first-admin-confirm-password');
