@@ -165,6 +165,49 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         }),
               ),
               _ActionTile(
+                icon: Icons.swap_horiz_rounded,
+                color: const Color(0xFF0D9488),
+                title: 'تصدير سندات الحركة',
+                subtitle: 'ملف Excel مستقل مع الاحتفاظ بمعرّفات الأجهزة المرتبطة',
+                onTap: _busy ? null : () => _run(() async {
+                  final path = await app.exportMovementsExcel();
+                  if (!mounted) return;
+                  setState(() => _status = path);
+                  _showSnackBar(SnackBar(
+                    content: Text(path != null && !path.startsWith('خطأ') ? 'تم تصدير الحركات' : path ?? 'فشل التصدير'),
+                  ));
+                }),
+              ),
+              _ActionTile(
+                icon: Icons.build_circle_outlined,
+                color: const Color(0xFFB45309),
+                title: 'تصدير بلاغات الصيانة',
+                subtitle: 'ملف Excel مستقل لبلاغات الصيانة',
+                onTap: _busy ? null : () => _run(() async {
+                  final path = await app.exportTicketsExcel();
+                  if (!mounted) return;
+                  setState(() => _status = path);
+                  _showSnackBar(SnackBar(
+                    content: Text(path != null && !path.startsWith('خطأ') ? 'تم تصدير بلاغات الصيانة' : path ?? 'فشل التصدير'),
+                  ));
+                }),
+              ),
+              _ActionTile(
+                icon: Icons.fact_check_outlined,
+                color: const Color(0xFF64748B),
+                title: 'تصدير سجل التدقيق',
+                subtitle: 'ملف Excel مستقل لتوثيق عمليات المستخدمين',
+                onTap: _busy ? null : () => _run(() async {
+                  final path = await app.exportAuditLogsExcel();
+                  if (!mounted) return;
+                  setState(() => _status = path);
+                  _showSnackBar(SnackBar(
+                    content: Text(path != null && !path.startsWith('خطأ') ? 'تم تصدير سجل التدقيق' : path ?? 'فشل التصدير'),
+                  ));
+                }),
+              ),
+
+              _ActionTile(
                 icon: Icons.summarize_rounded,
                 color: AppTheme.primary,
                 title: 'تقرير Excel شامل',
