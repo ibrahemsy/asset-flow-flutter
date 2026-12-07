@@ -24,6 +24,16 @@ class LocalApprovalService {
     'network_switches': {'switch_number','name','ports_count','data_json'},
   };
 
+  static const Map<String, Set<String>> _requiredColumns = {
+    'devices': {'name'},
+    'custody_cards': {'card_number','employee_name','status'},
+    'movements': {'type','date'},
+    'maintenance_tickets': {'status','report_date'},
+    'phone_directory': {'phone_number','employee_name'},
+    'telecom_networks': {'name'},
+    'network_switches': {'switch_number','name','ports_count'},
+  };
+
   Future<String> submit({
     required String actorId,
     required String actorUsername,
@@ -38,8 +48,20 @@ class LocalApprovalService {
     if (action != 'upsert' && action != 'delete') {
       throw ArgumentError('نوع الطلب غير صالح.');
     }
-    if (action == 'upsert' && (values.isEmpty || values.keys.any((k) => !allowed.contains(k)))) {
-      throw ArgumentError('بيانات الطلب تحتوي حقولاً غير مسموح بها أو فارغة.');
+    if (action == 'upsert') {
+      if (values.isEmpty || values.keys.any((k) => !allowed.contains(k))) {
+        throw ArgumentError('بيانات الطلب تحتوي حقولاً غير مسموح بها أو فارغة.');
+      }
+      final required = _requiredColumns[table] ?? const <String>{};
+      for (final column in required) {
+        final value = values[column];
+        if (value == null || value.toString().trim().isEmpty) {
+          throw ArgumentError('الحقل المطلوب غير موجود: $column');
+        }
+      }
+      if (table == 'network_switches' && (values['ports_count'] is! int || (values['ports_count'] as int) < 1)) {
+        throw ArgumentError('عدد منافذ السويتش يجب أن يكون عدداً صحيحاً موجباً.');
+      }
     }
     if (entityId.trim().isEmpty) throw ArgumentError('معرّف السجل مطلوب.');
     final db = await _database.database;
@@ -95,6 +117,7 @@ class LocalApprovalService {
       final payload = jsonDecode(request['data_json']?.toString() ?? '{}');
       if (payload is! Map) throw StateError('بيانات الطلب تالفة.');
       final table = request['entity_type']?.toString() ?? '';
+      if (payload['table'] != table) throw StateError('نوع السجل في حمولة الطلب لا يطابق سجل الموافقات.');
       final allowed = _columns[table];
       if (allowed == null) throw StateError('نوع السجل في الطلب غير مسموح.');
       final action = payload['action']?.toString();
