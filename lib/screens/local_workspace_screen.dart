@@ -26,6 +26,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   String? _error;
   List<Map<String,Object?>> _devices = [], _cards = [], _moves = [], _tickets = [], _phones = [], _networks = [], _switches = [], _requests = [];
   bool get _admin => widget.user.isAdministrator;
+  bool get _canWrite => widget.user.role == 'director' || widget.user.role == 'technician';
 
   @override
   void initState() { super.initState(); _reload(); }
@@ -145,7 +146,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         const VerticalDivider(width:1),
         Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_error!=null?Center(child:Text('خطأ: $_error')):_body(tabs.length)),
       ]),
-      floatingActionButton:_tab>=1&&_tab<=7?FloatingActionButton.extended(
+      floatingActionButton:_canWrite&&_tab>=1&&_tab<=7?FloatingActionButton.extended(
         onPressed:(){
           switch(_tab){
             case 1:_editDevice();break;
@@ -204,7 +205,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),
         title:Text(name.toString()),
         subtitle:detail.isEmpty?null:Text(detail),
-        trailing:editable?PopupMenuButton<String>(onSelected:(v)async{
+        trailing:editable&&_canWrite?PopupMenuButton<String>(onSelected:(v)async{
           if(v=='edit'){if(table=='devices')_editDevice(r);else _editGeneric(table,_fieldsFor(table),r);}
           if(v=='delete'){if(table=='devices')_deleteDevice(r);else _deleteGeneric(table,r);}
           if(v=='attach'&&table=='devices'){
