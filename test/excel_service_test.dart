@@ -152,8 +152,15 @@ void main() {
       expect(imported.items.single.serialNumber, original.serialNumber);
       expect(imported.items.single.barcode, original.barcode);
       expect(imported.items.single.faultDescription, original.faultDescription);
+      expect(imported.items.single.stationOrDept, original.stationOrDept);
+      expect(imported.items.single.reportDate, original.reportDate);
       expect(imported.items.single.priority, original.priority);
+      expect(imported.items.single.assignedTech, original.assignedTech);
+      expect(imported.items.single.actionsTaken, original.actionsTaken);
+      expect(imported.items.single.sparePartsUsed, original.sparePartsUsed);
+      expect(imported.items.single.resolutionDate, original.resolutionDate);
       expect(imported.items.single.status, original.status);
+      expect(imported.items.single.createdAt, original.createdAt);
     });
 
     test('preserves the linked device ID from movement Excel rows', () {
