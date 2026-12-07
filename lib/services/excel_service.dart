@@ -203,8 +203,8 @@ class ExcelService {
     return _saveAndShare(excel, filename ?? 'تقرير_بطاقات_العهدة_${_dateStamp()}.xlsx');
   }
 
-  /// تصدير الحركات
-  Future<String?> exportMovements(List<Movement> movements, {String? filename}) async {
+  /// إنشاء مصنف الحركات محلياً مع الحفاظ على معرف الجهاز المرتبط.
+  Uint8List buildMovementsWorkbookBytes(List<Movement> movements) {
     final excel = Excel.createExcel();
     final sheet = excel['سجل الحركات'];
     excel.delete('Sheet1');
@@ -225,33 +225,45 @@ class ExcelService {
       'ملاحظات',
     ];
     for (var i = 0; i < headers.length; i++) {
-      sheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0)).value = TextCellValue(headers[i]);
+      sheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0)).value =
+          TextCellValue(headers[i]);
     }
 
     for (var i = 0; i < movements.length; i++) {
-      final m = movements[i];
+      final movement = movements[i];
       final values = [
-        m.id,
-        m.deviceId,
-        m.referenceNumber,
-        m.type.labelAr,
-        m.deviceName,
-        m.serialNumber,
-        m.barcode ?? '',
-        m.fromEntity,
-        m.toEntity,
-        m.executorName,
-        m.date,
-        m.reason,
-        m.notes ?? '',
+        movement.id,
+        movement.deviceId,
+        movement.referenceNumber,
+        movement.type.labelAr,
+        movement.deviceName,
+        movement.serialNumber,
+        movement.barcode ?? '',
+        movement.fromEntity,
+        movement.toEntity,
+        movement.executorName,
+        movement.date,
+        movement.reason,
+        movement.notes ?? '',
       ];
-      for (var c = 0; c < values.length; c++) {
-        sheet.cell(CellIndex.indexByColumnRow(columnIndex: c, rowIndex: i + 1)).value =
-            TextCellValue(values[c]);
+      for (var column = 0; column < values.length; column++) {
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: i + 1)).value =
+            TextCellValue(values[column]);
       }
     }
 
-    return _saveAndShare(excel, filename ?? 'تقرير_الحركات_${_dateStamp()}.xlsx');
+    final bytes = excel.encode();
+    if (bytes == null) throw StateError('تعذر إنشاء ملف الحركات');
+    return Uint8List.fromList(bytes);
+  }
+
+  /// تصدير الحركات مع الاحتفاظ بمعرف الجهاز حتى يمكن استيراد الربط لاحقاً.
+  Future<String?> exportMovements(List<Movement> movements, {String? filename}) async {
+    final bytes = buildMovementsWorkbookBytes(movements);
+    return _saveAndShare(
+      Excel.decodeBytes(bytes),
+      filename ?? 'تقرير_الحركات_${_dateStamp()}.xlsx',
+    );
   }
 
   /// تصدير بلاغات الصيانة
