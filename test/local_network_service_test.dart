@@ -51,6 +51,33 @@ void main() {
     if (await temp.exists()) await temp.delete(recursive: true);
   });
 
+  test('creates a standalone port register and later assigns a device', () async {
+    final created = await network.ensurePortsForSwitch(
+      switchId: 'switch-1',
+      actorId: admin.id,
+      username: admin.username,
+    );
+    expect(created, 8);
+    expect(await network.assignments(), hasLength(8));
+    expect(await network.ensurePortsForSwitch(
+      switchId: 'switch-1',
+      actorId: admin.id,
+      username: admin.username,
+    ), 0);
+
+    await network.assignDevice(
+      switchId: 'switch-1',
+      portNumber: 5,
+      deviceId: 'device-1',
+      actorId: admin.id,
+      username: admin.username,
+    );
+    final port = (await network.assignments())
+        .singleWhere((row) => row['port_number'] == 5);
+    expect(port['device_id'], 'device-1');
+    expect(await network.assignments(), hasLength(8));
+  });
+
   test('assigns an existing device to a valid switch port', () async {
     await network.assignDevice(
       switchId: 'switch-1',
