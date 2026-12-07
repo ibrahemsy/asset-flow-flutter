@@ -24,7 +24,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   int _tab = 0;
   bool _loading = true;
   String? _error;
-  List<Map<String,Object?>> _devices = [], _cards = [], _moves = [], _tickets = [], _phones = [], _networks = [], _switches = [], _requests = [];
+  List<Map<String,Object?>> _devices = [], _cards = [], _moves = [], _tickets = [], _phones = [], _networks = [], _switches = [], _requests = [], _auditLogs = [];
   bool get _admin => widget.user.isAdministrator;
   bool get _canWrite => widget.user.role == 'director' || widget.user.role == 'technician';
 
@@ -33,8 +33,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   Future<void> _reload() async {
     setState(() { _loading = true; _error = null; });
     try {
-      final values = await Future.wait([_repo.all('devices'), _repo.all('custody_cards'), _repo.all('movements'), _repo.all('maintenance_tickets'), _repo.all('phone_directory'), _repo.all('telecom_networks'), _repo.all('network_switches'), _repo.all('pending_requests')]);
-      if (mounted) setState(() { _devices=values[0]; _cards=values[1]; _moves=values[2]; _tickets=values[3]; _phones=values[4]; _networks=values[5]; _switches=values[6]; _requests=values[7]; });
+      final values = await Future.wait([_repo.all('devices'), _repo.all('custody_cards'), _repo.all('movements'), _repo.all('maintenance_tickets'), _repo.all('phone_directory'), _repo.all('telecom_networks'), _repo.all('network_switches'), _repo.all('pending_requests'), _repo.auditLogs()]);
+      if (mounted) setState(() { _devices=values[0]; _cards=values[1]; _moves=values[2]; _tickets=values[3]; _phones=values[4]; _networks=values[5]; _switches=values[6]; _requests=values[7]; _auditLogs=values[8]; });
     } catch(e) { if(mounted) setState(()=>_error=e.toString()); }
     finally { if(mounted) setState(()=>_loading=false); }
   }
@@ -124,6 +124,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       (title:'السويتشات',icon:Icons.settings_ethernet),
       (title:'منافذ السويتشات',icon:Icons.cable_outlined),
       (title:'إدارة العهدة',icon:Icons.assignment_turned_in_outlined),
+      if(_admin)(title:'سجل التدقيق',icon:Icons.history),
       if(_admin)(title:'طلبات الموافقة',icon:Icons.approval_outlined),
       if(_admin)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
     ];
@@ -180,8 +181,9 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_tab==7)return _list('السويتشات',_switches,table:'network_switches',editable:true);
     if(_tab==8)return LocalNetworkPortsScreen(user:widget.user);
     if(_tab==9)return LocalCustodyScreen(user:widget.user);
-    if(_admin&&_tab==10)return _list('طلبات الموافقة',_requests,table:'pending_requests',editable:true);
-    if(_admin&&_tab==11)return LocalUserAdministrationScreen(administrator:widget.user);
+    if(_admin&&_tab==10)return _list('سجل التدقيق',_auditLogs,table:'audit_logs');
+    if(_admin&&_tab==11)return _list('طلبات الموافقة',_requests,table:'pending_requests',editable:true);
+    if(_admin&&_tab==12)return LocalUserAdministrationScreen(administrator:widget.user);
     return const Center(child:Text('القسم غير متاح'));
   }
   Map<String,String> _fieldsFor(String table){
@@ -199,8 +201,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   Widget _list(String title,List<Map<String,Object?>> rows,{required String table,bool editable=false})=>Column(children:[
     Padding(padding:const EdgeInsets.all(20),child:Row(children:[Expanded(child:Text(title,style:Theme.of(context).textTheme.headlineSmall)),if(editable)Text('${rows.length} سجل')])),
     Expanded(child:rows.isEmpty?const Center(child:Text('لا توجد سجلات بعد.')):ListView.separated(itemCount:rows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
-      final r=rows[i];final name=r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??'سجل';
-      final detail=[r['asset_number'],r['barcode'],r['location'],r['status']].where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
+      final r=rows[i];final name=r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??r['action']??'سجل';
+      final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
       return ListTile(
         leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),
         title:Text(name.toString()),
