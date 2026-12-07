@@ -18,9 +18,7 @@ dependencies:
   archive: ^3.6.1
 
 
-  # Backend removal is staged after all screens/services are migrated.
-  supabase_flutter: ^2.8.0
-
+  # Local-only release: no Supabase, Firebase, or cloud database dependencies.
   # Local Windows database
   sqflite_common_ffi: ^2.3.6
   path: ^1.9.0
