@@ -121,10 +121,17 @@ class LocalNetworkService {
     await db.transaction((txn)async{
       final rows=await txn.query('network_switch_ports',where:'id=?',whereArgs:[id],limit:1);
       if(rows.isEmpty)return;
-      await txn.delete('network_switch_ports',where:'id=?',whereArgs:[id]);
+      final deviceId = rows.first['device_id'];
+      if (deviceId == null) return;
+      await txn.update(
+        'network_switch_ports',
+        {'device_id': null},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
       await txn.insert('audit_logs',{
         'id':_uuid.v4(),'user_id':actorId,'username':username,'action':'unassign_port',
-        'entity_type':'network_switch_ports','entity_id':rows.first['device_id'],
+        'entity_type':'network_switch_ports','entity_id':deviceId,
         'details_json':'{}','created_at':DateTime.now().toUtc().toIso8601String(),
       });
     });
