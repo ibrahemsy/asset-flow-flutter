@@ -15,6 +15,7 @@ class LocalFirstAdminScreen extends StatefulWidget {
 
 class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _displayNameFocus = FocusNode(debugLabel: 'first-admin-display-name');
   final _username = TextEditingController();
   final _displayName = TextEditingController();
   final _password = TextEditingController();
@@ -24,11 +25,20 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
   bool _hidePassword = true;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _displayNameFocus.requestFocus();
+    });
+  }
+
+  @override
   void dispose() {
     _username.dispose();
     _displayName.dispose();
     _password.dispose();
     _confirmPassword.dispose();
+    _displayNameFocus.dispose();
     super.dispose();
   }
 
@@ -88,6 +98,7 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
                         const SizedBox(height: 24),
                         TextFormField(
                           controller: _displayName,
+                          focusNode: _displayNameFocus,
                           autofocus: true,
                           textInputAction: TextInputAction.next,
                           decoration: const InputDecoration(
