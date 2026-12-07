@@ -51,6 +51,25 @@ void main() {
     if (await temp.exists()) await temp.delete(recursive: true);
   });
 
+  test('rejects read-only users from changing the switch port registry', () async {
+    final viewer = await LocalAuthService(database: database).createUser(
+      username: 'network.viewer',
+      displayName: 'Read Only Viewer',
+      password: 'Viewer-Password-123',
+      role: 'viewer',
+      actingAdministratorId: admin.id,
+    );
+    await expectLater(
+      network.ensurePortsForSwitch(
+        switchId: 'switch-1',
+        actorId: viewer.id,
+        username: viewer.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(await network.assignments(), isEmpty);
+  });
+
   test('creates a standalone port register and later assigns a device', () async {
     final created = await network.ensurePortsForSwitch(
       switchId: 'switch-1',
