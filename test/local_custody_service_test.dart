@@ -47,6 +47,27 @@ void main() {
     expect((await custody.documentItems((await custody.documents()).single['id'].toString())).length,2);
   });
 
+  test('normalizes custodian names consistently across handover and transfer',() async {
+    await custody.handover(employee:'  أحمد محمد  ',deviceIds:['device-1'],
+      actorId:admin.id,actorUsername:admin.username);
+    var row=(await (await database.database).query('devices',
+      where:'id=?',whereArgs:['device-1'])).single;
+    expect(row['assigned_employee'],'أحمد محمد');
+
+    var document=(await custody.documents()).first;
+    expect(document['employee_to'],'أحمد محمد');
+    expect(document['received_by'],'أحمد محمد');
+
+    await custody.transfer(fromEmployee:' أحمد محمد ',toEmployee:' سارة علي  ',
+      deviceIds:['device-1'],actorId:admin.id,actorUsername:admin.username);
+    row=(await (await database.database).query('devices',
+      where:'id=?',whereArgs:['device-1'])).single;
+    expect(row['assigned_employee'],'سارة علي');
+    document=(await custody.documents()).first;
+    expect(document['employee_from'],'أحمد محمد');
+    expect(document['employee_to'],'سارة علي');
+  });
+
   test('return and transfer update current custodian and retain movement history',() async {
     await custody.handover(employee:'أحمد محمد',deviceIds:['device-1'],
       actorId:admin.id,actorUsername:admin.username);
