@@ -1,0 +1,122 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
+import '../services/local_auth_service.dart';
+import '../services/local_repository.dart';
+import 'local_user_administration_screen.dart';
+
+class LocalWorkspaceScreen extends StatefulWidget {
+  const LocalWorkspaceScreen({super.key, required this.user, required this.onLogout});
+  final LocalUser user;
+  final VoidCallback onLogout;
+  @override
+  State<LocalWorkspaceScreen> createState() => _LocalWorkspaceScreenState();
+}
+class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
+  final _repo = LocalRepository();
+  final _uuid = const Uuid();
+  int _tab = 0;
+  bool _loading = true;
+  String? _error;
+  List<Map<String,Object?>> _devices = [], _cards = [], _moves = [], _tickets = [];
+  bool get _admin => widget.user.isAdministrator;
+
+  @override
+  void initState() { super.initState(); _reload(); }
+  Future<void> _reload() async {
+    setState(() { _loading = true; _error = null; });
+    try {
+      final values = await Future.wait([_repo.all('devices'), _repo.all('custody_cards'), _repo.all('movements'), _repo.all('maintenance_tickets')]);
+      if (mounted) setState(() { _devices=values[0]; _cards=values[1]; _moves=values[2]; _tickets=values[3]; });
+    } catch(e) { if(mounted) setState(()=>_error=e.toString()); }
+    finally { if(mounted) setState(()=>_loading=false); }
+  }
+  void _msg(String s) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s))); }
+  String? _nullIfEmpty(String s) => s.trim().isEmpty ? null : s.trim();
+
+  Future<void> _editDevice([Map<String,Object?>? row]) async {
+    final fields = <String,TextEditingController>{
+      'name':TextEditingController(text:row?['name']?.toString()??''),
+      'asset_number':TextEditingController(text:row?['asset_number']?.toString()??''),
+      'barcode':TextEditingController(text:row?['barcode']?.toString()??''),
+      'serial_number':TextEditingController(text:row?['serial_number']?.toString()??''),
+      'category':TextEditingController(text:row?['category']?.toString()??''),
+      'location':TextEditingController(text:row?['location']?.toString()??''),
+      'assigned_employee':TextEditingController(text:row?['assigned_employee']?.toString()??''),
+      'status':TextEditingController(text:row?['status']?.toString()??'متاح'),
+    };
+    const labels={'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود / قارئ USB','serial_number':'الرقم التسلسلي','category':'الفئة','location':'الموقع / الطابق','assigned_employee':'المستلم','status':'الحالة'};
+    final form=GlobalKey<FormState>();
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text(row==null?'إضافة أصل':'تعديل أصل'),
+      content:SizedBox(width:460,child:SingleChildScrollView(child:Form(key:form,child:Column(mainAxisSize:MainAxisSize.min,children:fields.entries.map((e)=>Padding(
+        padding:const EdgeInsets.only(bottom:10),
+        child:TextFormField(controller:e.value, textInputAction:TextInputAction.next, decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()), validator:e.key=='name'?(v)=>(v?.trim().isEmpty??true)?'اسم الأصل مطلوب':null:null),
+      )).toList())))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('حفظ'))],
+    ));
+    if(ok==true) {
+      try {
+        await _repo.save('devices',id:row?['id']?.toString()??_uuid.v4(),actorId:widget.user.id,actorUsername:widget.user.username,values:{
+          for(final e in fields.entries)e.key:e.key=='name'?e.value.text.trim():_nullIfEmpty(e.value.text),
+          'data_json':jsonEncode({'origin':'windows_local'}),
+        });
+        _msg('تم حفظ الأصل في SQLite على هذا الجهاز.'); await _reload();
+      } catch(e) {_msg('فشل الحفظ: $e');}
+    }
+    for(final c in fields.values){c.dispose();}
+  }
+  Future<void> _deleteDevice(Map<String,Object?> row) async {
+    final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('حذف الأصل'),content:Text('هل تريد حذف ${row['name']}؟'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
+    if(yes!=true)return;
+    try{await _repo.delete('devices',id:row['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);await _reload();_msg('تم الحذف.');}catch(e){_msg('تعذر الحذف: $e');}
+  }
+  @override
+  Widget build(BuildContext context) {
+    final tabs=<({String title,IconData icon})>[
+      (title:'الرئيسية',icon:Icons.dashboard_outlined),
+      (title:'الأصول والأجهزة',icon:Icons.devices_outlined),
+      (title:'العهد',icon:Icons.assignment_ind_outlined),
+      (title:'الحركات',icon:Icons.swap_horiz),
+      (title:'الصيانة',icon:Icons.build_outlined),
+      if(_admin)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
+    ];
+    return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
+      appBar:AppBar(title:const Text('نظام إدارة الأصول والعهدة'),actions:[
+        IconButton(onPressed:_reload,tooltip:'تحديث',icon:const Icon(Icons.refresh)),
+        PopupMenuButton<String>(onSelected:(v){if(v=='logout')widget.onLogout();},itemBuilder:(_)=>[PopupMenuItem(enabled:false,child:Text('${widget.user.displayName} — ${widget.user.username}')),const PopupMenuItem(value:'logout',child:Text('تسجيل الخروج'))]),
+      ]),
+      body:Row(children:[
+        NavigationRail(selectedIndex:_tab,onDestinationSelected:(i)=>setState(()=>_tab=i),labelType:NavigationRailLabelType.all,destinations:tabs.map((t)=>NavigationRailDestination(icon:Icon(t.icon),label:Text(t.title))).toList()),
+        const VerticalDivider(width:1),
+        Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_error!=null?Center(child:Text('خطأ: $_error')):_body(tabs.length)),
+      ]),
+      floatingActionButton:_tab==1?FloatingActionButton.extended(onPressed:()=>_editDevice(),icon:const Icon(Icons.add),label:const Text('إضافة أصل')):null,
+    ));
+  }
+  Widget _body(int tabCount) {
+    if(_tab==0)return ListView(padding:const EdgeInsets.all(24),children:[
+      Text('مرحباً ${widget.user.displayName}',style:Theme.of(context).textTheme.headlineSmall),
+      const SizedBox(height:8),const Text('نسخة محلية بالكامل. البيانات تحفظ على هذا الكمبيوتر ولا يتطلب تشغيلها اتصالاً بالإنترنت.'),
+      const SizedBox(height:20),Wrap(spacing:12,runSpacing:12,children:[
+        _stat('الأصول',_devices.length,Icons.devices),_stat('العهد',_cards.length,Icons.assignment_ind),_stat('الحركات',_moves.length,Icons.swap_horiz),_stat('الصيانة',_tickets.length,Icons.build),
+      ]),
+      const SizedBox(height:24),const Card(child:Padding(padding:EdgeInsets.all(18),child:Text('حقوق النشر والنسخ © 2026 إبراهيم زينب\nوزارة الطوارئ وإدارة الكوارث — المركز الوطني للأرصاد الجوية — دائرة الاتصالات وتقانة المعلومات\nذكر الجهات للتعريف فقط ولا يعني اعتماداً رسمياً.'))),
+    ]);
+    if(_tab==1)return _list('الأصول والأجهزة',_devices,editable:true);
+    if(_tab==2)return _list('العهد',_cards);
+    if(_tab==3)return _list('الحركات',_moves);
+    if(_tab==4)return _list('الصيانة',_tickets);
+    if(_admin&&_tab==5)return LocalUserAdministrationScreen(administrator:widget.user);
+    return const Center(child:Text('القسم غير متاح'));
+  }
+  Widget _stat(String label,int count,IconData icon)=>SizedBox(width:210,child:Card(child:Padding(padding:const EdgeInsets.all(18),child:Row(children:[Icon(icon,size:30),const SizedBox(width:12),Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('$count',style:Theme.of(context).textTheme.headlineMedium),Text(label)])]))));
+  Widget _list(String title,List<Map<String,Object?>> rows,{bool editable=false})=>Column(children:[
+    Padding(padding:const EdgeInsets.all(20),child:Row(children:[Expanded(child:Text(title,style:Theme.of(context).textTheme.headlineSmall)),if(editable)Text('${rows.length} سجل')])),
+    Expanded(child:rows.isEmpty?const Center(child:Text('لا توجد سجلات بعد.')):ListView.separated(itemCount:rows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
+      final r=rows[i];final name=r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??'سجل';
+      final detail=[r['asset_number'],r['barcode'],r['location'],r['status']].where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
+      return ListTile(leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),title:Text(name.toString()),subtitle:detail.isEmpty?null:Text(detail),trailing:editable?PopupMenuButton<String>(onSelected:(v){if(v=='edit')_editDevice(r);if(v=='delete')_deleteDevice(r);},itemBuilder:(_)=>const[PopupMenuItem(value:'edit',child:Text('تعديل')),PopupMenuItem(value:'delete',child:Text('حذف'))]):null);
+    })),
+  ]);
+}
