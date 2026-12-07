@@ -13,6 +13,10 @@ class LocalCustodyService {
     final db=await _database.database;
     return db.query('custody_documents',orderBy:'created_at DESC');
   }
+  Future<List<Map<String,Object?>>> documentItems(String documentId) async {
+    final db=await _database.database;
+    return db.query('custody_document_items',where:'document_id = ?',whereArgs:[documentId],orderBy:'rowid');
+  }
   Future<List<Map<String,Object?>>> devices() async {
     final db=await _database.database;
     return db.query('devices',orderBy:'name COLLATE NOCASE');
