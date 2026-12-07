@@ -90,13 +90,29 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
               mainAxisSize:MainAxisSize.min,
               children:fields.entries.map((e)=>Padding(
                 padding:const EdgeInsets.only(bottom:10),
-                child:TextFormField(
-                  controller:e.value,
-                  keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
-                  textInputAction:TextInputAction.next,
-                  decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
-                  validator:(v)=>(v?.trim().isEmpty??true)?'هذا الحقل مطلوب':null,
-                ),
+                child:e.key=='device_id'
+                    ? DropdownButtonFormField<String>(
+                        value:_devices.any((device)=>device['id']?.toString()==e.value.text)
+                            ? e.value.text
+                            : null,
+                        decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
+                        items:_devices.map((device)=>DropdownMenuItem<String>(
+                          value:device['id'].toString(),
+                          child:Text(
+                            '${device['name'] ?? 'جهاز'} • ${device['asset_number'] ?? device['id']}',
+                            overflow:TextOverflow.ellipsis,
+                          ),
+                        )).toList(),
+                        onChanged:(value)=>e.value.text=value??'',
+                        validator:(value)=>(value?.isEmpty??true)?'يرجى اختيار الجهاز':null,
+                      )
+                    : TextFormField(
+                        controller:e.value,
+                        keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
+                        textInputAction:TextInputAction.next,
+                        decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
+                        validator:(v)=>(v?.trim().isEmpty??true)?'هذا الحقل مطلوب':null,
+                      ),
               )).toList(),
             ),
           ),
