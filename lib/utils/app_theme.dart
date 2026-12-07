@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
   static const Color primary = Color(0xFF1E40AF);
@@ -34,7 +33,8 @@ class AppTheme {
         surface: surface,
         error: danger,
       ),
-      textTheme: GoogleFonts.cairoTextTheme().apply(
+      textTheme: ThemeData.light().textTheme.apply(
+        fontFamily: 'Segoe UI',
         bodyColor: textPrimary,
         displayColor: textPrimary,
       ),
@@ -48,7 +48,8 @@ class AppTheme {
         foregroundColor: Colors.white,
         elevation: 0,
         centerTitle: false,
-        titleTextStyle: GoogleFonts.cairo(
+        titleTextStyle: const TextStyle(
+          fontFamily: 'Segoe UI',
           fontSize: 18,
           fontWeight: FontWeight.bold,
           color: Colors.white,
@@ -69,7 +70,7 @@ class AppTheme {
           foregroundColor: Colors.white,
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 15),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          textStyle: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 15),
+          textStyle: const TextStyle(fontFamily: 'Segoe UI', fontWeight: FontWeight.bold, fontSize: 15),
           elevation: 0,
         ),
       ),
@@ -79,7 +80,7 @@ class AppTheme {
           side: const BorderSide(color: Color(0xFFB8C8E4)),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          textStyle: GoogleFonts.cairo(fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(fontFamily: 'Segoe UI', fontWeight: FontWeight.w600),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -101,11 +102,11 @@ class AppTheme {
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: danger, width: 2),
         ),
-        labelStyle: GoogleFonts.cairo(color: textSecondary, fontSize: 13),
-        floatingLabelStyle: GoogleFonts.cairo(color: primary, fontWeight: FontWeight.w600),
-        hintStyle: GoogleFonts.cairo(color: textSecondary.withOpacity(0.8), fontSize: 13),
-        helperStyle: GoogleFonts.cairo(color: textSecondary, fontSize: 11),
-        errorStyle: GoogleFonts.cairo(color: danger, fontSize: 11),
+        labelStyle: const TextStyle(fontFamily: 'Segoe UI', color: textSecondary, fontSize: 13),
+        floatingLabelStyle: const TextStyle(fontFamily: 'Segoe UI', color: primary, fontWeight: FontWeight.w600),
+        hintStyle: TextStyle(fontFamily: 'Segoe UI', color: textSecondary.withOpacity(0.8), fontSize: 13),
+        helperStyle: const TextStyle(fontFamily: 'Segoe UI', color: textSecondary, fontSize: 11),
+        errorStyle: const TextStyle(fontFamily: 'Segoe UI', color: danger, fontSize: 11),
         prefixIconColor: textSecondary,
         suffixIconColor: textSecondary,
       ),
@@ -118,7 +119,8 @@ class AppTheme {
         indicatorColor: const Color(0xFFE0E9FF),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
-          return GoogleFonts.cairo(
+          return TextStyle(
+            fontFamily: 'Segoe UI',
             fontSize: 11,
             fontWeight: selected ? FontWeight.bold : FontWeight.normal,
             color: selected ? primary : textSecondary,
@@ -130,13 +132,13 @@ class AppTheme {
         selectedItemColor: primary,
         unselectedItemColor: textSecondary,
         type: BottomNavigationBarType.fixed,
-        selectedLabelStyle: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold),
-        unselectedLabelStyle: GoogleFonts.cairo(fontSize: 10),
+        selectedLabelStyle: const TextStyle(fontFamily: 'Segoe UI', fontSize: 11, fontWeight: FontWeight.bold),
+        unselectedLabelStyle: const TextStyle(fontFamily: 'Segoe UI', fontSize: 10),
       ),
       drawerTheme: const DrawerThemeData(backgroundColor: Colors.white),
       chipTheme: ChipThemeData(
         backgroundColor: const Color(0xFFE8EEFF),
-        labelStyle: GoogleFonts.cairo(fontSize: 12, color: primary),
+        labelStyle: const TextStyle(fontFamily: 'Segoe UI', fontSize: 12, color: primary),
         padding: const EdgeInsets.symmetric(horizontal: 8),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
@@ -144,7 +146,7 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        contentTextStyle: GoogleFonts.cairo(color: Colors.white),
+        contentTextStyle: const TextStyle(fontFamily: 'Segoe UI', color: Colors.white),
       ),
     );
   }
