@@ -116,6 +116,10 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       (title:'العهد',icon:Icons.assignment_ind_outlined),
       (title:'الحركات',icon:Icons.swap_horiz),
       (title:'الصيانة',icon:Icons.build_outlined),
+      (title:'دليل الهواتف',icon:Icons.contact_phone_outlined),
+      (title:'الشبكات',icon:Icons.settings_input_antenna),
+      (title:'السويتشات',icon:Icons.settings_ethernet),
+      if(_admin)(title:'طلبات الموافقة',icon:Icons.approval_outlined),
       if(_admin)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
     ];
     return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
@@ -137,14 +141,20 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         const VerticalDivider(width:1),
         Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_error!=null?Center(child:Text('خطأ: $_error')):_body(tabs.length)),
       ]),
-      floatingActionButton:_tab>=1&&_tab<=4?FloatingActionButton.extended(
-        onPressed:()=>_tab==1?_editDevice():_editGeneric(
-          _tab==2?'custody_cards':_tab==3?'movements':'maintenance_tickets',
-          _tab==2?{'card_number':'رقم بطاقة العهدة','employee_name':'اسم الموظف','status':'الحالة'}:
-          _tab==3?{'reference_number':'رقم الحركة','type':'نوع الحركة','date':'التاريخ'}:
-          {'ticket_number':'رقم طلب الصيانة','status':'الحالة','report_date':'تاريخ البلاغ'},
-        ),
-        icon:const Icon(Icons.add),label:Text(_tab==1?'إضافة أصل':'إضافة سجل')):null,
+      floatingActionButton:_tab>=1&&_tab<=8?FloatingActionButton.extended(
+        onPressed:(){
+          switch(_tab){
+            case 1:_editDevice();break;
+            case 2:_editGeneric('custody_cards',_fieldsFor('custody_cards'));break;
+            case 3:_editGeneric('movements',_fieldsFor('movements'));break;
+            case 4:_editGeneric('maintenance_tickets',_fieldsFor('maintenance_tickets'));break;
+            case 5:_editGeneric('phone_directory',_fieldsFor('phone_directory'));break;
+            case 6:_editGeneric('telecom_networks',_fieldsFor('telecom_networks'));break;
+            case 7:_editGeneric('network_switches',_fieldsFor('network_switches'));break;
+            case 8:_editGeneric('pending_requests',_fieldsFor('pending_requests'));break;
+          }
+        },
+        icon:const Icon(Icons.add),label:const Text('إضافة سجل')):null,
     ));
   }
   Widget _body(int tabCount) {
@@ -160,7 +170,11 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_tab==2)return _list('العهد',_cards,table:'custody_cards',editable:true);
     if(_tab==3)return _list('الحركات',_moves,table:'movements',editable:true);
     if(_tab==4)return _list('الصيانة',_tickets,table:'maintenance_tickets',editable:true);
-    if(_admin&&_tab==5)return LocalUserAdministrationScreen(administrator:widget.user);
+    if(_tab==5)return _list('دليل الهواتف',_phones,table:'phone_directory',editable:true);
+    if(_tab==6)return _list('الشبكات',_networks,table:'telecom_networks',editable:true);
+    if(_tab==7)return _list('السويتشات',_switches,table:'network_switches',editable:true);
+    if(_admin&&_tab==8)return _list('طلبات الموافقة',_requests,table:'pending_requests',editable:true);
+    if(_admin&&_tab==9)return LocalUserAdministrationScreen(administrator:widget.user);
     return const Center(child:Text('القسم غير متاح'));
   }
   Map<String,String> _fieldsFor(String table){
