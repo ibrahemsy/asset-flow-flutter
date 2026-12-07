@@ -18,7 +18,7 @@ The target is a Windows desktop application whose operational data remains on th
 - Custody schema v3 adds numbered custody documents and per-device document lines, with a migration from earlier local database versions.
 - Local custody workflows now support multi-device handover, partial or full return, employee-to-employee transfer, and device replacement. Each operation validates current ownership/availability and atomically updates device assignment, document items, movement history, and audit log.
 - A custody workspace screen lists documents, previews their contents, and exports a self-contained Arabic RTL HTML print form with device identifiers, condition/accessories, notes, and printed signature lines.
-- Local repository boundary allow-lists tables/columns, wraps writes and audit events in transactions, and uses parameterized values.
+- Local repository boundary allow-lists tables/columns, verifies active operator identity and role on every write/delete, restricts approval records to directors, wraps writes and audit events in transactions, and uses parameterized values. Network-port mutation services independently enforce active director/technician roles.
 
 ## Not yet complete
 
