@@ -31,9 +31,12 @@ class LocalDatabase {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
 
-    final supportDirectory = await getApplicationSupportDirectory();
     final filePath = _databasePathOverride ??
-        p.join(supportDirectory.path, 'data', 'asset_flow.sqlite3');
+        p.join(
+          (await getApplicationSupportDirectory()).path,
+          'data',
+          'asset_flow.sqlite3',
+        );
     final dataDirectory = Directory(p.dirname(filePath));
     if (!await dataDirectory.exists()) {
       await dataDirectory.create(recursive: true);
