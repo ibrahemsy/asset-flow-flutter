@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../utils/app_theme.dart';
 import '../utils/app_icons.dart';
+import '../utils/on_screen_keyboard.dart';
 import 'dashboard_screen.dart';
 import 'devices_screen.dart';
 import 'custody_screen.dart';
@@ -102,6 +103,21 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                 ),
               ),
+            // لوحة مفاتيح Windows على الشاشة
+            IconButton(
+              icon: const Icon(Icons.keyboard_alt_outlined),
+              tooltip: 'لوحة المفاتيح على الشاشة',
+              onPressed: () async {
+                try {
+                  await openWindowsOnScreenKeyboard();
+                } catch (_) {
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('تعذر فتح لوحة المفاتيح على الشاشة في Windows.')),
+                  );
+                }
+              },
+            ),
             // دليل الاستخدام
             IconButton(
               icon: const Icon(Icons.menu_book_rounded),
