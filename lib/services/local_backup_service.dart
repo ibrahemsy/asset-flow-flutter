@@ -82,6 +82,7 @@ class LocalBackupService {
     final rollbackAttachments = Directory(p.join(rollbackDirectory.path, 'attachments'));
     final candidatePath = p.join(staging.path, _databaseEntry);
     var foundDatabase = false;
+    var preserveStagingForRecovery = false;
     var expandedBytes = 0;
     final seen = <String>{};
 
@@ -146,54 +147,83 @@ class LocalBackupService {
 
       await rollbackDirectory.create(recursive: true);
       final hadDatabase = await liveDatabase.exists();
-      if (hadDatabase) await liveDatabase.rename(rollbackDatabase.path);
-
+      var databaseMoved = false;
+      var hadAttachments = false;
+      var attachmentsMoved = false;
+      var attachmentsInstalled = false;
       final sidecars = <({File live, File backup})>[];
-      for (final suffix in ['-wal', '-shm']) {
-        final live = File('${liveDatabase.path}$suffix');
-        final backup = File('${rollbackDatabase.path}$suffix');
-        if (await live.exists()) {
-          await live.rename(backup.path);
-          sidecars.add((live: live, backup: backup));
-        }
-      }
-
-      final hadAttachments = await liveAttachments.exists();
-      if (hadAttachments) await liveAttachments.rename(rollbackAttachments.path);
 
       try {
+        if (hadDatabase) {
+          await liveDatabase.rename(rollbackDatabase.path);
+          databaseMoved = true;
+        }
+
+        for (final suffix in ['-wal', '-shm']) {
+          final live = File('${liveDatabase.path}$suffix');
+          final backup = File('${rollbackDatabase.path}$suffix');
+          if (await live.exists()) {
+            await live.rename(backup.path);
+            sidecars.add((live: live, backup: backup));
+          }
+        }
+
+        hadAttachments = await liveAttachments.exists();
+        if (hadAttachments) {
+          await liveAttachments.rename(rollbackAttachments.path);
+          attachmentsMoved = true;
+        }
+
         final stagedAttachments = Directory(p.join(staging.path, 'attachments'));
         if (await stagedAttachments.exists()) {
           await stagedAttachments.rename(liveAttachments.path);
         } else {
           await liveAttachments.create(recursive: true);
         }
+        attachmentsInstalled = true;
         await File(candidatePath).rename(liveDatabase.path);
-      } catch (_) {
-        if (await liveDatabase.exists()) await liveDatabase.delete();
-        if (hadDatabase && await rollbackDatabase.exists()) {
-          await rollbackDatabase.rename(liveDatabase.path);
-        }
-        for (final sidecar in sidecars.reversed) {
-          if (await sidecar.backup.exists()) {
-            await sidecar.backup.rename(sidecar.live.path);
+      } catch (restoreError) {
+        Object? rollbackError;
+        try {
+          if (await liveDatabase.exists()) await liveDatabase.delete();
+          if (databaseMoved && await rollbackDatabase.exists()) {
+            await rollbackDatabase.rename(liveDatabase.path);
           }
+          for (final sidecar in sidecars.reversed) {
+            if (await sidecar.backup.exists()) {
+              await sidecar.backup.rename(sidecar.live.path);
+            }
+          }
+          if (attachmentsInstalled && await liveAttachments.exists()) {
+            await liveAttachments.delete(recursive: true);
+          }
+          if (attachmentsMoved && await rollbackAttachments.exists()) {
+            await rollbackAttachments.rename(liveAttachments.path);
+          }
+        } catch (error) {
+          rollbackError = error;
         }
-        if (await liveAttachments.exists()) {
-          await liveAttachments.delete(recursive: true);
-        }
-        if (hadAttachments && await rollbackAttachments.exists()) {
-          await rollbackAttachments.rename(liveAttachments.path);
+
+        if (rollbackError != null) {
+          preserveStagingForRecovery = true;
+          throw StateError(
+            'فشلت الاستعادة ($restoreError)، وتعذر إكمال التراجع التلقائي '
+            '($rollbackError). احتفظنا بمجلد الاسترداد: ${staging.path}',
+          );
         }
         rethrow;
       }
 
-      await staging.delete(recursive: true);
+      // The new database and attachments are now installed. Cleanup is best
+      // effort: a cleanup error must not report a successful swap as failed.
+      try {
+        await staging.delete(recursive: true);
+      } catch (_) {}
       return true;
     } catch (_) {
       // Validation/extraction failures leave live files untouched. The staging
       // folder is disposable unless a rollback itself failed.
-      if (await staging.exists()) {
+      if (!preserveStagingForRecovery && await staging.exists()) {
         try {
           await staging.delete(recursive: true);
         } catch (_) {
