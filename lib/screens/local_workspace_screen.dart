@@ -132,7 +132,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         PopupMenuButton<String>(onSelected:(v)async{
           if(v=='logout')widget.onLogout();
           if(v=='backup')try{final path=await _backup.exportDatabase();if(path!=null)_msg('تم حفظ النسخة الاحتياطية: $path');}catch(e){_msg('فشل النسخ الاحتياطي: $e');}
-          if(v=='restore')try{await _backup.restoreDatabase();await _reload();_msg('اكتملت استعادة النسخة المحلية.');}catch(e){_msg('فشلت الاستعادة: $e');}
+          if(v=='restore')try{final restored=await _backup.restoreDatabase();if(restored){await _reload();_msg('اكتملت استعادة النسخة المحلية.');}}catch(e){_msg('فشلت الاستعادة: $e');}
         },itemBuilder:(_)=>[
           PopupMenuItem(enabled:false,child:Text('${widget.user.displayName} — ${widget.user.username}')),
           const PopupMenuItem(value:'backup',child:Text('نسخ احتياطي محلي')),
