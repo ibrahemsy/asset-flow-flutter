@@ -129,6 +129,81 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     for(final controller in fields.values){controller.dispose();}
   }
 
+  Future<void> _requestRecordAction(
+    String table,
+    Map<String,Object?> row,
+    String action,
+  ) async {
+    final id=row['id']?.toString()??'';
+    if(id.isEmpty)return;
+    final labels=table=='devices'
+        ? const <String,String>{
+            'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود',
+            'serial_number':'الرقم التسلسلي','category':'الفئة','status':'الحالة',
+            'location':'الموقع / الطابق','assigned_employee':'الموظف المستلم',
+          }
+        : _fieldsFor(table);
+    if(action=='delete'){
+      final confirm=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        title:const Text('طلب حذف سجل'),
+        content:Text('هل تريد إرسال طلب حذف السجل "${row['name']??row['employee_name']??row['asset_number']??id}" إلى المدير؟ لن يُحذف قبل الموافقة.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('إرسال طلب الحذف'))],
+      ));
+      if(confirm!=true)return;
+      try{
+        await _approvals.submit(
+          actorId:widget.user.id,actorUsername:widget.user.username,
+          table:table,action:'delete',entityId:id,
+          details:'طلب حذف سجل من نوع $table',
+        );
+        _msg('تم إرسال طلب الحذف إلى المدير.');
+      }catch(e){_msg('تعذر إرسال الطلب: $e');}
+      return;
+    }
+    final fields=<String,TextEditingController>{
+      for(final e in labels.entries)e.key:TextEditingController(
+        text:row[e.key]?.toString()??'',
+      ),
+    };
+    final form=GlobalKey<FormState>();
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('طلب تعديل سجل'),
+      content:SizedBox(width:520,height:520,child:Form(
+        key:form,
+        child:ListView(children:fields.entries.map((e)=>Padding(
+          padding:const EdgeInsets.only(bottom:10),
+          child:TextFormField(
+            controller:e.value,
+            keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
+            decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
+            validator:(v){
+              const requiredFields={'name','card_number','employee_name','reference_number','type','date','ticket_number','status','report_date','phone_number','switch_number'};
+              if(requiredFields.contains(e.key)&&(v?.trim().isEmpty??true))return 'هذا الحقل مطلوب';
+              if(e.key=='ports_count'&&(int.tryParse(v?.trim()??'')??0)<1)return 'أدخل عدداً صحيحاً أكبر من صفر';
+              return null;
+            },
+          ),
+        )).toList()),
+      )),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('إرسال طلب التعديل'))],
+    ));
+    if(ok==true){
+      try{
+        final values=<String,Object?>{
+          for(final e in fields.entries)
+            e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
+        };
+        await _approvals.submit(
+          actorId:widget.user.id,actorUsername:widget.user.username,
+          table:table,action:'upsert',entityId:id,values:values,
+          details:'طلب تعديل سجل من نوع $table',
+        );
+        _msg('تم إرسال طلب التعديل إلى المدير.');
+      }catch(e){_msg('تعذر إرسال الطلب: $e');}
+    }
+    for(final controller in fields.values){controller.dispose();}
+  }
+
   String _approvalPreview(Map<String,Object?> request) {
     try {
       final raw=jsonDecode(request['data_json']?.toString()??'{}');
@@ -396,7 +471,9 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),
         title:Text(name.toString()),
         subtitle:detail.isEmpty?null:Text(detail),
-        trailing:(editable&&_canWrite)||(table=='pending_requests'&&_admin&&r['status']=='pending')?PopupMenuButton<String>(onSelected:(v)async{
+        trailing:(editable&&(_canWrite||widget.user.role=='viewer'))||(table=='pending_requests'&&_admin&&r['status']=='pending')?PopupMenuButton<String>(onSelected:(v)async{
+          if(v=='edit_request')_requestRecordAction(table,r,'upsert');
+          if(v=='delete_request')_requestRecordAction(table,r,'delete');
           if(v=='edit'){if(table=='devices')_editDevice(r);else _editGeneric(table,_fieldsFor(table),r);}
           if(v=='delete'){if(table=='devices')_deleteDevice(r);else _deleteGeneric(table,r);}
           if(v=='attach'&&table=='devices'){
@@ -437,6 +514,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         },itemBuilder:(_)=>[
           if(table=='pending_requests'&&_admin&&r['status']=='pending')const PopupMenuItem(value:'approve',child:Text('اعتماد وتنفيذ')),
           if(table=='pending_requests'&&_admin&&r['status']=='pending')const PopupMenuItem(value:'reject',child:Text('رفض الطلب')),
+          if(table!='pending_requests'&&widget.user.role=='viewer')const PopupMenuItem(value:'edit_request',child:Text('طلب تعديل')),
+          if(table!='pending_requests'&&widget.user.role=='viewer')const PopupMenuItem(value:'delete_request',child:Text('طلب حذف')),
           if(table=='devices')const PopupMenuItem(value:'attach',child:Text('إضافة مرفق')),
           if(table=='devices')const PopupMenuItem(value:'view_attach',child:Text('عرض المرفقات')),
           if(table!='pending_requests')const PopupMenuItem(value:'edit',child:Text('تعديل')),
