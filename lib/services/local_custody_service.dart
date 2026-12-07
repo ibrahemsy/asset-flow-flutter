@@ -39,6 +39,7 @@ class LocalCustodyService {
     if(oldDeviceId==newDeviceId) throw ArgumentError('يجب اختيار جهازين مختلفين للاستبدال.');
     final db=await _database.database, now=DateTime.now().toUtc().toIso8601String();
     return db.transaction((txn) async {
+      await _requireOperator(txn,actorId,actorUsername);
       final oldD=await _device(txn,oldDeviceId), newD=await _device(txn,newDeviceId);
       _requireAssigned(oldD,employee); _requireAvailable(newD);
       final number=await _nextNumber(txn,'REP'), docId=_uuid.v4();
@@ -68,6 +69,7 @@ class LocalCustodyService {
     }
     final db=await _database.database, now=DateTime.now().toUtc().toIso8601String();
     return db.transaction((txn) async {
+      await _requireOperator(txn,actorId,actorUsername);
       final prefix=type=='handover'?'HND':type=='return'?'RTN':'TRF';
       final number=await _nextNumber(txn,prefix), docId=_uuid.v4();
       await txn.insert('custody_documents',{'id':docId,'document_number':number,'document_type':type,
@@ -95,6 +97,14 @@ class LocalCustodyService {
       }
       return number;
     });
+  }
+  Future<void> _requireOperator(Transaction txn,String actorId,String actorUsername) async {
+    final rows=await txn.query('app_users',columns:['username','role'],
+      where:'id = ? AND is_active = 1',whereArgs:[actorId],limit:1);
+    if(rows.isEmpty || !{'director','technician'}.contains(rows.first['role']) ||
+      rows.first['username']!=actorUsername) {
+      throw StateError('تنفيذ عمليات العهدة يتطلب حساب مدير أو فني نشط.');
+    }
   }
   Future<Map<String,Object?>> _device(Transaction txn,String id) async {
     final rows=await txn.query('devices',where:'id=?',whereArgs:[id],limit:1);
