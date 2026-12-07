@@ -16,6 +16,9 @@ class LocalFirstAdminScreen extends StatefulWidget {
 class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
   final _formKey = GlobalKey<FormState>();
   final _displayNameFocus = FocusNode(debugLabel: 'first-admin-display-name');
+  final _usernameFocus = FocusNode(debugLabel: 'first-admin-username');
+  final _passwordFocus = FocusNode(debugLabel: 'first-admin-password');
+  final _confirmPasswordFocus = FocusNode(debugLabel: 'first-admin-confirm-password');
   final _username = TextEditingController();
   final _displayName = TextEditingController();
   final _password = TextEditingController();
@@ -39,6 +42,9 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
     _password.dispose();
     _confirmPassword.dispose();
     _displayNameFocus.dispose();
+    _usernameFocus.dispose();
+    _passwordFocus.dispose();
+    _confirmPasswordFocus.dispose();
     super.dispose();
   }
 
@@ -129,8 +135,10 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
                         const SizedBox(height: 14),
                         TextFormField(
                           controller: _password,
+                          focusNode: _passwordFocus,
                           obscureText: _hidePassword,
                           textInputAction: TextInputAction.next,
+                          onFieldSubmitted: (_) => _confirmPasswordFocus.requestFocus(),
                           decoration: InputDecoration(
                             labelText: 'كلمة المرور (10 محارف على الأقل)',
                             prefixIcon: const Icon(Icons.lock_outline),
@@ -147,6 +155,7 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
                         const SizedBox(height: 14),
                         TextFormField(
                           controller: _confirmPassword,
+                          focusNode: _confirmPasswordFocus,
                           obscureText: true,
                           textInputAction: TextInputAction.done,
                           onFieldSubmitted: (_) => _create(),
