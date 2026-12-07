@@ -60,6 +60,7 @@ class LocalRepository {
     final db = await _database.database;
     final now = DateTime.now().toUtc().toIso8601String();
     await db.transaction((txn) async {
+      await _requireOperator(txn, actorId: actorId, actorUsername: actorUsername, table: table);
       final existing = await txn.query(table, columns: ['id'], where: 'id = ?', whereArgs: [id], limit: 1);
       final row = <String, Object?>{...values, 'id': id};
       if (table == 'devices' || table == 'custody_cards' ||
@@ -87,9 +88,35 @@ class LocalRepository {
     _checkTable(table);
     final db = await _database.database;
     await db.transaction((txn) async {
+      await _requireOperator(txn, actorId: actorId, actorUsername: actorUsername, table: table);
       final count = await txn.delete(table, where: 'id = ?', whereArgs: [id]);
       if (count > 0) await _audit(txn, actorId, actorUsername, 'delete', table, id, {});
     });
+  }
+
+  Future<void> _requireOperator(
+    Transaction txn, {
+    required String actorId,
+    required String actorUsername,
+    required String table,
+  }) async {
+    final rows = await txn.query(
+      'app_users',
+      columns: ['username', 'role'],
+      where: 'id = ? AND is_active = 1',
+      whereArgs: [actorId],
+      limit: 1,
+    );
+    if (rows.isEmpty || rows.first['username'] != actorUsername) {
+      throw StateError('الحساب غير نشط أو لا يطابق المستخدم المسجل.');
+    }
+    final role = rows.first['role']?.toString();
+    if (role != 'director' && role != 'technician') {
+      throw StateError('ليس لديك صلاحية تنفيذ عمليات التعديل.');
+    }
+    if (table == 'pending_requests' && role != 'director') {
+      throw StateError('اعتماد الطلبات متاح لمدير النظام فقط.');
+    }
   }
 
   Future<void> _audit(
