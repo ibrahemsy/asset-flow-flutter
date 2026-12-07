@@ -7,8 +7,11 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// Local SQLite database for the Windows desktop edition.
 /// No network connection or hosted backend is required by this service.
 class LocalDatabase {
-  LocalDatabase._();
+  LocalDatabase._() : _databasePathOverride = null;
+  LocalDatabase.forTesting(String databasePath)
+      : _databasePathOverride = databasePath;
 
+  final String? _databasePathOverride;
   static final LocalDatabase instance = LocalDatabase._();
   Database? _database;
   Future<Database>? _opening;
@@ -29,12 +32,12 @@ class LocalDatabase {
     databaseFactory = databaseFactoryFfi;
 
     final supportDirectory = await getApplicationSupportDirectory();
-    final dataDirectory = Directory(p.join(supportDirectory.path, 'data'));
+    final filePath = _databasePathOverride ??
+        p.join(supportDirectory.path, 'data', 'asset_flow.sqlite3');
+    final dataDirectory = Directory(p.dirname(filePath));
     if (!await dataDirectory.exists()) {
       await dataDirectory.create(recursive: true);
     }
-
-    final filePath = p.join(dataDirectory.path, 'asset_flow.sqlite3');
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
