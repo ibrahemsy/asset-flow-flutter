@@ -81,3 +81,16 @@ The handover preparation migration adds only internal metadata tables under the 
 - The security advisor reports `auth_leaked_password_protection` as WARN. Enable leaked-password protection in Supabase Dashboard → Authentication → Settings → Password Security before production use.
 - The private metadata tables have RLS enabled and no direct client policies; access is intended only through narrowly scoped RPC helpers. Public operational tables have RLS policies.
 - Follow-up validation after the index migration is running as [Flutter validation #202](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/43747864086).
+
+
+## Nominated administrator acceptance implementation (2026-12-07)
+
+Draft PR #5 adds the missing nominee-side acknowledgement step:
+
+- `public.get_my_pending_admin_handover()` returns at most the pending request whose proposed email matches the signed-in Auth JWT email.
+- `public.accept_admin_handover(uuid)` locks the matching pending request and records the accepting Auth UID, timestamp, and `approved` status.
+- The dashboard displays a confirmation card only when the authenticated account has a matching pending nomination.
+- The RPCs use SECURITY DEFINER with an empty search path, explicit fully qualified table references, and execution grants limited to authenticated users.
+- Four unit tests cover valid response parsing, no pending nomination, unexpected RPC response, and malformed request identity.
+
+**Acceptance is not cutover.** It does not change `private.admin_assignments`, copy operational rows, migrate Auth identities or Storage objects, change project ownership, revoke the current administrator, or execute a target-project transfer. Those steps remain separate and must be implemented and verified before production handover.

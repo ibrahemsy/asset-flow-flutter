@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/models.dart';
+import '../utils/admin_handover_payload.dart';
 
 /// خدمة Supabase للمصادقة والبيانات وطلبات الاعتماد.
 class SupabaseService {
@@ -78,6 +79,21 @@ class SupabaseService {
   Future<bool> isSystemAdmin() async {
     final result = await _client.rpc('is_app_admin');
     return result == true;
+  }
+
+  /// Returns only the handover request nominated for the currently signed-in email.
+  Future<Map<String, dynamic>?> fetchMyPendingAdminHandover() async {
+    final result = await _client.rpc('get_my_pending_admin_handover');
+    return decodeMyPendingAdminHandover(result);
+  }
+
+  /// Records nominee acceptance. This does not transfer data or change roles.
+  Future<void> acceptAdminHandover(String requestId) async {
+    final id = requestId.trim();
+    if (id.isEmpty) throw ArgumentError('معرّف طلب التسليم مطلوب');
+    await _client.rpc('accept_admin_handover', params: {
+      'p_request_id': id,
+    });
   }
 
   /// Current administrator nominates the next manager and selects the destination

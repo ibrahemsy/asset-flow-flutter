@@ -34,6 +34,7 @@ class AppProvider extends ChangeNotifier {
   List<TelecomNetworkInfo> telecomNetworks = [];
   List<Map<String, dynamic>> networkSwitches = [];
   List<PendingRequest> pendingRequests = [];
+  Map<String, dynamic>? pendingAdminHandover;
 
   StreamSubscription<AuthState>? _authSubscription;
   bool get isLoggedIn => currentUser != null;
@@ -112,6 +113,14 @@ class AppProvider extends ChangeNotifier {
         networkSwitches = [];
         debugPrint('Network switches load error: $e');
       }
+      try {
+        // This optional handover lookup must never block normal app startup if
+        // the handover-acceptance migration has not yet been applied.
+        pendingAdminHandover = await _supabase.fetchMyPendingAdminHandover();
+      } catch (e) {
+        pendingAdminHandover = null;
+        debugPrint('Admin handover lookup unavailable: $e');
+      }
       catalog.syncFromDevices(devices);
     } catch (e, st) {
       loadError = 'تعذر تحميل بيانات النظام من Supabase. تحقق من الاتصال وصلاحيات الحساب ثم أعد المحاولة.';
@@ -124,7 +133,7 @@ class AppProvider extends ChangeNotifier {
 
   void _clearData() {
     devices = []; custodyCards = []; movements = []; tickets = [];
-    auditLogs = []; phoneDirectory = []; telecomNetworks = []; networkSwitches = []; pendingRequests = [];
+    auditLogs = []; phoneDirectory = []; telecomNetworks = []; networkSwitches = []; pendingRequests = []; pendingAdminHandover = null;
   }
 
   Future<void> loginWithEmail(String email, String password) async {
@@ -216,6 +225,23 @@ class AppProvider extends ChangeNotifier {
       );
     } catch (e) {
       return 'تعذر إنشاء طلب التسليم: $e';
+    }
+  }
+
+  Future<String?> acceptMyAdminHandover(String requestId) async {
+    if (currentUser == null) return 'يجب تسجيل الدخول أولاً';
+    isSyncing = true;
+    notifyListeners();
+    try {
+      await _supabase.acceptAdminHandover(requestId);
+      pendingAdminHandover = null;
+      await _loadSettingsAndData();
+      return null;
+    } catch (e) {
+      return 'تعذر قبول طلب التسليم: $e';
+    } finally {
+      isSyncing = false;
+      notifyListeners();
     }
   }
 

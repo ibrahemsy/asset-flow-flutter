@@ -47,6 +47,79 @@ class DashboardScreen extends StatelessWidget {
                   const IconChip(icon: Icons.engineering_rounded, label: 'فني', color: AppTheme.primary),
               ],
             ),
+            if (app.pendingAdminHandover != null) ...[
+              const SizedBox(height: 14),
+              Card(
+                color: const Color(0xFFEFF6FF),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.admin_panel_settings_rounded, color: AppTheme.primary),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'طلب تسليم إدارة بانتظار قبولك',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text('المشروع المصدر: ${app.pendingAdminHandover!['source_project_ref'] ?? '—'}'),
+                      Text('المشروع الجديد: ${app.pendingAdminHandover!['target_project_ref'] ?? '—'}'),
+                      Text('البريد المرشح: ${app.pendingAdminHandover!['proposed_admin_email'] ?? app.currentUser?.email ?? '—'}'),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: app.isSyncing
+                              ? null
+                              : () async {
+                                  final requestId = app.pendingAdminHandover!['request_id']?.toString() ?? '';
+                                  final confirmed = await showDialog<bool>(
+                                    context: context,
+                                    builder: (dialogContext) => AlertDialog(
+                                      title: const Text('تأكيد قبول ترشيح الإدارة'),
+                                      content: const Text(
+                                        'سيتم تسجيل قبولك للترشيح فقط. لن تُنقل البيانات ولن تتغير صلاحيات أي مدير تلقائياً. '
+                                        'يلزم تنفيذ الترحيل والتحقق منه ثم إجراء التحويل النهائي بشكل منفصل.',
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () => Navigator.pop(dialogContext, false),
+                                          child: const Text('إلغاء'),
+                                        ),
+                                        FilledButton(
+                                          onPressed: () => Navigator.pop(dialogContext, true),
+                                          child: const Text('أوافق على الترشيح'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (confirmed != true || !context.mounted) return;
+                                  final error = await app.acceptMyAdminHandover(requestId);
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        error ?? 'تم تسجيل قبول الترشيح. لم يبدأ نقل البيانات أو تغيير الصلاحيات.',
+                                      ),
+                                    ),
+                                  );
+                                },
+                          icon: const Icon(Icons.check_circle_outline_rounded),
+                          label: Text(app.isSyncing ? 'جارٍ تسجيل القبول...' : 'قبول ترشيح الإدارة'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             // زر إضافة جهاز جديد
             SizedBox(
