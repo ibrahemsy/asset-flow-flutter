@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../utils/app_theme.dart';
 import '../utils/login_validation.dart';
+import '../utils/on_screen_keyboard.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -15,6 +16,15 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+
+  Future<void> _openOnScreenKeyboard() async {
+    try { await openWindowsOnScreenKeyboard(); }
+    catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر فتح لوحة المفاتيح على الشاشة.')),
+      );
+    }
+  }
 
   Future<void> _handleLogin() async {
     if (_isLoading) return;
@@ -143,6 +153,14 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       textAlign: TextAlign.center,
                     ),
+                    if (isWindowsOnScreenKeyboardSupported) ...[
+                      OutlinedButton.icon(
+                        onPressed: _openOnScreenKeyboard,
+                        icon: const Icon(Icons.keyboard_alt_outlined),
+                        label: const Text('فتح لوحة المفاتيح على الشاشة'),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     const SizedBox(height: 28),
                     TextField(
                       controller: _emailController,
