@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/on_screen_keyboard.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../utils/app_theme.dart';
@@ -92,6 +93,19 @@ class _HomeScreenState extends State<HomeScreen> {
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                 ),
+              ),
+            if (isWindowsOnScreenKeyboardSupported)
+              IconButton(
+                icon: const Icon(Icons.keyboard_alt_outlined),
+                tooltip: 'فتح لوحة المفاتيح على الشاشة',
+                onPressed: () async {
+                  try { await openWindowsOnScreenKeyboard(); }
+                  catch (_) {
+                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('تعذر فتح لوحة المفاتيح على الشاشة.')),
+                    );
+                  }
+                },
               ),
             // دليل الاستخدام
             IconButton(
@@ -441,6 +455,18 @@ class _HomeScreenState extends State<HomeScreen> {
             },
           ),
           const SizedBox(height: 8),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(12, 4, 12, 14),
+            child: Text(
+              '© 2026 إبراهيم زينب\nجميع الحقوق محفوظة',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppTheme.textSecondary,
+                fontSize: 11,
+                height: 1.6,
+              ),
+            ),
+          ),
         ],
       ),
     );

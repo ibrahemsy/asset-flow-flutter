@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'providers/app_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/welcome_screen.dart';
 import 'services/supabase_service.dart';
 import 'utils/app_theme.dart';
 
@@ -34,16 +35,13 @@ class AssetFlowApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
         locale: const Locale('ar'),
-        supportedLocales: const [
-          Locale('ar'),
-          Locale('en'),
-        ],
+        supportedLocales: const [Locale('ar'), Locale('en')],
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        home: const AuthGate(),
+        home: const WelcomeScreen(destination: AuthGate()),
       ),
     );
   }
@@ -64,20 +62,15 @@ class AuthGate extends StatelessWidget {
             children: [
               CircularProgressIndicator(color: Color(0xFF1E40AF)),
               SizedBox(height: 16),
-              Text(
-                'جارٍ التحميل...',
-                style: TextStyle(fontSize: 16, color: Colors.grey),
-              ),
+              Text('جارٍ التحميل...',
+                  style: TextStyle(fontSize: 16, color: Colors.grey)),
             ],
           ),
         ),
       );
     }
 
-    if (app.isLoggedIn) {
-      return const HomeScreen();
-    }
-
+    if (app.isLoggedIn) return const HomeScreen();
     return const LoginScreen();
   }
 }

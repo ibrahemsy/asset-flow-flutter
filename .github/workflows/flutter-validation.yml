@@ -2,9 +2,9 @@ name: Flutter validation
 
 on:
   push:
-    branches: [main, feature/supabase-admin-handover]
+    branches: [main, feature/supabase-admin-handover, feature/admin-handover-acceptance, feature/supabase-windows-completion]
   pull_request:
-    branches: [main, feature/supabase-admin-handover]
+    branches: [main, feature/supabase-admin-handover, feature/admin-handover-acceptance]
   workflow_dispatch:
 
 concurrency:

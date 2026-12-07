@@ -13,7 +13,7 @@
 flutter pub get
 flutter run \
   --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
-  --dart-define=SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
+  --dart-define=SUPABASE_PUBLISHABLE_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
 ```
 
 لا تضع مفتاح `service_role` في تطبيق Flutter أو GitHub؛ التطبيق يستخدم المفتاح العام فقط، والحماية تعتمد على RLS.
@@ -36,8 +36,10 @@ flutter analyze --no-pub --no-fatal-infos
 flutter test --no-pub
 flutter build web --release
 flutter build apk --release
+flutter build windows --release
 ```
 
+- Windows: `build/windows/x64/runner/Release/` (يجب توزيع المجلد كاملاً أو ZIP).
 - الويب: `build/web/`
 - Android APK: `build/app/outputs/flutter-apk/app-release.apk` (للتثبيت المباشر).
 - Android App Bundle: `build/app/outputs/bundle/release/app-release.aab` (صيغة Google Play).
@@ -53,7 +55,7 @@ flutter build apk --release
 - تصدير Google Sheets متوقف مؤقتاً إلى أن تتم إضافة تكامل Google OAuth مستقل عن Firebase.
 
 ## ملاحظات التسليم
-- التطوير يتم على فرع `feature/supabase-admin-handover`.
+- التطوير الحالي على فرع `feature/supabase-windows-completion`؛ PR #7 مفتوح كمسودة ولم يُدمج.
 - لا تدمج PR #2 إلى `main` قبل مراجعة المالك وموافقته.
 - لم يتم تنفيذ نقل بيانات أو صلاحيات إلى مدير جديد؛ عملية التسليم تتطلب تحديد حساب الوجهة والتحقق منه أولاً.
 
