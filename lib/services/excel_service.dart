@@ -629,16 +629,16 @@ class ExcelService {
 
   List<NetworkPortMapping>? _parseDevicePortMappings(String raw) {
     if (raw.trim().isEmpty) return null;
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return null;
-      return decoded.map((entry) {
-        if (entry is! Map) throw const FormatException('Invalid port mapping');
-        return NetworkPortMapping.fromMap(Map<String, dynamic>.from(entry));
-      }).toList();
-    } catch (_) {
-      return null;
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) {
+      throw const FormatException('بيانات تعيين منافذ الجهاز ليست قائمة JSON صالحة');
     }
+    return decoded.map((entry) {
+      if (entry is! Map) {
+        throw const FormatException('يوجد سجل منفذ غير صالح ضمن بيانات الجهاز');
+      }
+      return NetworkPortMapping.fromMap(Map<String, dynamic>.from(entry));
+    }).toList();
   }
 
   bool? _parseOptionalBool(String raw) {
