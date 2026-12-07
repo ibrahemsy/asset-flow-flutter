@@ -94,7 +94,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                   textInputAction:TextInputAction.next,
                   decoration:InputDecoration(labelText:labelsFor(table)[e.key],border:const OutlineInputBorder()),
                   validator:(v){
-                    const requiredFields={'name','card_number','employee_name','reference_number','type','date','ticket_number','device_id','status','report_date','phone_number','name'};
+                    const requiredFields={'name','card_number','employee_name','reference_number','type','date','ticket_number','device_id','status','report_date','phone_number'};
                     if(requiredFields.contains(e.key)&&(v?.trim().isEmpty??true))return 'هذا الحقل مطلوب';
                     return null;
                   },
