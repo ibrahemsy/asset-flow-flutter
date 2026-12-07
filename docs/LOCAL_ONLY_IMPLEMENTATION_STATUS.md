@@ -19,7 +19,7 @@ The target is a Windows desktop application whose operational data remains on th
 
 ## Not yet complete
 
-The previous full-feature screens and AppProvider still contain Supabase imports and calls; the current local workspace intentionally replaces the runtime entry path but does not yet migrate every operational module. Custody, movements, maintenance, phone directory, networks, switches/ports, approvals, audit views, and complete role-aware workflows still need local CRUD integration. Backup/restore UI, attachment UI, camera barcode scanning, keyboard/focus acceptance testing, dependency cleanup, Windows packaging, and offline acceptance tests remain outstanding. The application is an integration build, not a finished release. Supabase package/source cleanup is not complete, although the new runtime startup path does not initialize Supabase.
+The previous full-feature screens and AppProvider still contain Supabase imports and calls; the current local workspace intentionally replaces the runtime entry path but does not yet migrate every operational module. Custody, movements, maintenance, phone directory, networks, switches/ports, approvals, audit views, and complete role-aware workflows still need local CRUD integration. Camera barcode scanning, richer approval review actions, keyboard/focus acceptance testing, dependency cleanup, Windows packaging, and offline acceptance tests remain outstanding. Switch port registry and assignment are implemented as a local module. The application is an integration build, not a finished release. Supabase package/source cleanup is not complete, although the new runtime startup path does not initialize Supabase.
 
 ## Security and operational notes
 
