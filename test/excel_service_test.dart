@@ -193,6 +193,57 @@ void main() {
     expect(device.attachments.single.dataUrl, original.attachments.single.dataUrl);
   });
 
+  group('device attachment import validation', () {
+    Uint8List buildWorkbookWithAttachmentRows(List<List<String>> attachmentRows) {
+      final workbook = Excel.createExcel();
+      final devices = workbook['سجل الأجهزة'];
+      workbook.delete('Sheet1');
+      final deviceHeaders = ['معرّف السجل', 'اسم الجهاز', 'الرقم التسلسلي'];
+      for (var column = 0; column < deviceHeaders.length; column++) {
+        devices.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 0)).value =
+            TextCellValue(deviceHeaders[column]);
+      }
+      final deviceValues = ['device-attachment-validation', 'حاسوب', 'SN-ATTACH'];
+      for (var column = 0; column < deviceValues.length; column++) {
+        devices.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 1)).value =
+            TextCellValue(deviceValues[column]);
+      }
+      final attachments = workbook['مرفقات الأجهزة'];
+      final headers = ['معرّف الجهاز', 'معرّف المرفق', 'اسم الملف', 'نوع الملف',
+        'تاريخ الرفع', 'رقم الجزء', 'عدد الأجزاء', 'بيانات المرفق'];
+      for (var column = 0; column < headers.length; column++) {
+        attachments.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 0)).value =
+            TextCellValue(headers[column]);
+      }
+      for (var row = 0; row < attachmentRows.length; row++) {
+        for (var column = 0; column < attachmentRows[row].length; column++) {
+          attachments.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: row + 1)).value =
+              TextCellValue(attachmentRows[row][column]);
+        }
+      }
+      return Uint8List.fromList(workbook.encode()!);
+    }
+
+    test('rejects missing attachment chunks', () {
+      final result = ExcelService().importDevicesFromBytes(buildWorkbookWithAttachmentRows([
+        ['device-attachment-validation', 'attachment-1', 'photo.png', 'image',
+          '2026-12-07', '1', '2', 'first-part'],
+      ]));
+      expect(result.success, isFalse);
+      expect(result.message, contains('أجزاء مفقودة'));
+    });
+
+    test('rejects duplicate attachment chunk numbers', () {
+      final row = ['device-attachment-validation', 'attachment-1', 'photo.png', 'image',
+        '2026-12-07', '1', '2', 'part'];
+      final result = ExcelService().importDevicesFromBytes(buildWorkbookWithAttachmentRows([
+        row, row,
+      ]));
+      expect(result.success, isFalse);
+      expect(result.message, contains('مكررة أو متعارضة'));
+    });
+  });
+
   test('movement export and import round-trip preserves linked device identity', () {
     final original = Movement(
       id: 'movement-roundtrip-001',
