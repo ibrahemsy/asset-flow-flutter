@@ -15,6 +15,7 @@ dependencies:
   # State Management
   provider: ^6.1.2
   crypto: ^3.0.6
+  archive: ^3.6.1
 
 
   # Backend removal is staged after all screens/services are migrated.
