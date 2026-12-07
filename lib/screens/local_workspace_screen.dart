@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import '../services/local_auth_service.dart';
 import '../services/local_repository.dart';
+import '../services/local_backup_service.dart';
+import '../services/local_attachment_service.dart';
 import 'local_user_administration_screen.dart';
 
 class LocalWorkspaceScreen extends StatefulWidget {
@@ -14,6 +16,8 @@ class LocalWorkspaceScreen extends StatefulWidget {
 }
 class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   final _repo = LocalRepository();
+  final _backup = LocalBackupService();
+  final _attachments = LocalAttachmentService();
   final _uuid = const Uuid();
   int _tab = 0;
   bool _loading = true;
@@ -117,7 +121,16 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
       appBar:AppBar(title:const Text('نظام إدارة الأصول والعهدة'),actions:[
         IconButton(onPressed:_reload,tooltip:'تحديث',icon:const Icon(Icons.refresh)),
-        PopupMenuButton<String>(onSelected:(v){if(v=='logout')widget.onLogout();},itemBuilder:(_)=>[PopupMenuItem(enabled:false,child:Text('${widget.user.displayName} — ${widget.user.username}')),const PopupMenuItem(value:'logout',child:Text('تسجيل الخروج'))]),
+        PopupMenuButton<String>(onSelected:(v)async{
+          if(v=='logout')widget.onLogout();
+          if(v=='backup')try{final path=await _backup.exportDatabase();if(path!=null)_msg('تم حفظ النسخة الاحتياطية: $path');}catch(e){_msg('فشل النسخ الاحتياطي: $e');}
+          if(v=='restore')try{await _backup.restoreDatabase();await _reload();_msg('اكتملت استعادة النسخة المحلية.');}catch(e){_msg('فشلت الاستعادة: $e');}
+        },itemBuilder:(_)=>[
+          PopupMenuItem(enabled:false,child:Text('${widget.user.displayName} — ${widget.user.username}')),
+          const PopupMenuItem(value:'backup',child:Text('نسخ احتياطي محلي')),
+          const PopupMenuItem(value:'restore',child:Text('استعادة نسخة محلية')),
+          const PopupMenuItem(value:'logout',child:Text('تسجيل الخروج')),
+        ]),
       ]),
       body:Row(children:[
         NavigationRail(selectedIndex:_tab,onDestinationSelected:(i)=>setState(()=>_tab=i),labelType:NavigationRailLabelType.all,destinations:tabs.map((t)=>NavigationRailDestination(icon:Icon(t.icon),label:Text(t.title))).toList()),
@@ -167,7 +180,28 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     Expanded(child:rows.isEmpty?const Center(child:Text('لا توجد سجلات بعد.')):ListView.separated(itemCount:rows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
       final r=rows[i];final name=r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??'سجل';
       final detail=[r['asset_number'],r['barcode'],r['location'],r['status']].where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
-      return ListTile(leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),title:Text(name.toString()),subtitle:detail.isEmpty?null:Text(detail),trailing:editable?PopupMenuButton<String>(onSelected:(v){if(v=='edit'){if(table=='devices')_editDevice(r);else _editGeneric(table,_fieldsFor(table),r);}if(v=='delete'){if(table=='devices')_deleteDevice(r);else _deleteGeneric(table,r);}},itemBuilder:(_)=>const[PopupMenuItem(value:'edit',child:Text('تعديل')),PopupMenuItem(value:'delete',child:Text('حذف'))]):null);
+      return ListTile(
+        leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),
+        title:Text(name.toString()),
+        subtitle:detail.isEmpty?null:Text(detail),
+        trailing:editable?PopupMenuButton<String>(onSelected:(v)async{
+          if(v=='edit'){if(table=='devices')_editDevice(r);else _editGeneric(table,_fieldsFor(table),r);}
+          if(v=='delete'){if(table=='devices')_deleteDevice(r);else _deleteGeneric(table,r);}
+          if(v=='attach'&&table=='devices'){
+            try{final added=await _attachments.addFiles(entityType:'device',entityId:r['id'].toString());_msg('تمت إضافة ${added.length} مرفق.');}
+            catch(e){_msg('تعذرت إضافة المرفق: $e');}
+          }
+          if(v=='view_attach'&&table=='devices'){
+            try{final items=await _attachments.list(entityType:'device',entityId:r['id'].toString());if(!mounted)return;showDialog(context:context,builder:(ctx)=>AlertDialog(title:const Text('مرفقات الأصل'),content:SizedBox(width:420,child:items.isEmpty?const Text('لا توجد مرفقات'):Column(mainAxisSize:MainAxisSize.min,children:items.map((a)=>ListTile(title:Text(a.originalName),subtitle:Text('${a.sizeBytes} bytes'),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()async{await _attachments.delete(a.id);if(ctx.mounted)Navigator.pop(ctx);_msg('تم حذف المرفق.');}))).toList())),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]));}
+            catch(e){_msg('تعذر عرض المرفقات: $e');}
+          }
+        },itemBuilder:(_)=>[
+          if(table=='devices')const PopupMenuItem(value:'attach',child:Text('إضافة مرفق')),
+          if(table=='devices')const PopupMenuItem(value:'view_attach',child:Text('عرض المرفقات')),
+          const PopupMenuItem(value:'edit',child:Text('تعديل')),
+          const PopupMenuItem(value:'delete',child:Text('حذف')),
+        ]):null,
+      );
     })),
   ]);
 }
