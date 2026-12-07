@@ -90,6 +90,36 @@ void main() {
     });
   });
 
+  test('movement export and import round-trip preserves linked device identity', () {
+    final original = Movement(
+      id: 'movement-roundtrip-001',
+      referenceNumber: 'MV-ROUND-001',
+      type: MovementType.handover,
+      deviceId: 'device-roundtrip-001',
+      deviceName: 'حاسوب مرتبط',
+      serialNumber: 'SN-ROUND-001',
+      barcode: 'BC-ROUND-001',
+      fromEntity: 'المستودع',
+      toEntity: 'المكتب 4',
+      executorName: 'الموظف أ',
+      date: '2026-12-07',
+      reason: 'تسليم',
+      notes: 'اختبار استعادة الربط',
+      createdAt: '2026-12-07T10:00:00',
+    );
+
+    final bytes = ExcelService().buildMovementsWorkbookBytes([original]);
+    final imported = ExcelService().importMovementsFromBytes(bytes);
+
+    expect(imported.success, isTrue);
+    expect(imported.items, hasLength(1));
+    expect(imported.items.single.id, original.id);
+    expect(imported.items.single.deviceId, original.deviceId);
+    expect(imported.items.single.referenceNumber, original.referenceNumber);
+    expect(imported.items.single.serialNumber, original.serialNumber);
+    expect(imported.items.single.barcode, original.barcode);
+  });
+
   group('Excel import for movement and maintenance records', () {
     test('preserves the linked device ID from movement Excel rows', () {
       final workbook = Excel.createExcel();
