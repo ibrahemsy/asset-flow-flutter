@@ -87,7 +87,7 @@ class NetworkSwitchesScreen extends StatelessWidget {
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton.icon(
-                        onPressed: () => setDialogState(() => mappings.add({'portNumber': '${mappings.length + 1}', 'pointNumber': '', 'officeLocation': '', 'connectedDevice': '', 'notes': ''})),
+                        onPressed: () => setDialogState(() => mappings.add({'portNumber': '', 'pointNumber': '', 'officeLocation': '', 'connectedDevice': '', 'notes': ''})),
                         icon: const Icon(Icons.add),
                         label: const Text('إضافة ربط منفذ'),
                       ),
@@ -128,12 +128,21 @@ class NetworkSwitchesScreen extends StatelessWidget {
         return;
       }
       final maxPorts = int.tryParse(ports.text.trim()) ?? 0;
-      final portNumbers = mappings.map((m) => int.tryParse('${m['portNumber'] ?? ''}')).toList();
-      final hasInvalidPorts = portNumbers.any((p) => p == null || p < 1 || p > maxPorts) ||
-          portNumbers.whereType<int>().toSet().length != portNumbers.length;
+      final assignedPortValues = mappings
+          .map((mapping) => (mapping['portNumber'] ?? '').toString().trim())
+          .where((value) => value.isNotEmpty)
+          .toList();
+      final assignedPortNumbers = assignedPortValues
+          .map(int.tryParse)
+          .toList();
+      final hasInvalidPorts = mappings.length > maxPorts ||
+          assignedPortNumbers.any((port) =>
+              port == null || port < 1 || port > maxPorts) ||
+          assignedPortNumbers.whereType<int>().toSet().length !=
+              assignedPortNumbers.length;
       if (hasInvalidPorts) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تأكد من أن أرقام المنافذ بين 1 و$maxPorts وغير مكررة')),
+          SnackBar(content: Text('تحقق من عدد المنافذ المسجلة، ومن أن الأرقام المحددة بين 1 و$maxPorts وغير مكررة')),
         );
         number.dispose(); name.dispose(); model.dispose(); location.dispose(); ports.dispose(); notes.dispose();
         return;
@@ -253,8 +262,18 @@ class _PortEditorRow extends StatelessWidget {
             Row(children: [
               Expanded(child: TextFormField(
                 initialValue: '${mapping['portNumber'] ?? ''}',
-                decoration: const InputDecoration(labelText: 'رقم المنفذ'),
-                validator: (value) { final n = int.tryParse(value?.trim() ?? ''); return n == null || n < 1 ? 'رقم منفذ صحيح مطلوب' : null; },
+                decoration: const InputDecoration(
+                  labelText: 'رقم المنفذ',
+                  hintText: 'اختياري — يمكن تحديده لاحقاً',
+                ),
+                validator: (value) {
+                  final raw = value?.trim() ?? '';
+                  if (raw.isEmpty) return null;
+                  final number = int.tryParse(raw);
+                  return number == null || number < 1
+                      ? 'أدخل رقماً صحيحاً موجباً أو اترك الحقل فارغاً'
+                      : null;
+                },
                 onChanged: (value) => mapping['portNumber'] = value,
               )),
               const SizedBox(width: 8),
