@@ -208,6 +208,19 @@ class AppProvider extends ChangeNotifier {
   Future<String?> exportTicketsExcel() async {
     try { return await _excel.exportTickets(tickets); } catch (e) { return 'خطأ تصدير بلاغات الصيانة: $e'; }
   }
+  Future<String?> exportPhonesExcel() async {
+    try { return await _excel.exportPhones(phoneDirectory); } catch (e) { return 'خطأ تصدير دليل الهواتف: $e'; }
+  }
+  Future<String?> exportNetworksExcel() async {
+    try { return await _excel.exportNetworks(telecomNetworks); } catch (e) { return 'خطأ تصدير الشبكات: $e'; }
+  }
+  Future<String?> exportNetworkSwitchesExcel() async {
+    try {
+      return await _excel.exportNetworkSwitches(networkSwitches, devices: devices);
+    } catch (e) {
+      return 'خطأ تصدير السويتشات والمنافذ: $e';
+    }
+  }
   Future<String?> exportFullExcel() async {
     try {
       return await _excel.exportFullReport(devices: devices, cards: custodyCards, movements: movements, tickets: tickets, phones: phoneDirectory, networks: telecomNetworks, networkSwitches: networkSwitches);
