@@ -134,7 +134,34 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         PopupMenuButton<String>(onSelected:(v)async{
           if(v=='logout')widget.onLogout();
           if(v=='backup')try{final path=await _backup.exportDatabase();if(path!=null)_msg('تم حفظ النسخة الاحتياطية: $path');}catch(e){_msg('فشل النسخ الاحتياطي: $e');}
-          if(v=='restore')try{final restored=await _backup.restoreDatabase();if(restored){await _reload();_msg('اكتملت استعادة النسخة المحلية.');}}catch(e){_msg('فشلت الاستعادة: $e');}
+          if(v=='restore'){
+            final confirmed=await showDialog<bool>(
+              context:context,
+              builder:(ctx)=>AlertDialog(
+                title:const Text('تأكيد استعادة النسخة'),
+                content:const Text('ستستبدل هذه العملية قاعدة البيانات الحالية وجميع المرفقات بالبيانات الموجودة في النسخة المختارة. أنشئ نسخة احتياطية من بياناتك الحالية أولاً إذا كنت تحتاج إليها.'),
+                actions:[
+                  TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+                  FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('متابعة الاستعادة')),
+                ],
+              ),
+            );
+            if(confirmed!=true)return;
+            try{
+              final restored=await _backup.restoreDatabase();
+              if(restored&&mounted){
+                await showDialog<void>(
+                  context:context,
+                  builder:(ctx)=>AlertDialog(
+                    title:const Text('اكتملت الاستعادة'),
+                    content:const Text('تمت استعادة البيانات. سيتم تسجيل خروجك الآن؛ سجّل الدخول باستخدام حساب موجود في النسخة المستعادة.'),
+                    actions:[FilledButton(onPressed:()=>Navigator.pop(ctx),child:const Text('موافق'))],
+                  ),
+                );
+                widget.onLogout();
+              }
+            }catch(e){_msg('فشلت الاستعادة: $e');}
+          }
         },itemBuilder:(_)=>[
           PopupMenuItem(enabled:false,child:Text('${widget.user.displayName} — ${widget.user.username}')),
           const PopupMenuItem(value:'backup',child:Text('نسخ احتياطي محلي')),
