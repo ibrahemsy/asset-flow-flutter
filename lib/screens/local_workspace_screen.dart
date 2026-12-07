@@ -41,6 +41,94 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     finally { if(mounted) setState(()=>_loading=false); }
   }
   void _msg(String s) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s))); }
+  Future<void> _requestNewRecord() async {
+    const tables=<String,String>{
+      'devices':'الأصول والأجهزة',
+      'custody_cards':'بطاقات العهدة',
+      'movements':'الحركات',
+      'maintenance_tickets':'طلبات الصيانة',
+      'phone_directory':'دليل الهواتف',
+      'telecom_networks':'الشبكات',
+    };
+    const deviceFields=<String,String>{
+      'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود',
+      'serial_number':'الرقم التسلسلي','category':'الفئة','location':'الموقع / الطابق',
+      'assigned_employee':'الموظف المستلم','status':'الحالة',
+    };
+    Map<String,String> labelsFor(String table)=>table=='devices'?deviceFields:_fieldsFor(table);
+    String table='devices';
+    Map<String,TextEditingController> fields={
+      for(final e in labelsFor(table).entries)e.key:TextEditingController(
+        text:e.key=='status'?'متاح':'',
+      ),
+    };
+    final form=GlobalKey<FormState>();
+    void resetFields(String next){
+      for(final controller in fields.values){controller.dispose();}
+      fields={for(final e in labelsFor(next).entries)e.key:TextEditingController(
+        text:e.key=='status'?(next=='devices'?'متاح':next=='maintenance_tickets'?'مفتوح':'active'):'',
+      )};
+    }
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
+      title:const Text('طلب إضافة سجل جديد'),
+      content:SizedBox(width:540,height:560,child:Column(children:[
+        DropdownButtonFormField<String>(
+          value:table,
+          decoration:const InputDecoration(labelText:'نوع السجل',border:OutlineInputBorder()),
+          items:tables.entries.map((e)=>DropdownMenuItem(value:e.key,child:Text(e.value))).toList(),
+          onChanged:(value){if(value==null)return;setLocal(()=>{table=value;resetFields(value);});},
+        ),
+        const SizedBox(height:12),
+        Expanded(child:Form(key:form,child:ListView(children:fields.entries.map((e)=>Padding(
+          padding:const EdgeInsets.only(bottom:10),
+          child:e.key=='device_id'
+              ? DropdownButtonFormField<String>(
+                  decoration:InputDecoration(labelText:labelsFor(table)[e.key],border:const OutlineInputBorder()),
+                  items:_devices.map((d)=>DropdownMenuItem<String>(value:d['id'].toString(),child:Text('${d['name']??'جهاز'} • ${d['asset_number']??d['id']}'))).toList(),
+                  onChanged:(v)=>fields[e.key]!.text=v??'',
+                  validator:(v)=>(v?.isEmpty??true)?'اختر الجهاز المرتبط':null,
+                )
+              :TextFormField(
+                  controller:e.value,
+                  keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
+                  textInputAction:TextInputAction.next,
+                  decoration:InputDecoration(labelText:labelsFor(table)[e.key],border:const OutlineInputBorder()),
+                  validator:(v){
+                    if(v?.trim().isEmpty??true)return 'هذا الحقل مطلوب';
+                    if(e.key=='ports_count'&&(int.tryParse(v!.trim())??0)<1)return 'أدخل عدداً صحيحاً أكبر من صفر';
+                    return null;
+                  },
+                ),
+        )).toList()))),
+        const SizedBox(height:8),
+        const Text('سيُرسل الطلب إلى المدير للمراجعة، ولن تُضاف البيانات إلى السجلات قبل اعتماده.',style:TextStyle(fontSize:12)),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){
+        if(form.currentState!.validate())Navigator.pop(ctx,true);
+      },child:const Text('إرسال الطلب'))],
+    )));
+    if(ok==true){
+      try{
+        final values=<String,Object?>{
+          for(final e in fields.entries)
+            e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
+          'data_json':jsonEncode({'origin':'viewer_approval_request'}),
+        };
+        await _approvals.submit(
+          actorId:widget.user.id,
+          actorUsername:widget.user.username,
+          table:table,
+          action:'upsert',
+          entityId:_uuid.v4(),
+          values:values,
+          details:'طلب إضافة ${tables[table]}',
+        );
+        _msg('تم إرسال طلب الإضافة إلى المدير للمراجعة.');
+      }catch(e){_msg('تعذر إرسال الطلب: $e');}
+    }
+    for(final controller in fields.values){controller.dispose();}
+  }
+
   String _approvalPreview(Map<String,Object?> request) {
     try {
       final raw=jsonDecode(request['data_json']?.toString()??'{}');
@@ -177,6 +265,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     ];
     return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
       appBar:AppBar(title:const Text('نظام إدارة الأصول والعهدة'),actions:[
+        if(widget.user.role=='viewer')IconButton(onPressed:_requestNewRecord,tooltip:'طلب إضافة سجل للموافقة',icon:const Icon(Icons.post_add_outlined)),
         IconButton(onPressed:_reload,tooltip:'تحديث',icon:const Icon(Icons.refresh)),
         PopupMenuButton<String>(onSelected:(v)async{
           if(v=='logout')widget.onLogout();
