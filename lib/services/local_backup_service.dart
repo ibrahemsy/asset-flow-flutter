@@ -52,6 +52,8 @@ class LocalBackupService {
 
   /// Extracts to a staging directory and validates SQLite before touching live data.
   Future<void> restoreDatabase() async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
     final selection = await FilePicker.pickFiles(
       dialogTitle: 'اختيار نسخة Asset Flow للاستعادة',
       type: FileType.custom,
