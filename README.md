@@ -83,8 +83,8 @@ flutter build windows --release
 
 - دليل تشغيل Windows وتنزيل الحزمة: [SETUP.md](SETUP.md)
 - قائمة اختبار القبول والتسليم: [docs/LOCAL_DESKTOP_RELEASE_CHECKLIST.md](docs/LOCAL_DESKTOP_RELEASE_CHECKLIST.md)
-- أحدث إصدار معاينة اجتاز التحليل والاختبارات وبناء Windows وفحص ZIP: [Windows Preview 207](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.207)
-- تنزيل ZIP مباشرة: [Asset-Flow-Windows-Local-SQLite.zip](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.207/Asset-Flow-Windows-Local-SQLite.zip)
+- أحدث إصدار معاينة اجتاز التحليل والاختبارات وبناء Windows وفحص ZIP: [Windows Preview 250](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.250)
+- تنزيل ZIP مباشرة: [Asset-Flow-Windows-Local-SQLite.zip](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.250/Asset-Flow-Windows-Local-SQLite.zip)
 - جميع الإصدارات التجريبية: https://github.com/ibrahemsy/asset-flow-flutter/releases
 - متابعة البناء والاختبارات: https://github.com/ibrahemsy/asset-flow-flutter/actions
 
@@ -132,12 +132,14 @@ flutter build windows --release
 - لا تزال اختبارات التشغيل اليدوي على Windows وقارئ USB والاستعادة وترحيل عينة البيانات مطلوبة قبل اعتماد الإنتاج.
 
 
-## أحدث إصدار منشور ومتحقق منه — Windows Preview 226 (7 ديسمبر 2026)
+## أحدث إصدار منشور ومتحقق منه — Windows Preview 250 (7 ديسمبر 2026)
 
-- [صفحة Windows Preview 226](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.226) · [تنزيل ZIP مباشرة](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.226/Asset-Flow-Windows-Local-SQLite.zip).
-- Commit المصدر: `e3201402fb55f8a40dc8f69422d46d00dfe73833`.
-- اجتازت الحزمة التحليل الثابت و**140 اختباراً آلياً** وبناء Windows Release والتحقق من وجود 20 ملفاً في ZIP.
-- حجم ZIP: `14,358,318` بايت. SHA-256: `865ec10f2a7590b4914b6a083807abab9932f5196c1b08bc6bea2d82d4e63724`.
-- يتضمن هذا التحديث اختبارات round-trip لتصدير/استيراد الحركات وبلاغات الصيانة، وإظهار خيارات تصدير منفصلة للحركات والصيانة وسجل التدقيق في شاشة التقارير.
-- هذا تحقق CI وبناء حزمة فقط؛ لا يثبت اختبار التشغيل اليدوي على جهاز المستخدم أو قارئ USB أو الطباعة أو الترحيل الفعلي.
-- ما زال PR #3 مفتوحاً بحالة Draft وغير مدمج. لا توجد مصادقة مركزية أو مزامنة بين أجهزة متعددة في نطاق SQLite المحلي.
+- [صفحة Windows Preview 250](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.250).
+- [تنزيل حزمة Windows x64 مباشرة](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.250/Asset-Flow-Windows-Local-SQLite.zip).
+- Commit المصدر: `26851bd846b3e359af0b7bd749beeba37bd236cd`.
+- اجتاز التحليل الثابت وجميع **153 اختباراً آلياً**، وبناء Windows Release، وإنشاء ZIP وفحص وجود الملف التنفيذي وFlutter runtime وملفات ICU وFlutter assets.
+- حجم ZIP: `14,378,334` بايت.
+- [Workflow نشر Preview 250](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/47773172967) و[Workflow التحقق والبناء](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/47773172981).
+- يتضمن هذا المصدر اختبارات إضافية للتحقق من هوية سجلات النسخ الاحتياطية واستيراد ورقة السويتشات والمنافذ.
+- نجاح CI لا يثبت تشغيل الحزمة على جهاز المستخدم؛ ما زال اختبار Windows الفعلي وقارئ USB والطباعة والنسخ/الاستعادة وترحيل عينة بيانات مطلوباً.
+- PR #3 ما زال Draft ومفتوحاً وغير مدمج. هذا الفرع يستخدم SQLite محلية ولا يقدم Backend مركزياً أو مزامنة بين الأجهزة.

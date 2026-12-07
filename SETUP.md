@@ -127,12 +127,13 @@ flutter build windows --release
 - لا تزال تجربة Windows الفعلية وقارئ USB والنسخ/الاستعادة وترحيل عينة بيانات مطلوبة قبل التسليم الإنتاجي.
 
 
-## أحدث حزمة Windows منشورة — Preview 226 (7 ديسمبر 2026)
+## أحدث حزمة Windows منشورة — Preview 250 (7 ديسمبر 2026)
 
-- [صفحة الإصدار](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.226)
-- [تنزيل Asset-Flow-Windows-Local-SQLite.zip](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.226/Asset-Flow-Windows-Local-SQLite.zip)
-- Commit: `e3201402fb55f8a40dc8f69422d46d00dfe73833`.
-- اجتازت الحزمة 140 اختباراً آلياً والتحليل الثابت وبناء Windows وفحص ZIP (20 ملفاً).
-- الحجم: `14,358,318` بايت؛ SHA-256: `865ec10f2a7590b4914b6a083807abab9932f5196c1b08bc6bea2d82d4e63724`.
+- [صفحة الإصدار](https://github.com/ibrahemsy/asset-flow-flutter/releases/tag/windows-v1.0.0-preview.250)
+- [تنزيل Asset-Flow-Windows-Local-SQLite.zip](https://github.com/ibrahemsy/asset-flow-flutter/releases/download/windows-v1.0.0-preview.250/Asset-Flow-Windows-Local-SQLite.zip)
+- Commit: `26851bd846b3e359af0b7bd749beeba37bd236cd`.
+- اجتازت الحزمة التحليل الثابت و**153 اختباراً آلياً** وبناء Windows وفحص ZIP.
+- حجم ZIP: `14,378,334` بايت.
+- [سجل نشر الإصدار](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/47773172967) · [سجل التحقق والبناء](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/47773172981).
 
-هذه الحزمة لم تخضع بعد لاختبار يدوي على جهاز Windows الخاص بالمستخدم. يجب تنفيذ قائمة القبول أدناه، خصوصاً قارئ USB والطباعة والنسخ/الاستعادة وترحيل عينة بيانات، قبل اعتماد الإنتاج.
+هذه حزمة معاينة مبنية آلياً. لم يثبت بعد تشغيلها على جهاز Windows الفعلي أو اختبار قارئ USB والطباعة والنسخ/الاستعادة وترحيل بيانات حقيقية. اتبع قائمة القبول قبل اعتماد الإنتاج.
