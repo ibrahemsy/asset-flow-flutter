@@ -166,7 +166,23 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         IconButton(onPressed:_reload,tooltip:'تحديث',icon:const Icon(Icons.refresh)),
         PopupMenuButton<String>(onSelected:(v)async{
           if(v=='logout')widget.onLogout();
-          if(v=='backup')try{final path=await _backup.exportDatabase();if(path!=null)_msg('تم حفظ النسخة الاحتياطية: $path');}catch(e){_msg('فشل النسخ الاحتياطي: $e');}
+          if(v=='backup'){
+            final confirmed=await showDialog<bool>(
+              context:context,
+              builder:(ctx)=>AlertDialog(
+                title:const Text('تنبيه حماية النسخة الاحتياطية'),
+                content:const Text('النسخة الاحتياطية الحالية تحتوي قاعدة SQLite والمرفقات داخل ZIP دون تشفير. احفظها فقط في قرص أو مجلد موثوق ومحمي، ولا ترسلها أو ترفعها إلى خدمة عامة. هل تريد المتابعة؟'),
+                actions:[
+                  TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+                  FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('متابعة')),
+                ],
+              ),
+            );
+            if(confirmed==true){
+              try{final path=await _backup.exportDatabase();if(path!=null)_msg('تم حفظ النسخة الاحتياطية: $path');}
+              catch(e){_msg('فشل النسخ الاحتياطي: $e');}
+            }
+          }
           if(v=='restore'){
             final confirmed=await showDialog<bool>(
               context:context,
