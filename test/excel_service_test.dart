@@ -809,6 +809,90 @@ void main() {
   });
 
 
+  group('Network switch Excel export round-trip', () {
+    test('exports and reimports switch identities, ports, and device references', () {
+      final original = [
+        {
+          'id': 'switch-export-001',
+          'switchNumber': 'SW-EXPORT-01',
+          'name': 'سويتش الطابق الأول',
+          'model': 'Cisco C9200',
+          'location': 'الطابق الأول',
+          'portsCount': 24,
+          'status': 'active',
+          'portMappings': [
+            {
+              'portNumber': '01',
+              'pointNumber': 'P-101',
+              'officeLocation': 'مكتب الشبكات',
+              'deviceId': 'device-export-101',
+              'connectedDevice': 'حاسوب الإدارة',
+              'serialNumber': 'SN-EXPORT-101',
+              'ipAddress': '10.10.1.10',
+              'connectionType': 'internal',
+              'deviceDescription': 'حاسوب مكتبي',
+              'notes': 'منفذ أساسي',
+            },
+            {
+              'portNumber': '02',
+              'pointNumber': 'P-102',
+              'officeLocation': 'مكتب المدير',
+              'deviceId': 'device-export-102',
+              'connectedDevice': 'حاسوب المدير',
+              'serialNumber': 'SN-EXPORT-102',
+              'ipAddress': '10.10.1.11',
+              'connectionType': 'external',
+              'deviceDescription': 'حاسوب محمول',
+              'notes': 'اتصال إنترنت',
+            },
+          ],
+        },
+        {
+          'id': 'switch-export-002',
+          'switchNumber': 'SW-EXPORT-02',
+          'name': 'سويتش الطابق الثاني',
+          'model': 'HP 1920',
+          'location': 'الطابق الثاني',
+          'portsCount': 16,
+          'status': 'active',
+          'portMappings': <Map<String, dynamic>>[],
+        },
+      ];
+
+      final bytes = ExcelService().buildNetworkSwitchesWorkbookBytes(original);
+      final imported = ExcelService().importNetworkSwitchesFromBytes(bytes);
+
+      expect(imported.success, isTrue);
+      expect(imported.items, hasLength(2));
+      final first = imported.items.firstWhere((item) => item['id'] == 'switch-export-001');
+      expect(first['switchNumber'], 'SW-EXPORT-01');
+      expect(first['model'], 'Cisco C9200');
+      expect(first['location'], 'الطابق الأول');
+      expect(first['portsCount'], 24);
+      final ports = first['portMappings'] as List<Map<String, dynamic>>;
+      expect(ports, hasLength(2));
+      expect(ports[0]['deviceId'], 'device-export-101');
+      expect(ports[0]['serialNumber'], 'SN-EXPORT-101');
+      expect(ports[0]['ipAddress'], '10.10.1.10');
+      expect(ports[0]['connectionType'], 'internal');
+      expect(ports[0]['notes'], 'منفذ أساسي');
+      expect(ports[1]['deviceId'], 'device-export-102');
+      expect(ports[1]['connectionType'], 'external');
+
+      final second = imported.items.firstWhere((item) => item['id'] == 'switch-export-002');
+      expect(second['portsCount'], 16);
+      expect(second['portMappings'], isEmpty);
+    });
+
+    test('creates a valid standalone workbook when there are no switches', () {
+      final workbook = Excel.decodeBytes(
+        ExcelService().buildNetworkSwitchesWorkbookBytes([]),
+      );
+      expect(workbook.tables['السويتشات والمنافذ'], isNotNull);
+      expect(workbook.tables['السويتشات والمنافذ']!.maxRows, 1);
+    });
+  });
+
   group('Network switch and port import integrity', () {
     test('groups multiple port rows under the same switch and preserves links', () {
       final workbook = Excel.createExcel();
