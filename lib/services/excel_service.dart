@@ -432,6 +432,66 @@ class ExcelService {
     );
   }
 
+  /// بناء مصنف مستقل لدليل الهواتف مع الحفاظ على المعرّفات.
+  Uint8List buildPhonesWorkbookBytes(List<PhoneDirectoryEntry> phones) {
+    final excel = Excel.createExcel();
+    final sheet = excel['دليل الهواتف'];
+    excel.delete('Sheet1');
+    final headers = [
+      'معرّف السجل', 'الرقم', 'الموظف', 'القسم', 'المكتب',
+      'منفذ PBX', 'رقم النقطة', 'الحالة', 'ملاحظات',
+    ];
+    for (var column = 0; column < headers.length; column++) {
+      sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 0)).value =
+          TextCellValue(headers[column]);
+    }
+    for (var row = 0; row < phones.length; row++) {
+      final phone = phones[row];
+      final values = [
+        phone.id, phone.phoneNumber, phone.employeeName, phone.department,
+        phone.officeLocation, phone.pbxPortNumber, phone.pointNumber ?? '',
+        phone.status, phone.notes ?? '',
+      ];
+      for (var column = 0; column < values.length; column++) {
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: row + 1)).value =
+            TextCellValue(values[column]);
+      }
+    }
+    final bytes = excel.encode();
+    if (bytes == null) throw StateError('تعذر إنشاء ملف دليل الهواتف');
+    return Uint8List.fromList(bytes);
+  }
+
+  /// بناء مصنف مستقل للشبكات مع الحفاظ على المعرّفات والحقول الاختيارية.
+  Uint8List buildNetworksWorkbookBytes(List<TelecomNetworkInfo> networks) {
+    final excel = Excel.createExcel();
+    final sheet = excel['الشبكات'];
+    excel.delete('Sheet1');
+    final headers = [
+      'معرّف السجل', 'الاسم', 'النوع', 'نطاق IP', 'البوابة',
+      'عرض النطاق', 'التردد', 'الموقع', 'الحالة', 'ملاحظات',
+    ];
+    for (var column = 0; column < headers.length; column++) {
+      sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 0)).value =
+          TextCellValue(headers[column]);
+    }
+    for (var row = 0; row < networks.length; row++) {
+      final network = networks[row];
+      final values = [
+        network.id, network.name, network.type, network.ipRange ?? '',
+        network.gateway ?? '', network.bandwidth ?? '', network.frequency ?? '',
+        network.location, network.status, network.notes ?? '',
+      ];
+      for (var column = 0; column < values.length; column++) {
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: row + 1)).value =
+            TextCellValue(values[column]);
+      }
+    }
+    final bytes = excel.encode();
+    if (bytes == null) throw StateError('تعذر إنشاء ملف الشبكات');
+    return Uint8List.fromList(bytes);
+  }
+
   /// تصدير تقرير شامل (عدة أوراق)
   Future<String?> exportFullReport({
     required List<Device> devices,
