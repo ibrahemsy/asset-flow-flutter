@@ -537,15 +537,24 @@ class ExcelService {
     final deviceById = {for (final device in devices) device.id: device};
     var row = 1;
     for (final networkSwitch in networkSwitches) {
-      final mappings = (networkSwitch['portMappings'] as List?)
+      final currentMappings = networkSwitch['portMappings'];
+      final legacyMappings = networkSwitch['port_mappings'];
+      // Prefer a populated current list, but do not let an empty current
+      // alias hide historical snake_case port assignments.
+      final rawMappings = currentMappings is List && currentMappings.isNotEmpty
+          ? currentMappings
+          : legacyMappings is List && legacyMappings.isNotEmpty
+              ? legacyMappings
+              : currentMappings ?? legacyMappings;
+      final mappings = (rawMappings as List?)
               ?.whereType<Map>()
               .map((entry) => Map<String, dynamic>.from(entry))
               .toList() ??
           <Map<String, dynamic>>[];
       final rows = mappings.isEmpty ? <Map<String, dynamic>>[{}] : mappings;
       for (final mapping in rows) {
-        final linked = deviceById[mapping['deviceId']?.toString()];
-        final connectionType = mapping['connectionType']?.toString() ?? 'internal';
+        final linked = deviceById[(mapping['deviceId'] ?? mapping['device_id'])?.toString()];
+        final connectionType = (mapping['connectionType'] ?? mapping['connection_type'])?.toString() ?? 'internal';
         final connectionLabel = connectionType == 'external'
             ? 'إنترنت خارجي'
             : connectionType == 'other'
@@ -556,19 +565,19 @@ class ExcelService {
           (networkSwitch['switchNumber'] ?? networkSwitch['switch_number'] ?? '').toString(),
           (networkSwitch['name'] ?? '').toString(),
           (networkSwitch['model'] ?? '').toString(),
-          (networkSwitch['location'] ?? '').toString(),
+          (networkSwitch['location'] ?? networkSwitch['floor'] ?? '').toString(),
           (networkSwitch['portsCount'] ?? networkSwitch['ports_count'] ?? '').toString(),
           (networkSwitch['status'] ?? 'active').toString(),
-          (mapping['portNumber'] ?? '').toString(),
-          (mapping['pointNumber'] ?? '').toString(),
-          (mapping['officeLocation'] ?? '').toString(),
-          (mapping['deviceId'] ?? '').toString(),
-          linked?.name ?? (mapping['connectedDevice'] ?? '').toString(),
+          (mapping['portNumber'] ?? mapping['port_number'] ?? '').toString(),
+          (mapping['pointNumber'] ?? mapping['point_number'] ?? '').toString(),
+          (mapping['officeLocation'] ?? mapping['office_location'] ?? '').toString(),
+          (mapping['deviceId'] ?? mapping['device_id'] ?? '').toString(),
+          linked?.name ?? (mapping['connectedDevice'] ?? mapping['connected_device'] ?? '').toString(),
           linked?.serialNumber ?? (mapping['serialNumber'] ?? mapping['serial_number'] ?? '').toString(),
           linked?.ipAddress ?? (mapping['ipAddress'] ?? mapping['ip_address'] ?? '').toString(),
           connectionLabel,
-          (mapping['deviceDescription'] ?? mapping['device_description'] ?? mapping['connectedDevice'] ?? '').toString(),
-          (mapping['notes'] ?? '').toString(),
+          (mapping['deviceDescription'] ?? mapping['device_description'] ?? mapping['connectedDevice'] ?? mapping['connected_device'] ?? '').toString(),
+          (mapping['notes'] ?? mapping['port_notes'] ?? '').toString(),
         ];
         for (var column = 0; column < values.length; column++) {
           sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: row)).value =
