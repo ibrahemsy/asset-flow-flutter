@@ -732,4 +732,80 @@ void main() {
     expect(item.imageUrls, originalItem.imageUrls);
   });
 
+
+  group('Phone and network standalone Excel round-trip', () {
+    test('preserves phone directory IDs, PBX details and inactive status', () {
+      final original = PhoneDirectoryEntry(
+        id: 'phone-roundtrip-001',
+        phoneNumber: '+44 20 7946 0958',
+        employeeName: 'موظف الشبكات',
+        department: 'تقنية المعلومات',
+        officeLocation: 'الطابق الثاني',
+        pbxPortNumber: 'PBX-204',
+        pointNumber: 'P-204',
+        status: 'inactive',
+        notes: 'هاتف احتياطي',
+      );
+
+      final bytes = ExcelService().buildPhonesWorkbookBytes([original]);
+      final imported = ExcelService().importPhonesFromBytes(bytes);
+
+      expect(imported.success, isTrue);
+      expect(imported.items, hasLength(1));
+      final phone = imported.items.single;
+      expect(phone.id, original.id);
+      expect(phone.phoneNumber, original.phoneNumber);
+      expect(phone.employeeName, original.employeeName);
+      expect(phone.department, original.department);
+      expect(phone.officeLocation, original.officeLocation);
+      expect(phone.pbxPortNumber, original.pbxPortNumber);
+      expect(phone.pointNumber, original.pointNumber);
+      expect(phone.status, original.status);
+      expect(phone.notes, original.notes);
+    });
+
+    test('preserves network IDs, optional addressing fields and degraded status', () {
+      final original = TelecomNetworkInfo(
+        id: 'network-roundtrip-001',
+        name: 'شبكة المختبر',
+        type: 'LAN',
+        ipRange: '192.168.40.0/24',
+        gateway: '192.168.40.1',
+        bandwidth: '1 Gbps',
+        frequency: '5 GHz',
+        location: 'الطابق الثالث',
+        status: 'degraded',
+        notes: 'اختبار جودة الاتصال',
+      );
+
+      final bytes = ExcelService().buildNetworksWorkbookBytes([original]);
+      final imported = ExcelService().importNetworksFromBytes(bytes);
+
+      expect(imported.success, isTrue);
+      expect(imported.items, hasLength(1));
+      final network = imported.items.single;
+      expect(network.id, original.id);
+      expect(network.name, original.name);
+      expect(network.type, original.type);
+      expect(network.ipRange, original.ipRange);
+      expect(network.gateway, original.gateway);
+      expect(network.bandwidth, original.bandwidth);
+      expect(network.frequency, original.frequency);
+      expect(network.location, original.location);
+      expect(network.status, original.status);
+      expect(network.notes, original.notes);
+    });
+
+    test('creates valid standalone workbooks for empty phone and network lists', () {
+      final service = ExcelService();
+      final phones = Excel.decodeBytes(service.buildPhonesWorkbookBytes([]));
+      final networks = Excel.decodeBytes(service.buildNetworksWorkbookBytes([]));
+
+      expect(phones.tables['دليل الهواتف'], isNotNull);
+      expect(phones.tables['دليل الهواتف']!.maxRows, 1);
+      expect(networks.tables['الشبكات'], isNotNull);
+      expect(networks.tables['الشبكات']!.maxRows, 1);
+    });
+  });
+
 }
