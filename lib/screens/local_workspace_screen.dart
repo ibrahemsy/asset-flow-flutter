@@ -94,8 +94,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                   textInputAction:TextInputAction.next,
                   decoration:InputDecoration(labelText:labelsFor(table)[e.key],border:const OutlineInputBorder()),
                   validator:(v){
-                    if(v?.trim().isEmpty??true)return 'هذا الحقل مطلوب';
-                    if(e.key=='ports_count'&&(int.tryParse(v!.trim())??0)<1)return 'أدخل عدداً صحيحاً أكبر من صفر';
+                    const requiredFields={'name','card_number','employee_name','reference_number','type','date','ticket_number','device_id','status','report_date','phone_number','name'};
+                    if(requiredFields.contains(e.key)&&(v?.trim().isEmpty??true))return 'هذا الحقل مطلوب';
                     return null;
                   },
                 ),
