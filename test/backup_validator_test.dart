@@ -242,6 +242,41 @@ void main() {
       );
     });
 
+    test('rejects payload objects that do not contain an ID', () {
+      expect(
+        validateAssetFlowBackupRecords([
+          {
+            'bucket': 'devices',
+            'id': 'device-1',
+            'payload': '{"name":"حاسوب"}',
+          },
+        ]),
+        contains('لا يطابق'),
+      );
+    });
+
+    test('rejects boolean payload IDs instead of coercing them to text', () {
+      expect(
+        validateAssetFlowBackupRecords([
+          {
+            'bucket': 'devices',
+            'id': 'true',
+            'payload': '{"id":true}',
+          },
+        ]),
+        contains('لا يطابق'),
+      );
+    });
+
+    test('rejects non-string payload storage values', () {
+      expect(
+        validateAssetFlowBackupRecords([
+          {'bucket': 'devices', 'id': 'device-1', 'payload': 42},
+        ]),
+        contains('كائناً JSON'),
+      );
+    });
+
     test('rejects duplicate composite record keys in crafted backups', () {
       expect(
         validateAssetFlowBackupRecords([
