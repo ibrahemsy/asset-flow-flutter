@@ -16,8 +16,9 @@ dependencies:
   provider: ^6.1.2
 
 
-  # Supabase
-  supabase_flutter: ^2.8.0
+  # Local Windows database (migration in progress)
+  sqflite_common_ffi: ^2.3.6
+  path: ^1.9.0
 
   # UI & Utils
   cupertino_icons: ^1.0.8
