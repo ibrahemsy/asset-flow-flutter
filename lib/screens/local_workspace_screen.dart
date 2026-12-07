@@ -6,6 +6,7 @@ import '../services/local_repository.dart';
 import '../services/local_backup_service.dart';
 import '../services/local_attachment_service.dart';
 import 'local_network_ports_screen.dart';
+import 'local_custody_screen.dart';
 import 'local_user_administration_screen.dart';
 
 class LocalWorkspaceScreen extends StatefulWidget {
@@ -121,6 +122,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       (title:'الشبكات',icon:Icons.settings_input_antenna),
       (title:'السويتشات',icon:Icons.settings_ethernet),
       (title:'منافذ السويتشات',icon:Icons.cable_outlined),
+      (title:'إدارة العهدة',icon:Icons.assignment_turned_in_outlined),
       if(_admin)(title:'طلبات الموافقة',icon:Icons.approval_outlined),
       if(_admin)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
     ];
@@ -176,8 +178,9 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_tab==6)return _list('الشبكات',_networks,table:'telecom_networks',editable:true);
     if(_tab==7)return _list('السويتشات',_switches,table:'network_switches',editable:true);
     if(_tab==8)return LocalNetworkPortsScreen(user:widget.user);
-    if(_admin&&_tab==9)return _list('طلبات الموافقة',_requests,table:'pending_requests',editable:true);
-    if(_admin&&_tab==10)return LocalUserAdministrationScreen(administrator:widget.user);
+    if(_tab==9)return LocalCustodyScreen(user:widget.user);
+    if(_admin&&_tab==10)return _list('طلبات الموافقة',_requests,table:'pending_requests',editable:true);
+    if(_admin&&_tab==11)return LocalUserAdministrationScreen(administrator:widget.user);
     return const Center(child:Text('القسم غير متاح'));
   }
   Map<String,String> _fieldsFor(String table){
