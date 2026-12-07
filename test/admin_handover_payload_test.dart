@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:asset_flow_flutter/utils/admin_handover_payload.dart';
 
 void main() {
-  group('admin handover nominee payload', () {
+  group("admin handover nominee payload", () {
     test('decodes the nominated user's pending request', () {
       final row = decodeMyPendingAdminHandover([
         {
