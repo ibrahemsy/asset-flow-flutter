@@ -64,6 +64,17 @@ void main() {
     expect((await (await database.database).query('movements',where:'device_id=?',whereArgs:['device-1'])).length,3);
   });
 
+  test('handover rejects a device with a missing availability status',() async {
+    final db=await database.database;
+    await db.update('devices',{'status':''},where:'id=?',whereArgs:['device-1']);
+    await expectLater(custody.handover(employee:'أحمد محمد',deviceIds:['device-1'],
+      actorId:admin.id,actorUsername:admin.username),throwsA(isA<StateError>()));
+    expect((await custody.documents()).isEmpty,isTrue);
+    final row=(await db.query('devices',where:'id=?',whereArgs:['device-1'])).single;
+    expect(row['assigned_employee'],isNull);
+    expect(row['status'],'');
+  });
+
   test('cannot hand over an already assigned device and transaction rolls back',() async {
     await custody.handover(employee:'أحمد محمد',deviceIds:['device-1'],
       actorId:admin.id,actorUsername:admin.username);
