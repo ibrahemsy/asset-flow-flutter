@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -34,7 +35,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
       content:SizedBox(width:590,height:550,child:Column(children:[
         if(type=='return'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:from,decoration:const InputDecoration(labelText:'اسم الموظف الحالي',border:OutlineInputBorder()))),
         if(type=='handover'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:to,decoration:const InputDecoration(labelText:'اسم الموظف المستلم',border:OutlineInputBorder()))),
-        if(type=='handover')Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:accessories,decoration:const InputDecoration(labelText:'الملحقات المسلّمة',border:OutlineInputBorder()))),
+        if(type=='handover'||type=='return')Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:accessories,decoration:InputDecoration(labelText:type=='handover'?'الملحقات المسلّمة':'الملحقات المُعادة',border:const OutlineInputBorder()))),
         if(type=='return')Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButtonFormField<String>(value:condition,decoration:const InputDecoration(labelText:'حالة الجهاز عند الإرجاع',border:OutlineInputBorder()),items:['سليم','يحتاج فحص','متضرر'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??'سليم'))),
         Align(alignment:Alignment.centerRight,child:Text('الأجهزة المختارة: '+selected.length.toString())),
         Expanded(child:options.isEmpty?const Center(child:Text('لا توجد أجهزة متاحة.')):ListView.builder(itemCount:options.length,itemBuilder:(_,i){
@@ -57,7 +58,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
       try{
         String number;
         if(type=='handover')number=await _service.handover(employee:to.text.trim(),deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,accessories:accessories.text.trim(),notes:notes.text.trim());
-        else if(type=='return')number=await _service.returnDevices(employee:from.text.trim(),deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,condition:condition,notes:notes.text.trim());
+        else if(type=='return')number=await _service.returnDevices(employee:from.text.trim(),deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,condition:condition,accessories:accessories.text.trim(),notes:notes.text.trim());
         else number=await _service.transfer(fromEmployee:from.text.trim(),toEmployee:to.text.trim(),deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,notes:notes.text.trim());
         _message('تم تنفيذ العملية وإنشاء المحضر '+number);await _reload();
       }catch(e){_message('لم تتم العملية: '+e.toString());}
