@@ -381,7 +381,10 @@ class ExcelService {
       'معرّف السجل', 'م', 'اسم الجهاز', 'التصنيف', 'الشركة', 'الطراز', 'الرقم التسلسلي',
       'الباركود', 'رقم العهدة', 'المعالج CPU', 'الذاكرة RAM', 'التخزين Storage',
       'الحالة الفنية', 'حالة التواجد', 'الموقع', 'الموظف', 'تاريخ الشراء',
-      'المورد', 'تاريخ التسليم', 'ملاحظات',
+      'المورد', 'تاريخ التسليم', 'ملاحظات', 'نوع الهيكل', 'كابلات الشبكة',
+      'عنوان IP', 'عنوان MAC', 'عدد المنافذ', 'تعيين المنافذ JSON',
+      'القسم / المحطة المسند إليها', 'نهاية الضمان', 'تم التحقق',
+      'تم التحقق بواسطة', 'تاريخ الإنشاء', 'تاريخ آخر تحديث',
     ];
     for (var i = 0; i < devHeaders.length; i++) {
       devSheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0)).value =
@@ -394,7 +397,12 @@ class ExcelService {
         d.serialNumber, d.barcode, d.assetNumber, d.cpu ?? '', d.ram ?? '',
         d.storage ?? '', d.condition.labelAr, d.status.labelAr, d.location,
         d.assignedEmployee ?? '', d.purchaseDate, d.supplier, d.deliveryDate ?? '',
-        d.notes ?? '',
+        d.notes ?? '', d.caseType ?? '', d.networkCables ?? '', d.ipAddress ?? '',
+        d.macAddress ?? '', d.portsCount?.toString() ?? '',
+        jsonEncode(d.portMappings?.map((mapping) => mapping.toMap()).toList() ?? []),
+        d.assignedStationOrDept ?? '', d.warrantyEnd ?? '',
+        d.isVerified == null ? '' : (d.isVerified! ? 'true' : 'false'),
+        d.verifiedBy ?? '', d.createdAt, d.updatedAt,
       ];
       for (var c = 0; c < vals.length; c++) {
         devSheet.cell(CellIndex.indexByColumnRow(columnIndex: c, rowIndex: i + 1)).value =
