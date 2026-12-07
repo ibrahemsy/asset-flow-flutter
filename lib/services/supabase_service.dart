@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/models.dart';
+import '../utils/network_switch_port_payload.dart';
 
 /// خدمة Supabase للمصادقة والبيانات وطلبات الاعتماد.
 class SupabaseService {
@@ -315,45 +316,51 @@ class SupabaseService {
   Future<void> _saveNetworkSwitchAtomically(Map<String, dynamic> item) async {
     final encoded = _encodeOperationalPayload(item, table: 'network_switches');
     final rawMappings = item['portMappings'];
-    final mappings = rawMappings is List ? rawMappings : const [];
-    final rows = <Map<String, dynamic>>[];
-    final seenPorts = <int>{};
-    final seenDevices = <String>{};
-    final maxPorts = int.tryParse('${item['portsCount'] ?? item['ports_count'] ?? ''}');
-    if (maxPorts == null || maxPorts < 1) throw ArgumentError('عدد منافذ السويتش غير صالح');
-    for (final raw in mappings) {
-      if (raw is! Map) continue;
-      final mapping = Map<String, dynamic>.from(raw);
-      final portNumber = int.tryParse('${mapping['portNumber'] ?? ''}');
-      final deviceId = mapping['deviceId']?.toString().trim();
-      if (portNumber == null || portNumber < 1 || portNumber > maxPorts || !seenPorts.add(portNumber)) {
-        throw ArgumentError('أرقام المنافذ يجب أن تكون صحيحة وغير مكررة وضمن عدد منافذ السويتش');
-      }
-      if (deviceId != null && deviceId.isNotEmpty && !seenDevices.add(deviceId)) {
-        throw ArgumentError('لا يمكن ربط الجهاز نفسه بأكثر من منفذ');
-      }
-      rows.add({
-        'id': mapping['id'] ?? 'swp_${item['id']}_$portNumber',
-        'port_number': portNumber,
-        'point_number': '${mapping['pointNumber'] ?? ''}'.trim(),
-        'office_location': '${mapping['officeLocation'] ?? ''}'.trim(),
-        'device_id': deviceId == null || deviceId.isEmpty ? null : deviceId,
-        'connected_device_label': '${mapping['connectedDevice'] ?? ''}'.trim(),
-        'notes': '${mapping['notes'] ?? ''}'.trim(),
-      });
+    if (rawMappings != null && rawMappings is! List) {
+      throw ArgumentError('قائمة منافذ السويتش غير صالحة');
     }
+    final mappings = rawMappings is List ? rawMappings : const <dynamic>[];
+    final maxPorts = int.tryParse('${item['portsCount'] ?? item['ports_count'] ?? ''}');
+    if (maxPorts == null || maxPorts < 1) {
+      throw ArgumentError('عدد منافذ السويتش غير صالح');
+    }
+    final rows = buildNetworkSwitchPortPayload(
+      switchId: (item['id'] ?? '').toString(),
+      portsCount: maxPorts,
+      mappings: mappings,
+    );
     await _client.rpc('save_network_switch_with_ports', params: {
       'p_switch': encoded,
       'p_ports': rows,
     });
   }
-  Future<void> saveNetworkSwitch(Map<String, dynamic> item) => submitOrCommit(
-        table: 'network_switches',
-        actionType: 'save_network_switch',
-        title: 'حفظ سويتش شبكة',
-        details: '${item['name'] ?? item['switchNumber'] ?? item['id']}',
-        payload: item,
-      );
+  Future<void> saveNetworkSwitch(Map<String, dynamic> item) {
+    final normalized = Map<String, dynamic>.from(item);
+    final rawMappings = item['portMappings'];
+    if (rawMappings is List) {
+      normalized['portMappings'] = List.generate(rawMappings.length, (index) {
+        final raw = rawMappings[index];
+        if (raw is! Map) return raw;
+        final mapping = Map<String, dynamic>.from(raw);
+        final mappingId = (mapping['id'] ?? '').toString().trim();
+        mapping['portNumber'] = (mapping['portNumber'] ?? '').toString().trim();
+        mapping['deviceId'] = (mapping['deviceId'] ?? '').toString().trim();
+        if (mappingId.isEmpty) {
+          mapping['id'] = 'swp_${item['id']}_${index + 1}';
+        } else {
+          mapping['id'] = mappingId;
+        }
+        return mapping;
+      });
+    }
+    return submitOrCommit(
+      table: 'network_switches',
+      actionType: 'save_network_switch',
+      title: 'حفظ سويتش شبكة',
+      details: '${item['name'] ?? item['switchNumber'] ?? item['id']}',
+      payload: normalized,
+    );
+  }
 
   Future<void> deleteNetworkSwitch(String id, String name) => submitOrCommit(
         table: 'network_switches',
