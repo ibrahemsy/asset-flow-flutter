@@ -42,6 +42,25 @@ class _LocalNetworkPortsScreenState extends State<LocalNetworkPortsScreen>{
     }catch(e){_message('لم يتم الربط: '+e.toString());}
     finally{if(mounted)setState(()=>_saving=false);}
   }
+  Future<void> _initializePorts() async {
+    if (_switchId == null) return;
+    setState(() => _saving = true);
+    try {
+      final created = await _service.ensurePortsForSwitch(
+        switchId: _switchId!,
+        actorId: widget.user.id,
+        username: widget.user.username,
+      );
+      await _load();
+      _message(created == 0
+          ? 'منافذ السويتش مسجلة مسبقاً.'
+          : 'تم إنشاء $created منفذاً فارغاً في سجل السويتش.');
+    } catch (e) {
+      _message('تعذر إنشاء سجل المنافذ: $e');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
   Future<void> _remove(Map<String,Object?> row)async{
     final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:const Text('إلغاء ربط المنفذ'),content:Text('هل تريد إلغاء ربط '+row['device_name'].toString()+' من المنفذ '+row['port_number'].toString()+'؟'),
@@ -64,13 +83,14 @@ class _LocalNetworkPortsScreenState extends State<LocalNetworkPortsScreen>{
         SizedBox(width:220,child:DropdownButtonFormField<String>(value:_deviceId,decoration:const InputDecoration(labelText:'الجهاز غير المرتبط',border:OutlineInputBorder()),items:_devices.map((d)=>DropdownMenuItem(value:d['id'] as String,child:Text(d['name'].toString()+' '+(d['asset_number']??'').toString()))).toList(),onChanged:(v)=>setState(()=>_deviceId=v))),
         SizedBox(width:130,child:TextField(controller:_port,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'رقم المنفذ',border:OutlineInputBorder()))),
         FilledButton.icon(onPressed:_saving||_switches.isEmpty||_devices.isEmpty?null:_assign,icon:const Icon(Icons.link),label:Text(_saving?'جارٍ الحفظ':'ربط الجهاز')),
+        OutlinedButton.icon(onPressed:_saving||_switchId==null?null:_initializePorts,icon:const Icon(Icons.playlist_add),label:const Text('إنشاء سجل منافذ السويتش')),
       ]))),
       const SizedBox(height:16),
-      Text('التوصيلات الحالية ('+_rows.length.toString()+')',style:Theme.of(context).textTheme.titleLarge),
+      Text('سجل المنافذ والتوصيلات ('+_rows.length.toString()+')',style:Theme.of(context).textTheme.titleLarge),
       const SizedBox(height:8),
       Expanded(child:_rows.isEmpty?const Center(child:Text('لا توجد توصيلات مسجلة بعد.')):ListView.separated(itemCount:_rows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(ctx,i){
         final r=_rows[i];
-        return ListTile(leading:const CircleAvatar(child:Icon(Icons.settings_ethernet)),title:Text(r['switch_number'].toString()+' — منفذ '+r['port_number'].toString()),subtitle:Text((r['device_name']??'جهاز غير محدد').toString()+' '+(r['asset_number']??'').toString()),trailing:IconButton(tooltip:'إلغاء الربط',onPressed:()=>_remove(r),icon:const Icon(Icons.link_off)));
+        return ListTile(leading:const CircleAvatar(child:Icon(Icons.settings_ethernet)),title:Text(r['switch_number'].toString()+' — منفذ '+r['port_number'].toString()),subtitle:Text((r['device_name']??'منفذ فارغ — لم يخصص لجهاز').toString()+' '+(r['asset_number']??'').toString()),trailing:IconButton(tooltip:'إلغاء الربط',onPressed:()=>_remove(r),icon:const Icon(Icons.link_off)));
       })),
     ]),
   );
