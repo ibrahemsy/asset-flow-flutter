@@ -79,7 +79,7 @@ class LocalCustodyService {
       final number=await _nextNumber(txn,prefix), docId=_uuid.v4();
       await txn.insert('custody_documents',{'id':docId,'document_number':number,'document_type':type,
         'employee_from':normalizedFrom,'employee_to':normalizedTo,'document_date':now,'status':'completed',
-        'notes':notes,'issued_by':actorUsername,'received_by':normalizedEmployee,
+        'notes':notes,'issued_by':actorUsername,'received_by':employee,
         'data_json':jsonEncode({'accessories':accessories,'condition':condition}),'created_at':now});
       for(final id in deviceIds) {
         final d=await _device(txn,id);
@@ -87,7 +87,7 @@ class LocalCustodyService {
           _requireAvailable(d);
           await txn.update('devices',{'assigned_employee':normalizedTo,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[id]);
           await _item(txn,docId,d,'handed_over',condition,accessories,notes);
-          await _movement(txn,id,'handover',now,number,actorId,actorUsername,{'employee':employeeTo,'accessories':accessories});
+          await _movement(txn,id,'handover',now,number,actorId,actorUsername,{'employee':normalizedTo,'accessories':accessories});
         } else if(type=='return') {
           _requireAssigned(d,normalizedFrom!);
           await txn.update('devices',{'assigned_employee':null,'status':'متاح','updated_at':now},where:'id=?',whereArgs:[id]);
