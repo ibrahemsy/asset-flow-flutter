@@ -90,7 +90,7 @@ class _LocalNetworkPortsScreenState extends State<LocalNetworkPortsScreen>{
       const SizedBox(height:8),
       Expanded(child:_rows.isEmpty?const Center(child:Text('لا توجد توصيلات مسجلة بعد.')):ListView.separated(itemCount:_rows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(ctx,i){
         final r=_rows[i];
-        return ListTile(leading:const CircleAvatar(child:Icon(Icons.settings_ethernet)),title:Text(r['switch_number'].toString()+' — منفذ '+r['port_number'].toString()),subtitle:Text((r['device_name']??'منفذ فارغ — لم يخصص لجهاز').toString()+' '+(r['asset_number']??'').toString()),trailing:IconButton(tooltip:'إلغاء الربط',onPressed:()=>_remove(r),icon:const Icon(Icons.link_off)));
+        return ListTile(leading:const CircleAvatar(child:Icon(Icons.settings_ethernet)),title:Text(r['switch_number'].toString()+' — منفذ '+r['port_number'].toString()),subtitle:Text((r['device_name']??'منفذ فارغ — لم يخصص لجهاز').toString()+' '+(r['asset_number']??'').toString()),trailing:r['device_id']==null?null:IconButton(tooltip:'إلغاء ربط الجهاز مع إبقاء المنفذ',onPressed:()=>_remove(r),icon:const Icon(Icons.link_off)));
       })),
     ]),
   );
