@@ -808,4 +808,86 @@ void main() {
     });
   });
 
+
+  group('Network switch and port import integrity', () {
+    test('groups multiple port rows under the same switch and preserves links', () {
+      final workbook = Excel.createExcel();
+      workbook.delete('Sheet1');
+      final sheet = workbook['السويتشات والمنافذ'];
+      final headers = [
+        'معرّف السجل', 'رقم السويتش', 'اسم السويتش', 'الموديل',
+        'الموقع / الطابق', 'عدد المنافذ', 'حالة السويتش', 'رقم المنفذ',
+        'رقم النقطة', 'المكتب / الموقع', 'معرّف الجهاز', 'اسم الجهاز',
+        'الرقم التسلسلي', 'IP', 'نوع الاتصال', 'وصف الجهاز', 'ملاحظات المنفذ',
+      ];
+      for (var column = 0; column < headers.length; column++) {
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 0)).value =
+            TextCellValue(headers[column]);
+      }
+
+      final rows = [
+        [
+          'switch-stable-01', 'SW-01', 'سويتش الطابق الأول', 'Cisco C9200',
+          'الطابق الأول', '24', 'active', '01', 'P-101', 'مكتب الشبكات',
+          'device-101', 'حاسوب الإدارة', 'SN-101', '10.10.1.10',
+          'داخلي', 'حاسوب مكتبي', 'منفذ الإدارة',
+        ],
+        [
+          'switch-stable-01', 'SW-01', 'سويتش الطابق الأول', 'Cisco C9200',
+          'الطابق الأول', '24', 'active', '02', 'P-102', 'مكتب المدير',
+          'device-102', 'حاسوب المدير', 'SN-102', '10.10.1.11',
+          'خارجي', 'حاسوب مكتبي', 'منفذ المدير',
+        ],
+        [
+          'switch-stable-02', 'SW-02', 'سويتش الطابق الثاني', 'HP 1920',
+          'الطابق الثاني', '16', 'active', '01', 'P-201', 'المكتب الفني',
+          'device-201', 'حاسوب فني', 'SN-201', '10.10.2.10',
+          'داخلي', 'حاسوب مكتبي', 'منفذ فني',
+        ],
+      ];
+      for (var row = 0; row < rows.length; row++) {
+        for (var column = 0; column < rows[row].length; column++) {
+          sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: row + 1)).value =
+              TextCellValue(rows[row][column]);
+        }
+      }
+
+      final result = ExcelService().importNetworkSwitchesFromBytes(
+        Uint8List.fromList(workbook.encode()!),
+      );
+
+      expect(result.success, isTrue);
+      expect(result.items, hasLength(2));
+
+      final first = result.items.firstWhere((item) => item['id'] == 'switch-stable-01');
+      expect(first['switchNumber'], 'SW-01');
+      expect(first['model'], 'Cisco C9200');
+      expect(first['location'], 'الطابق الأول');
+      expect(first['portsCount'], 24);
+      final firstPorts = first['portMappings'] as List<Map<String, dynamic>>;
+      expect(firstPorts, hasLength(2));
+      expect(firstPorts[0]['portNumber'], '01');
+      expect(firstPorts[0]['deviceId'], 'device-101');
+      expect(firstPorts[0]['serialNumber'], 'SN-101');
+      expect(firstPorts[0]['ipAddress'], '10.10.1.10');
+      expect(firstPorts[0]['connectionType'], 'internal');
+      expect(firstPorts[1]['portNumber'], '02');
+      expect(firstPorts[1]['deviceId'], 'device-102');
+      expect(firstPorts[1]['connectionType'], 'external');
+
+      final second = result.items.firstWhere((item) => item['id'] == 'switch-stable-02');
+      expect(second['portMappings'], hasLength(1));
+      expect((second['portMappings'] as List<Map<String, dynamic>>).single['pointNumber'], 'P-201');
+    });
+
+    test('rejects a workbook without the switch and ports sheet', () {
+      final workbook = Excel.createExcel();
+      final bytes = Uint8List.fromList(workbook.encode()!);
+      final result = ExcelService().importNetworkSwitchesFromBytes(bytes);
+
+      expect(result.success, isFalse);
+      expect(result.items, isEmpty);
+    });
+  });
+
 }
