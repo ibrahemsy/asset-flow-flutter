@@ -104,6 +104,40 @@ class ExcelService {
       }
     }
 
+    // المرفقات تحفظ في ورقة منفصلة ومقسمة إلى أجزاء لتفادي حد طول خلية Excel.
+    final attachmentSheet = excel['مرفقات الأجهزة'];
+    final attachmentHeaders = [
+      'معرّف الجهاز', 'معرّف المرفق', 'اسم الملف', 'نوع الملف',
+      'تاريخ الرفع', 'رقم الجزء', 'عدد الأجزاء', 'بيانات المرفق',
+    ];
+    for (var column = 0; column < attachmentHeaders.length; column++) {
+      attachmentSheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 0)).value =
+          TextCellValue(attachmentHeaders[column]);
+    }
+    var attachmentRow = 1;
+    const attachmentChunkSize = 28000;
+    for (final device in devices) {
+      for (final attachment in device.attachments) {
+        final data = attachment.dataUrl;
+        final chunkCount = data.isEmpty ? 1 : (data.length / attachmentChunkSize).ceil();
+        for (var chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
+          final start = chunkIndex * attachmentChunkSize;
+          final end = (start + attachmentChunkSize).clamp(0, data.length);
+          final chunk = data.isEmpty ? '' : data.substring(start, end);
+          final values = [
+            device.id, attachment.id, attachment.name, attachment.type,
+            attachment.uploadedAt, (chunkIndex + 1).toString(),
+            chunkCount.toString(), chunk,
+          ];
+          for (var column = 0; column < values.length; column++) {
+            attachmentSheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: attachmentRow)).value =
+                TextCellValue(values[column]);
+          }
+          attachmentRow++;
+        }
+      }
+    }
+
     final bytes = excel.encode();
     if (bytes == null) throw StateError('تعذر إنشاء ملف الأجهزة');
     return Uint8List.fromList(bytes);
@@ -823,6 +857,96 @@ class ExcelService {
 
       if (devices.isEmpty) {
         return ImportResult(success: false, message: 'لم يتم العثور على صفوف بيانات صالحة', items: []);
+      }
+
+      final attachmentSheet = excel.tables['مرفقات الأجهزة'];
+      if (attachmentSheet != null && attachmentSheet.maxRows > 1) {
+        final attachmentHeaders = <String, int>{};
+        for (var column = 0; column < attachmentSheet.rows.first.length; column++) {
+          final value = _cellStr(attachmentSheet.rows.first[column]).trim().toLowerCase();
+          if (value.isNotEmpty) attachmentHeaders[value] = column;
+        }
+        int? attachmentCol(List<String> names) {
+          for (final name in names) {
+            final index = attachmentHeaders[name.toLowerCase()];
+            if (index != null) return index;
+          }
+          return null;
+        }
+        String attachmentCell(List<Data?> row, int? column) =>
+            column == null || column >= row.length ? '' : _cellStr(row[column]);
+        final deviceIdCol = attachmentCol(['معرّف الجهاز', 'device id']);
+        final attachmentIdCol = attachmentCol(['معرّف المرفق', 'attachment id']);
+        final attachmentNameCol = attachmentCol(['اسم الملف', 'name']);
+        final attachmentTypeCol = attachmentCol(['نوع الملف', 'type']);
+        final uploadedAtCol = attachmentCol(['تاريخ الرفع', 'uploaded at']);
+        final chunkIndexCol = attachmentCol(['رقم الجزء', 'chunk index']);
+        final chunkCountCol = attachmentCol(['عدد الأجزاء', 'chunk count']);
+        final dataCol = attachmentCol(['بيانات المرفق', 'data']);
+        final chunks = <String, Map<int, String>>{};
+        final metadata = <String, Map<String, String>>{};
+        final expectedCounts = <String, int>{};
+        for (var rowIndex = 1; rowIndex < attachmentSheet.maxRows; rowIndex++) {
+          final row = attachmentSheet.rows[rowIndex];
+          final deviceId = attachmentCell(row, deviceIdCol);
+          final attachmentId = attachmentCell(row, attachmentIdCol);
+          final key = '$deviceId::$attachmentId';
+          final index = int.tryParse(attachmentCell(row, chunkIndexCol));
+          final count = int.tryParse(attachmentCell(row, chunkCountCol));
+          if (deviceId.isEmpty || attachmentId.isEmpty || index == null || count == null ||
+              index < 1 || count < 1 || index > count || dataCol == null) {
+            return ImportResult(success: false, message: 'بيانات مرفقات الأجهزة غير مكتملة أو غير صالحة عند الصف ${rowIndex + 1}', items: []);
+          }
+          final pieces = chunks.putIfAbsent(key, () => <int, String>{});
+          if (pieces.containsKey(index) || (expectedCounts.containsKey(key) && expectedCounts[key] != count)) {
+            return ImportResult(success: false, message: 'أجزاء مرفق الجهاز مكررة أو متعارضة عند الصف ${rowIndex + 1}', items: []);
+          }
+          pieces[index] = attachmentCell(row, dataCol);
+          expectedCounts[key] = count;
+          metadata[key] = {
+            'id': attachmentId,
+            'name': attachmentCell(row, attachmentNameCol),
+            'type': attachmentCell(row, attachmentTypeCol),
+            'uploadedAt': attachmentCell(row, uploadedAtCol),
+          };
+        }
+        final attachmentsByDevice = <String, List<DeviceAttachment>>{};
+        for (final entry in chunks.entries) {
+          final expected = expectedCounts[entry.key]!;
+          if (entry.value.length != expected ||
+              List<int>.generate(expected, (i) => i + 1).any((i) => !entry.value.containsKey(i))) {
+            return ImportResult(success: false, message: 'هناك أجزاء مفقودة من أحد مرفقات الأجهزة', items: []);
+          }
+          final parts = List<String>.generate(expected, (i) => entry.value[i + 1]!);
+          final meta = metadata[entry.key]!;
+          final deviceId = entry.key.substring(0, entry.key.lastIndexOf('::'));
+          attachmentsByDevice.putIfAbsent(deviceId, () => []).add(DeviceAttachment(
+            id: meta['id']!, name: meta['name']!, type: meta['type']!,
+            uploadedAt: meta['uploadedAt']!, dataUrl: parts.join(),
+          ));
+        }
+        for (var index = 0; index < devices.length; index++) {
+          final device = devices[index];
+          final attachments = attachmentsByDevice[device.id];
+          if (attachments == null) continue;
+          devices[index] = Device(
+            id: device.id, name: device.name, category: device.category,
+            manufacturer: device.manufacturer, model: device.model,
+            serialNumber: device.serialNumber, barcode: device.barcode,
+            assetNumber: device.assetNumber, cpu: device.cpu, ram: device.ram,
+            storage: device.storage, caseType: device.caseType,
+            networkCables: device.networkCables, ipAddress: device.ipAddress,
+            macAddress: device.macAddress, portsCount: device.portsCount,
+            portMappings: device.portMappings, purchaseDate: device.purchaseDate,
+            supplier: device.supplier, condition: device.condition, status: device.status,
+            location: device.location, assignedEmployee: device.assignedEmployee,
+            assignedStationOrDept: device.assignedStationOrDept,
+            deliveryDate: device.deliveryDate, warrantyEnd: device.warrantyEnd,
+            isVerified: device.isVerified, verifiedBy: device.verifiedBy,
+            notes: device.notes, attachments: attachments,
+            createdAt: device.createdAt, updatedAt: device.updatedAt,
+          );
+        }
       }
 
       return ImportResult(
