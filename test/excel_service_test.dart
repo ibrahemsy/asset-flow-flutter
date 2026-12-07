@@ -111,6 +111,24 @@ void main() {
       location: 'المكتب 4',
       assignedEmployee: 'الموظف أ',
       deliveryDate: '2026-02-01',
+      caseType: 'Tower',
+      networkCables: 'Cat6',
+      ipAddress: '192.168.10.20',
+      macAddress: '00:11:22:33:44:55',
+      portsCount: 2,
+      portMappings: [
+        NetworkPortMapping(
+          portNumber: '1',
+          pointNumber: 'P-01',
+          officeLocation: 'المكتب 4',
+          connectedDevice: 'حاسوب مكتبي',
+          notes: 'منفذ أساسي',
+        ),
+      ],
+      assignedStationOrDept: 'قسم تقنية المعلومات',
+      warrantyEnd: '2028-01-15',
+      isVerified: true,
+      verifiedBy: 'مدقق الأصول',
       notes: 'ملاحظات جهاز اختبار',
       attachments: const [],
       createdAt: '2026-01-15T08:00:00',
@@ -141,6 +159,23 @@ void main() {
     expect(device.location, original.location);
     expect(device.assignedEmployee, original.assignedEmployee);
     expect(device.deliveryDate, original.deliveryDate);
+    expect(device.caseType, original.caseType);
+    expect(device.networkCables, original.networkCables);
+    expect(device.ipAddress, original.ipAddress);
+    expect(device.macAddress, original.macAddress);
+    expect(device.portsCount, original.portsCount);
+    expect(device.portMappings, hasLength(1));
+    expect(device.portMappings!.single.portNumber, '1');
+    expect(device.portMappings!.single.pointNumber, 'P-01');
+    expect(device.portMappings!.single.officeLocation, 'المكتب 4');
+    expect(device.portMappings!.single.connectedDevice, 'حاسوب مكتبي');
+    expect(device.portMappings!.single.notes, 'منفذ أساسي');
+    expect(device.assignedStationOrDept, original.assignedStationOrDept);
+    expect(device.warrantyEnd, original.warrantyEnd);
+    expect(device.isVerified, original.isVerified);
+    expect(device.verifiedBy, original.verifiedBy);
+    expect(device.createdAt, original.createdAt);
+    expect(device.updatedAt, original.updatedAt);
     expect(device.notes, original.notes);
   });
 
