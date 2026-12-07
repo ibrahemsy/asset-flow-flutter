@@ -179,7 +179,7 @@ class ExcelService {
       'توقيع رئيس الدائرة',
       'توقيع أمين المستودع',
       'ملاحظات',
-      'تاريخ الإنشاء',
+      'وقت إنشاء السجل',
       'تاريخ آخر تحديث',
       'أنشئ بواسطة',
     ];
@@ -1112,7 +1112,7 @@ class ExcelService {
       final deptHeadSignatureCol = findColumn(cardHeaders, ['توقيع رئيس الدائرة', 'department head signature']);
       final warehouseSignatureCol = findColumn(cardHeaders, ['توقيع أمين المستودع', 'warehouse keeper signature']);
       final cardNotesCol = findColumn(cardHeaders, ['ملاحظات', 'notes']);
-      final cardCreatedAtCol = findColumn(cardHeaders, ['تاريخ الإنشاء الفعلي', 'created at', 'createdat']);
+      final cardCreatedAtCol = findColumn(cardHeaders, ['وقت إنشاء السجل', 'created at', 'createdat']);
       final cardUpdatedAtCol = findColumn(cardHeaders, ['تاريخ آخر تحديث', 'updated at', 'updatedat']);
       final cardCreatedByCol = findColumn(cardHeaders, ['أنشئ بواسطة', 'created by', 'createdby']);
 
