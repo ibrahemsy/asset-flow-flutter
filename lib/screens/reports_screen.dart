@@ -208,6 +208,49 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
 
               _ActionTile(
+                icon: Icons.contacts_rounded,
+                color: const Color(0xFF2563EB),
+                title: 'تصدير دليل الهواتف',
+                subtitle: 'ملف Excel مستقل مع أرقام الموظفين والأقسام والمكاتب',
+                onTap: _busy ? null : () => _run(() async {
+                  final path = await app.exportPhonesExcel();
+                  if (!mounted) return;
+                  setState(() => _status = path);
+                  _showSnackBar(SnackBar(
+                    content: Text(path != null && !path.startsWith('خطأ') ? 'تم تصدير دليل الهواتف' : path ?? 'فشل التصدير'),
+                  ));
+                }),
+              ),
+              _ActionTile(
+                icon: Icons.wifi_tethering_rounded,
+                color: const Color(0xFF0891B2),
+                title: 'تصدير سجل الشبكات',
+                subtitle: 'ملف Excel مستقل لنطاقات IP والبوابات والمواقع',
+                onTap: _busy ? null : () => _run(() async {
+                  final path = await app.exportNetworksExcel();
+                  if (!mounted) return;
+                  setState(() => _status = path);
+                  _showSnackBar(SnackBar(
+                    content: Text(path != null && !path.startsWith('خطأ') ? 'تم تصدير سجل الشبكات' : path ?? 'فشل التصدير'),
+                  ));
+                }),
+              ),
+              _ActionTile(
+                icon: Icons.hub_rounded,
+                color: const Color(0xFF0F766E),
+                title: 'تصدير السويتشات والمنافذ',
+                subtitle: 'ملف Excel مستقل يحافظ على ربط المنافذ بالأجهزة',
+                onTap: _busy ? null : () => _run(() async {
+                  final path = await app.exportNetworkSwitchesExcel();
+                  if (!mounted) return;
+                  setState(() => _status = path);
+                  _showSnackBar(SnackBar(
+                    content: Text(path != null && !path.startsWith('خطأ') ? 'تم تصدير السويتشات والمنافذ' : path ?? 'فشل التصدير'),
+                  ));
+                }),
+              ),
+
+              _ActionTile(
                 icon: Icons.summarize_rounded,
                 color: AppTheme.primary,
                 title: 'تقرير Excel شامل',
