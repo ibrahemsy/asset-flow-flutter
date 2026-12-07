@@ -26,9 +26,9 @@ class LocalCustodyService {
     _create(type:'handover',employeeTo:employee,deviceIds:deviceIds,actorId:actorId,
       actorUsername:actorUsername,accessories:accessories,notes:notes);
   Future<String> returnDevices({required String employee,required List<String> deviceIds,
-    required String actorId,required String actorUsername,String condition='سليم',String notes=''}) =>
+    required String actorId,required String actorUsername,String condition='سليم',String accessories='',String notes=''}) =>
     _create(type:'return',employeeFrom:employee,deviceIds:deviceIds,actorId:actorId,
-      actorUsername:actorUsername,condition:condition,notes:notes);
+      actorUsername:actorUsername,condition:condition,accessories:accessories,notes:notes);
   Future<String> transfer({required String fromEmployee,required String toEmployee,
     required List<String> deviceIds,required String actorId,required String actorUsername,String notes=''}) =>
     _create(type:'transfer',employeeFrom:fromEmployee,employeeTo:toEmployee,deviceIds:deviceIds,
