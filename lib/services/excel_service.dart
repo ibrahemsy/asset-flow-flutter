@@ -82,8 +82,8 @@ class ExcelService {
     return _saveAndShare(excel, filename ?? 'تقرير_الأجهزة_${_dateStamp()}.xlsx');
   }
 
-  /// تصدير بطاقات العهدة
-  Future<String?> exportCustodyCards(List<CustodyCard> cards, {String? filename}) async {
+  /// بناء مصنف بطاقات العهدة في الذاكرة مع الحفاظ على روابط الأجهزة.
+  Uint8List buildCustodyCardsWorkbookBytes(List<CustodyCard> cards) {
     final excel = Excel.createExcel();
     final sheet = excel['بطاقات العهدة'];
     excel.delete('Sheet1');
@@ -165,6 +165,7 @@ class ExcelService {
       'تفاصيل الإرجاع',
       'تاريخ الإرجاع',
       'ملاحظات',
+      'معرّف الجهاز',
     ];
     for (var i = 0; i < itemHeaders.length; i++) {
       itemsSheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0)).value =
@@ -191,6 +192,7 @@ class ExcelService {
           item.returnDetails,
           item.returnDate,
           item.notes,
+          item.deviceId ?? '',
         ];
         for (var col = 0; col < values.length; col++) {
           itemsSheet.cell(CellIndex.indexByColumnRow(columnIndex: col, rowIndex: itemRow)).value =
@@ -200,7 +202,19 @@ class ExcelService {
       }
     }
 
-    return _saveAndShare(excel, filename ?? 'تقرير_بطاقات_العهدة_${_dateStamp()}.xlsx');
+    final bytes = excel.encode();
+    if (bytes == null) throw StateError('تعذر إنشاء ملف بطاقات العهدة');
+    return Uint8List.fromList(bytes);
+  }
+
+
+  /// تصدير بطاقات العهدة مع الحفاظ على معرفات الأجهزة المرتبطة بموادها.
+  Future<String?> exportCustodyCards(List<CustodyCard> cards, {String? filename}) async {
+    final bytes = buildCustodyCardsWorkbookBytes(cards);
+    return _saveAndShare(
+      Excel.decodeBytes(bytes),
+      filename ?? 'تقرير_بطاقات_العهدة_${_dateStamp()}.xlsx',
+    );
   }
 
   /// إنشاء مصنف الحركات محلياً مع الحفاظ على معرف الجهاز المرتبط.
@@ -834,6 +848,7 @@ class ExcelService {
         final returnDetailsCol = findColumn(itemHeaders, ['تفاصيل الإرجاع', 'return details']);
         final returnDateCol = findColumn(itemHeaders, ['تاريخ الإرجاع', 'return date']);
         final notesCol = findColumn(itemHeaders, ['ملاحظات', 'notes']);
+        final deviceIdCol = findColumn(itemHeaders, ['معرّف الجهاز', 'device id', 'deviceid']);
 
         for (var rowIndex = 1; rowIndex < itemsSheet.maxRows; rowIndex++) {
           final row = itemsSheet.rows[rowIndex];
@@ -858,6 +873,7 @@ class ExcelService {
             returnDate: cell(row, returnDateCol),
             balance: number(cell(row, balanceCol), fallback: quantity),
             notes: cell(row, notesCol),
+            deviceId: cell(row, deviceIdCol).isEmpty ? null : cell(row, deviceIdCol),
           );
           itemsByCard.putIfAbsent(cardNo, () => []).add(item);
         }

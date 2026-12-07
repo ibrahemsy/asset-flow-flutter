@@ -482,4 +482,94 @@ void main() {
     });
   });
 
+
+  test('custody export and import round-trip preserves card, item and linked device identity', () {
+    final originalItem = CustodyCardItem(
+      id: 'custody-item-roundtrip-001',
+      no: 1,
+      name: 'حاسوب محمول',
+      description: 'حاسوب عهدة مرتبط بسجل الأجهزة',
+      unit: 'قطعة',
+      quantity: 1,
+      serialNumber: 'SN-CUSTODY-001',
+      barcode: 'BC-CUSTODY-001',
+      itemCode: 'IT-001',
+      receiptDetails: 'استلام كامل',
+      receiptDate: '2026-12-07',
+      returnDetails: '',
+      custodyNumber: 'C-ROUND-001',
+      returnDate: '',
+      balance: 1,
+      notes: 'مادة اختبار',
+      deviceId: 'device-custody-001',
+    );
+    final original = CustodyCard(
+      id: 'custody-card-roundtrip-001',
+      cardNumber: 'C-ROUND-001',
+      employeeName: 'موظف اختبار',
+      nationalId: 'NID-001',
+      jobTitle: 'مهندس',
+      directorate: 'المديرية العامة',
+      workCenter: 'مركز العمل',
+      department: 'تقنية المعلومات',
+      division: 'الشبكات',
+      officeOrCenter: 'المكتب 1',
+      creationDate: '2026-12-07',
+      items: [originalItem],
+      employeeSignature: 'توقيع الموظف',
+      deliveryOfficerSignature: 'توقيع المسلم',
+      deptHeadSignature: 'توقيع الرئيس',
+      warehouseKeeperSignature: 'توقيع أمين المستودع',
+      adminEndorsement: 'مصادق',
+      endorsementDate: '2026-12-07',
+      status: 'active',
+      notes: 'ملاحظات البطاقة',
+      createdAt: '2026-12-07T09:00:00',
+      updatedAt: '2026-12-07T09:30:00',
+    );
+
+    final bytes = ExcelService().buildCustodyCardsWorkbookBytes([original]);
+    final imported = ExcelService().importCustodyCardsFromBytes(bytes);
+
+    expect(imported.success, isTrue);
+    expect(imported.items, hasLength(1));
+    final card = imported.items.single;
+    expect(card.id, original.id);
+    expect(card.cardNumber, original.cardNumber);
+    expect(card.employeeName, original.employeeName);
+    expect(card.nationalId, original.nationalId);
+    expect(card.jobTitle, original.jobTitle);
+    expect(card.directorate, original.directorate);
+    expect(card.department, original.department);
+    expect(card.division, original.division);
+    expect(card.officeOrCenter, original.officeOrCenter);
+    expect(card.workCenter, original.workCenter);
+    expect(card.creationDate, original.creationDate);
+    expect(card.employeeSignature, original.employeeSignature);
+    expect(card.deliveryOfficerSignature, original.deliveryOfficerSignature);
+    expect(card.deptHeadSignature, original.deptHeadSignature);
+    expect(card.warehouseKeeperSignature, original.warehouseKeeperSignature);
+    expect(card.adminEndorsement, original.adminEndorsement);
+    expect(card.endorsementDate, original.endorsementDate);
+    expect(card.notes, original.notes);
+    expect(card.items, hasLength(1));
+    final item = card.items.single;
+    expect(item.id, originalItem.id);
+    expect(item.no, originalItem.no);
+    expect(item.name, originalItem.name);
+    expect(item.description, originalItem.description);
+    expect(item.unit, originalItem.unit);
+    expect(item.quantity, originalItem.quantity);
+    expect(item.serialNumber, originalItem.serialNumber);
+    expect(item.barcode, originalItem.barcode);
+    expect(item.itemCode, originalItem.itemCode);
+    expect(item.receiptDetails, originalItem.receiptDetails);
+    expect(item.receiptDate, originalItem.receiptDate);
+    expect(item.returnDetails, originalItem.returnDetails);
+    expect(item.returnDate, originalItem.returnDate);
+    expect(item.balance, originalItem.balance);
+    expect(item.notes, originalItem.notes);
+    expect(item.deviceId, originalItem.deviceId);
+  });
+
 }
