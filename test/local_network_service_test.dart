@@ -151,7 +151,9 @@ void main() {
       actorId: admin.id,
       username: admin.username,
     );
-    expect(await network.assignments(), isEmpty);
+    final ports = await network.assignments();
+    expect(ports, hasLength(1));
+    expect(ports.single['device_id'], isNull);
     expect(await network.unassignedDevices(), hasLength(2));
   });
 }
