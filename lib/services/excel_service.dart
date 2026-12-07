@@ -819,6 +819,7 @@ class ExcelService {
       final deliverySignatureCol = findColumn(cardHeaders, ['توقيع مسؤول التسليم', 'delivery officer signature']);
       final deptHeadSignatureCol = findColumn(cardHeaders, ['توقيع رئيس الدائرة', 'department head signature']);
       final warehouseSignatureCol = findColumn(cardHeaders, ['توقيع أمين المستودع', 'warehouse keeper signature']);
+      final cardNotesCol = findColumn(cardHeaders, ['ملاحظات', 'notes']);
 
       final itemsByCard = <String, List<CustodyCardItem>>{};
       Sheet? itemsSheet = workbook.tables['تفاصيل مواد العهدة'];
@@ -911,6 +912,7 @@ class ExcelService {
           warehouseKeeperSignature: cell(row, warehouseSignatureCol),
           adminEndorsement: cell(row, endorsementCol),
           endorsementDate: cell(row, endorsementDateCol),
+          notes: cell(row, cardNotesCol).isEmpty ? null : cell(row, cardNotesCol),
           status: statusText.contains('مؤرش') || statusText.contains('archiv')
               ? 'archived'
               : (statusText.contains('pending') || statusText.contains('اعتماد')
