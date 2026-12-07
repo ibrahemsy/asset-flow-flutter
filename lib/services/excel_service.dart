@@ -211,6 +211,7 @@ class ExcelService {
 
     final headers = [
       'معرّف السجل',
+      'معرّف الجهاز',
       'رقم السند',
       'نوع الحركة',
       'اسم الجهاز',
@@ -231,6 +232,7 @@ class ExcelService {
       final m = movements[i];
       final values = [
         m.id,
+        m.deviceId,
         m.referenceNumber,
         m.type.labelAr,
         m.deviceName,
@@ -407,14 +409,14 @@ class ExcelService {
 
     // --- الحركات ---
     final movSheet = excel['الحركات'];
-    final movHeaders = ['معرّف السجل', 'رقم السند', 'النوع', 'الجهاز', 'الرقم التسلسلي', 'الباركود', 'من', 'إلى', 'المنفذ', 'التاريخ', 'السبب', 'ملاحظات'];
+    final movHeaders = ['معرّف السجل', 'معرّف الجهاز', 'رقم السند', 'النوع', 'الجهاز', 'الرقم التسلسلي', 'الباركود', 'من', 'إلى', 'المنفذ', 'التاريخ', 'السبب', 'ملاحظات'];
     for (var i = 0; i < movHeaders.length; i++) {
       movSheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0)).value =
           TextCellValue(movHeaders[i]);
     }
     for (var i = 0; i < movements.length; i++) {
       final m = movements[i];
-      final vals = [m.id, m.referenceNumber, m.type.labelAr, m.deviceName, m.serialNumber, m.barcode ?? '', m.fromEntity, m.toEntity, m.executorName, m.date, m.reason, m.notes ?? ''];
+      final vals = [m.id, m.deviceId, m.referenceNumber, m.type.labelAr, m.deviceName, m.serialNumber, m.barcode ?? '', m.fromEntity, m.toEntity, m.executorName, m.date, m.reason, m.notes ?? ''];
       for (var c = 0; c < vals.length; c++) {
         movSheet.cell(CellIndex.indexByColumnRow(columnIndex: c, rowIndex: i + 1)).value =
             TextCellValue(vals[c]);
