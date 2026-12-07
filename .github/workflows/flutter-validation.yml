@@ -31,7 +31,8 @@ jobs:
         run: flutter config --enable-windows-desktop
 
       - name: Generate Windows platform scaffolding
-        run: flutter create --platforms=windows --org com.ibrahemsy .
+        timeout-minutes: 5
+        run: flutter create --platforms=windows --org com.ibrahemsy --project-name asset_flow_flutter --overwrite --no-pub .
 
       - name: Resolve dependencies
         run: flutter pub get
