@@ -49,14 +49,15 @@ DECLARE
   v_user_id uuid := auth.uid();
   v_email text := lower(trim(COALESCE(auth.jwt()->>'email', '')));
   v_handover_id uuid;
+  v_current_admin_id uuid;
 BEGIN
   IF v_user_id IS NULL OR v_email = '' THEN
     RAISE EXCEPTION 'يجب تسجيل الدخول بحساب المدير المرشح'
       USING ERRCODE = '42501';
   END IF;
 
-  SELECT h.id
-    INTO v_handover_id
+  SELECT h.id, h.current_admin_id
+    INTO v_handover_id, v_current_admin_id
   FROM private.admin_handover_requests AS h
   WHERE h.id = p_request_id
     AND lower(h.proposed_admin_email) = v_email
@@ -67,6 +68,17 @@ BEGIN
   IF v_handover_id IS NULL THEN
     RAISE EXCEPTION 'طلب التسليم غير موجود أو لا يخص هذا الحساب أو لم يعد بانتظار القبول'
       USING ERRCODE = 'P0002';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM private.admin_assignments AS a
+    WHERE a.user_id = v_current_admin_id
+      AND a.is_primary_admin = true
+      AND a.revoked_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'تم تغيير المدير الأساسي الحالي؛ يجب إنشاء طلب تسليم جديد'
+      USING ERRCODE = '40001';
   END IF;
 
   UPDATE private.admin_handover_requests
