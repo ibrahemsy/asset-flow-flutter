@@ -5,6 +5,7 @@ import '../services/local_auth_service.dart';
 import '../services/local_repository.dart';
 import '../services/local_backup_service.dart';
 import '../services/local_attachment_service.dart';
+import 'local_network_ports_screen.dart';
 import 'local_user_administration_screen.dart';
 
 class LocalWorkspaceScreen extends StatefulWidget {
@@ -73,7 +74,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   Future<void> _editGeneric(String table, Map<String,String> labels, [Map<String,Object?>? row]) async {
     final fields = <String,TextEditingController>{
       for (final entry in labels.entries)
-        entry.key: TextEditingController(text: row?[entry.key]?.toString() ?? (entry.key == 'status' ? 'نشط' : '')),
+        entry.key: TextEditingController(text: row?[entry.key]?.toString() ?? (entry.key == 'status' ? (table == 'pending_requests' ? 'pending' : 'active') : '')),
     };
     final form = GlobalKey<FormState>();
     final ok = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
@@ -119,6 +120,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       (title:'دليل الهواتف',icon:Icons.contact_phone_outlined),
       (title:'الشبكات',icon:Icons.settings_input_antenna),
       (title:'السويتشات',icon:Icons.settings_ethernet),
+      (title:'منافذ السويتشات',icon:Icons.cable_outlined),
       if(_admin)(title:'طلبات الموافقة',icon:Icons.approval_outlined),
       if(_admin)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
     ];
@@ -141,7 +143,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         const VerticalDivider(width:1),
         Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_error!=null?Center(child:Text('خطأ: $_error')):_body(tabs.length)),
       ]),
-      floatingActionButton:_tab>=1&&_tab<=8?FloatingActionButton.extended(
+      floatingActionButton:_tab>=1&&_tab<=7?FloatingActionButton.extended(
         onPressed:(){
           switch(_tab){
             case 1:_editDevice();break;
@@ -151,7 +153,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             case 5:_editGeneric('phone_directory',_fieldsFor('phone_directory'));break;
             case 6:_editGeneric('telecom_networks',_fieldsFor('telecom_networks'));break;
             case 7:_editGeneric('network_switches',_fieldsFor('network_switches'));break;
-            case 8:_editGeneric('pending_requests',_fieldsFor('pending_requests'));break;
+            case 9:_editGeneric('pending_requests',_fieldsFor('pending_requests'));break;
           }
         },
         icon:const Icon(Icons.add),label:const Text('إضافة سجل')):null,
@@ -173,8 +175,9 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_tab==5)return _list('دليل الهواتف',_phones,table:'phone_directory',editable:true);
     if(_tab==6)return _list('الشبكات',_networks,table:'telecom_networks',editable:true);
     if(_tab==7)return _list('السويتشات',_switches,table:'network_switches',editable:true);
-    if(_admin&&_tab==8)return _list('طلبات الموافقة',_requests,table:'pending_requests',editable:true);
-    if(_admin&&_tab==9)return LocalUserAdministrationScreen(administrator:widget.user);
+    if(_tab==8)return LocalNetworkPortsScreen(user:widget.user);
+    if(_admin&&_tab==9)return _list('طلبات الموافقة',_requests,table:'pending_requests',editable:true);
+    if(_admin&&_tab==10)return LocalUserAdministrationScreen(administrator:widget.user);
     return const Center(child:Text('القسم غير متاح'));
   }
   Map<String,String> _fieldsFor(String table){
