@@ -38,13 +38,14 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
           await db.execute('PRAGMA journal_mode = WAL');
           await db.execute('PRAGMA busy_timeout = 5000');
         },
         onCreate: _createSchema,
+        onUpgrade: _upgradeSchema,
       ),
     );
   }
@@ -208,12 +209,46 @@ class LocalDatabase {
       )
     ''');
 
+    await db.execute('''
+      CREATE TABLE attachments (
+        id TEXT PRIMARY KEY,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        original_name TEXT NOT NULL,
+        relative_path TEXT NOT NULL UNIQUE,
+        mime_type TEXT,
+        size_bytes INTEGER NOT NULL CHECK (size_bytes >= 0),
+        sha256 TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX attachments_entity_idx ON attachments(entity_type, entity_id)');
     await db.execute('CREATE INDEX movements_device_date_idx ON movements(device_id, date)');
     await db.execute('CREATE INDEX maintenance_device_idx ON maintenance_tickets(device_id)');
     await db.execute('CREATE INDEX ports_switch_idx ON network_switch_ports(switch_id)');
     await db.execute('CREATE INDEX pending_status_date_idx ON pending_requests(status, created_at)');
     await db.execute('CREATE INDEX audit_created_at_idx ON audit_logs(created_at)');
-    await db.execute('PRAGMA user_version = 1');
+    await db.execute('PRAGMA user_version = 2');
+  }
+
+  Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await db.execute('''
+        CREATE TABLE attachments (
+          id TEXT PRIMARY KEY,
+          entity_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          original_name TEXT NOT NULL,
+          relative_path TEXT NOT NULL UNIQUE,
+          mime_type TEXT,
+          size_bytes INTEGER NOT NULL CHECK (size_bytes >= 0),
+          sha256 TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        )
+      ''');
+      await db.execute('CREATE INDEX attachments_entity_idx ON attachments(entity_type, entity_id)');
+    }
+    await db.execute('PRAGMA user_version = $newVersion');
   }
 
   Future<T> transaction<T>(Future<T> Function(Transaction txn) action) async {
