@@ -184,30 +184,46 @@ class LocalBackupService {
         await File(candidatePath).rename(liveDatabase.path);
       } catch (restoreError) {
         Object? rollbackError;
-        try {
+        Future<void> attemptRollback(Future<void> Function() action) async {
+          try {
+            await action();
+          } catch (error) {
+            rollbackError ??= error;
+          }
+        }
+
+        // Attempt every rollback component independently so one filesystem
+        // error does not prevent restoring the other half of the snapshot.
+        await attemptRollback(() async {
           if (await liveDatabase.exists()) await liveDatabase.delete();
+        });
+        await attemptRollback(() async {
           if (databaseMoved && await rollbackDatabase.exists()) {
             await rollbackDatabase.rename(liveDatabase.path);
           }
-          for (final sidecar in sidecars.reversed) {
+        });
+        for (final sidecar in sidecars.reversed) {
+          await attemptRollback(() async {
             if (await sidecar.backup.exists()) {
               await sidecar.backup.rename(sidecar.live.path);
             }
-          }
+          });
+        }
+        await attemptRollback(() async {
           if (attachmentsInstalled && await liveAttachments.exists()) {
             await liveAttachments.delete(recursive: true);
           }
+        });
+        await attemptRollback(() async {
           if (attachmentsMoved && await rollbackAttachments.exists()) {
             await rollbackAttachments.rename(liveAttachments.path);
           }
-        } catch (error) {
-          rollbackError = error;
-        }
+        });
 
         if (rollbackError != null) {
           preserveStagingForRecovery = true;
           throw StateError(
-            'فشلت الاستعادة ($restoreError)، وتعذر إكمال التراجع التلقائي '
+            'فشلت الاستعادة ($restoreError)، وتعذر إكمال جزء من التراجع '
             '($rollbackError). احتفظنا بمجلد الاسترداد: ${staging.path}',
           );
         }
