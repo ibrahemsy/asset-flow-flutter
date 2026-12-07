@@ -198,6 +198,16 @@ class SupabaseService {
         'user_email': userEmail ?? '',
         'timestamp': DateTime.now().toIso8601String(),
         'details': details,
+        // audit_logs.data is NOT NULL in the live Supabase schema.
+        // Keep a complete JSON snapshot as well as searchable top-level columns.
+        'data': {
+          'action': action,
+          'entity': entity,
+          'entity_id': entityId,
+          'user_name': userName,
+          'user_email': userEmail ?? '',
+          'details': details,
+        },
       });
     } catch (_) {}
   }
