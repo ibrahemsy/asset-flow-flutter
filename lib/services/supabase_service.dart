@@ -343,8 +343,12 @@ class SupabaseService {
         if (raw is! Map) return raw;
         final mapping = Map<String, dynamic>.from(raw);
         final mappingId = (mapping['id'] ?? '').toString().trim();
+        mapping['portNumber'] = (mapping['portNumber'] ?? '').toString().trim();
+        mapping['deviceId'] = (mapping['deviceId'] ?? '').toString().trim();
         if (mappingId.isEmpty) {
           mapping['id'] = 'swp_${item['id']}_${index + 1}';
+        } else {
+          mapping['id'] = mappingId;
         }
         return mapping;
       });
