@@ -44,7 +44,7 @@ class LocalRepository {
     return db.query(
       'audit_logs',
       orderBy: 'created_at DESC',
-      limit: limit.clamp(1, 2000),
+      limit: limit.clamp(1, 2000).toInt(),
     );
   }
 
