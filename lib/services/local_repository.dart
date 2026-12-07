@@ -39,6 +39,15 @@ class LocalRepository {
     return db.query(table, orderBy: 'rowid DESC');
   }
 
+  Future<List<Map<String, Object?>>> auditLogs({int limit = 500}) async {
+    final db = await _database.database;
+    return db.query(
+      'audit_logs',
+      orderBy: 'created_at DESC',
+      limit: limit.clamp(1, 2000),
+    );
+  }
+
   Future<Map<String, Object?>?> byId(String table, String id) async {
     _checkTable(table);
     final db = await _database.database;
