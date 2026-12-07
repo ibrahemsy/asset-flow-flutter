@@ -130,7 +130,15 @@ void main() {
       isVerified: true,
       verifiedBy: 'مدقق الأصول',
       notes: 'ملاحظات جهاز اختبار',
-      attachments: const [],
+      attachments: [
+        DeviceAttachment(
+          id: 'attachment-roundtrip-001',
+          name: 'صورة الجهاز.png',
+          type: 'image',
+          dataUrl: 'data:image/png;base64,${List<String>.filled(60000, 'A').join()}',
+          uploadedAt: '2026-01-15T08:30:00',
+        ),
+      ],
       createdAt: '2026-01-15T08:00:00',
       updatedAt: '2026-02-01T09:00:00',
     );
@@ -177,6 +185,12 @@ void main() {
     expect(device.createdAt, original.createdAt);
     expect(device.updatedAt, original.updatedAt);
     expect(device.notes, original.notes);
+    expect(device.attachments, hasLength(1));
+    expect(device.attachments.single.id, original.attachments.single.id);
+    expect(device.attachments.single.name, original.attachments.single.name);
+    expect(device.attachments.single.type, original.attachments.single.type);
+    expect(device.attachments.single.uploadedAt, original.attachments.single.uploadedAt);
+    expect(device.attachments.single.dataUrl, original.attachments.single.dataUrl);
   });
 
   test('movement export and import round-trip preserves linked device identity', () {
