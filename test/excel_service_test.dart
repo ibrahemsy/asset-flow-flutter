@@ -121,6 +121,41 @@ void main() {
   });
 
   group('Excel import for movement and maintenance records', () {
+    test('maintenance export and import round-trip preserves ticket and device identity', () {
+      final original = MaintenanceTicket(
+        id: 'ticket-roundtrip-001',
+        ticketNumber: 'MT-ROUND-001',
+        deviceId: 'device-ticket-001',
+        deviceName: 'حاسوب صيانة',
+        serialNumber: 'SN-TICKET-001',
+        barcode: 'BC-TICKET-001',
+        faultDescription: 'تعذر الإقلاع',
+        stationOrDept: 'المكتب 2',
+        reportDate: '2026-12-07',
+        priority: TicketPriority.high,
+        assignedTech: 'الفني أ',
+        actionsTaken: 'فحص وحدة الطاقة',
+        sparePartsUsed: 'مزود طاقة',
+        resolutionDate: '2026-12-07',
+        status: TicketStatus.repaired,
+        createdAt: '2026-12-07T11:00:00',
+      );
+
+      final bytes = ExcelService().buildMaintenanceWorkbookBytes([original]);
+      final imported = ExcelService().importTicketsFromBytes(bytes);
+
+      expect(imported.success, isTrue);
+      expect(imported.items, hasLength(1));
+      expect(imported.items.single.id, original.id);
+      expect(imported.items.single.ticketNumber, original.ticketNumber);
+      expect(imported.items.single.deviceId, original.deviceId);
+      expect(imported.items.single.serialNumber, original.serialNumber);
+      expect(imported.items.single.barcode, original.barcode);
+      expect(imported.items.single.faultDescription, original.faultDescription);
+      expect(imported.items.single.priority, original.priority);
+      expect(imported.items.single.status, original.status);
+    });
+
     test('preserves the linked device ID from movement Excel rows', () {
       final workbook = Excel.createExcel();
       final sheet = workbook['الحركات'];
