@@ -30,6 +30,57 @@ class LocalNetworkService {
       WHERE p.id IS NULL ORDER BY d.name
     ''');
   }
+  /// Creates the physical port register for a switch without requiring
+  /// devices to exist or be assigned yet. Existing ports are preserved.
+  Future<int> ensurePortsForSwitch({
+    required String switchId,
+    required String actorId,
+    required String username,
+  }) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        'network_switches',
+        columns: ['ports_count'],
+        where: 'id = ?',
+        whereArgs: [switchId],
+        limit: 1,
+      );
+      if (rows.isEmpty) throw StateError('السويتش المحدد غير موجود.');
+      final count = rows.first['ports_count'] as int;
+      var created = 0;
+      for (var number = 1; number <= count; number++) {
+        final existing = await txn.query(
+          'network_switch_ports',
+          columns: ['id'],
+          where: 'switch_id = ? AND port_number = ?',
+          whereArgs: [switchId, number],
+          limit: 1,
+        );
+        if (existing.isNotEmpty) continue;
+        await txn.insert('network_switch_ports', {
+          'id': _uuid.v4(),
+          'switch_id': switchId,
+          'port_number': number,
+          'device_id': null,
+          'data_json': '{}',
+        });
+        created++;
+      }
+      await txn.insert('audit_logs', {
+        'id': _uuid.v4(),
+        'user_id': actorId,
+        'username': username,
+        'action': 'initialize_switch_ports',
+        'entity_type': 'network_switches',
+        'entity_id': switchId,
+        'details_json': '{"created_ports":$created,"total_ports":$count}',
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      return created;
+    });
+  }
+
   Future<void> assignDevice({
     required String switchId, required int portNumber, required String deviceId,
     required String actorId, required String username,
@@ -41,15 +92,22 @@ class LocalNetworkService {
       if(sw.isEmpty) throw StateError('السويتش المحدد غير موجود.');
       final max=sw.first['ports_count'] as int;
       if(portNumber>max) throw RangeError('هذا السويتش يحتوي على $max منفذاً فقط.');
-      final occupied=await txn.query('network_switch_ports',columns:['id'],where:'switch_id=? AND port_number=?',whereArgs:[switchId,portNumber],limit:1);
-      if(occupied.isNotEmpty) throw StateError('رقم المنفذ مستخدم مسبقاً على هذا السويتش.');
+      final portRows=await txn.query('network_switch_ports',where:'switch_id=? AND port_number=?',whereArgs:[switchId,portNumber],limit:1);
+      if(portRows.isNotEmpty && portRows.first['device_id'] != null) {
+        throw StateError('رقم المنفذ مستخدم مسبقاً على هذا السويتش.');
+      }
       final assigned=await txn.query('network_switch_ports',columns:['id'],where:'device_id=?',whereArgs:[deviceId],limit:1);
       if(assigned.isNotEmpty) throw StateError('هذا الجهاز مرتبط بمنفذ آخر بالفعل.');
       final device=await txn.query('devices',columns:['id'],where:'id=?',whereArgs:[deviceId],limit:1);
       if(device.isEmpty) throw StateError('الجهاز المحدد غير موجود.');
-      await txn.insert('network_switch_ports',{
-        'id':_uuid.v4(),'switch_id':switchId,'port_number':portNumber,'device_id':deviceId,'data_json':'{}',
-      },conflictAlgorithm:ConflictAlgorithm.abort);
+      if(portRows.isNotEmpty) {
+        await txn.update('network_switch_ports',{'device_id':deviceId},
+          where:'id=? AND device_id IS NULL',whereArgs:[portRows.first['id']]);
+      } else {
+        await txn.insert('network_switch_ports',{
+          'id':_uuid.v4(),'switch_id':switchId,'port_number':portNumber,'device_id':deviceId,'data_json':'{}',
+        },conflictAlgorithm:ConflictAlgorithm.abort);
+      }
       await txn.insert('audit_logs',{
         'id':_uuid.v4(),'user_id':actorId,'username':username,'action':'assign_port',
         'entity_type':'network_switch_ports','entity_id':deviceId,
