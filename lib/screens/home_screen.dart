@@ -455,6 +455,18 @@ class _HomeScreenState extends State<HomeScreen> {
             },
           ),
           const SizedBox(height: 8),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(12, 4, 12, 14),
+            child: Text(
+              '© 2026 إبراهيم زينب\nجميع الحقوق محفوظة',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppTheme.textSecondary,
+                fontSize: 11,
+                height: 1.6,
+              ),
+            ),
+          ),
         ],
       ),
     );
