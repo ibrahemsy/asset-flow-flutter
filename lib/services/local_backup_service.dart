@@ -16,6 +16,7 @@ class LocalBackupService {
 
   final LocalDatabase _database;
   static const _databaseEntry = 'database/asset_flow.sqlite3';
+  static const _maximumExpandedBytes = 1024 * 1024 * 1024;
 
   Future<String?> exportDatabase() async {
     final db = await _database.database;
@@ -40,20 +41,21 @@ class LocalBackupService {
 
     final zipped = ZipEncoder().encode(archive);
     if (zipped == null) throw StateError('تعذر إنشاء ملف النسخة الاحتياطية.');
-    final destination = await FilePicker.saveFile(
+    return FilePicker.saveFile(
       dialogTitle: 'حفظ النسخة الاحتياطية الكاملة',
       fileName: 'asset_flow_backup.zip',
       type: FileType.custom,
       allowedExtensions: ['zip'],
       bytes: Uint8List.fromList(zipped),
     );
-    return destination;
   }
 
-  /// Extracts to a staging directory and validates SQLite before touching live data.
-  Future<void> restoreDatabase() async {
+  /// Returns false when the user cancels. Live files are swapped only after
+  /// extraction and database validation; failed swaps restore the old files.
+  Future<bool> restoreDatabase() async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
+
     final selection = await FilePicker.pickFiles(
       dialogTitle: 'اختيار نسخة Asset Flow للاستعادة',
       type: FileType.custom,
@@ -61,7 +63,7 @@ class LocalBackupService {
       allowMultiple: false,
       withData: true,
     );
-    if (selection == null) return;
+    if (selection == null) return false;
     final bytes = selection.files.single.bytes;
     if (bytes == null) throw StateError('تعذر قراءة ملف النسخة الاحتياطية.');
 
@@ -73,76 +75,130 @@ class LocalBackupService {
     if (await staging.exists()) await staging.delete(recursive: true);
     await staging.create(recursive: true);
 
-    var foundDatabase = false;
-    for (final entry in decoded.files) {
-      if (!entry.isFile) continue;
-      final name = entry.name.replaceAll('\\', '/');
-      if (name.startsWith('/') || name.split('/').contains('..')) {
-        throw const FormatException('يحتوي ملف النسخة على مسار غير آمن.');
-      }
-      if (name != _databaseEntry && !name.startsWith('attachments/')) continue;
-      final output = File(p.join(staging.path, name));
-      final normalized = p.normalize(output.path);
-      if (!p.isWithin(staging.path, normalized)) {
-        throw const FormatException('مسار ملف غير آمن داخل النسخة الاحتياطية.');
-      }
-      await output.parent.create(recursive: true);
-      await output.writeAsBytes(entry.content as List<int>, flush: true);
-      if (name == _databaseEntry) foundDatabase = true;
-    }
-    if (!foundDatabase) {
-      await staging.delete(recursive: true);
-      throw const FormatException('النسخة لا تحتوي قاعدة بيانات Asset Flow.');
-    }
-
-    final candidatePath = p.join(staging.path, _databaseEntry);
-    Database? validationDb;
-    try {
-      validationDb = await databaseFactory.openDatabase(
-        candidatePath,
-        options: OpenDatabaseOptions(readOnly: true),
-      );
-      final integrity = await validationDb.rawQuery('PRAGMA integrity_check');
-      if (integrity.isEmpty || integrity.first.values.first != 'ok') {
-        throw const FormatException('فشل فحص سلامة قاعدة البيانات.');
-      }
-      final tables = await validationDb.rawQuery(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'app_users'",
-      );
-      if (tables.isEmpty) {
-        throw const FormatException('قاعدة البيانات لا تخص Asset Flow.');
-      }
-    } finally {
-      await validationDb?.close();
-    }
-
-    await _database.close();
     final liveDatabase = File(p.join(dataDirectory.path, 'asset_flow.sqlite3'));
-    for (final suffix in ['', '-wal', '-shm']) {
-      final sidecar = File('${liveDatabase.path}$suffix');
-      if (await sidecar.exists()) await sidecar.delete();
-    }
-
     final liveAttachments = Directory(p.join(root.path, 'attachments'));
-    final stagedAttachments = Directory(p.join(staging.path, 'attachments'));
-    final oldAttachments = Directory(p.join(dataDirectory.path, 'attachments_restore_old'));
-    if (await oldAttachments.exists()) await oldAttachments.delete(recursive: true);
-    final hadAttachments = await liveAttachments.exists();
-    if (hadAttachments) await liveAttachments.rename(oldAttachments.path);
+    final rollbackDirectory = Directory(p.join(staging.path, 'rollback'));
+    final rollbackDatabase = File(p.join(rollbackDirectory.path, 'asset_flow.sqlite3'));
+    final rollbackAttachments = Directory(p.join(rollbackDirectory.path, 'attachments'));
+    final candidatePath = p.join(staging.path, _databaseEntry);
+    var foundDatabase = false;
+    var expandedBytes = 0;
+    final seen = <String>{};
 
     try {
-      if (await stagedAttachments.exists()) {
-        await stagedAttachments.rename(liveAttachments.path);
-      } else {
-        await liveAttachments.create(recursive: true);
+      for (final entry in decoded.files) {
+        if (!entry.isFile) continue;
+        final name = entry.name.replaceAll('\\', '/');
+        final segments = name.split('/');
+        if (name.isEmpty ||
+            name.startsWith('/') ||
+            name.contains(':') ||
+            segments.any((part) => part == '..' || part.isEmpty)) {
+          throw const FormatException('يحتوي ملف النسخة على مسار غير آمن.');
+        }
+        if (name != _databaseEntry && !name.startsWith('attachments/')) continue;
+        if (!seen.add(name)) {
+          throw const FormatException('تحتوي النسخة على ملفات مكررة.');
+        }
+        expandedBytes += entry.size;
+        if (expandedBytes > _maximumExpandedBytes) {
+          throw const FormatException('حجم النسخة بعد فك الضغط يتجاوز الحد المسموح.');
+        }
+
+        final output = File(p.join(staging.path, name));
+        final normalized = p.normalize(output.path);
+        if (!p.isWithin(staging.path, normalized)) {
+          throw const FormatException('مسار ملف غير آمن داخل النسخة الاحتياطية.');
+        }
+        await output.parent.create(recursive: true);
+        await output.writeAsBytes(entry.content as List<int>, flush: true);
+        if (name == _databaseEntry) foundDatabase = true;
       }
-      await File(candidatePath).copy(liveDatabase.path);
-      if (await oldAttachments.exists()) await oldAttachments.delete(recursive: true);
+
+      if (!foundDatabase) {
+        throw const FormatException('النسخة لا تحتوي قاعدة بيانات Asset Flow.');
+      }
+
+      Database? validationDb;
+      try {
+        validationDb = await databaseFactory.openDatabase(
+          candidatePath,
+          options: OpenDatabaseOptions(readOnly: true),
+        );
+        final integrity = await validationDb.rawQuery('PRAGMA integrity_check');
+        if (integrity.isEmpty || integrity.first.values.first != 'ok') {
+          throw const FormatException('فشل فحص سلامة قاعدة البيانات.');
+        }
+        final tables = await validationDb.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'app_users'",
+        );
+        if (tables.isEmpty) {
+          throw const FormatException('قاعدة البيانات لا تخص Asset Flow.');
+        }
+      } finally {
+        await validationDb?.close();
+      }
+
+      // Checkpoint and close before moving any live database files.
+      final currentDb = await _database.database;
+      await currentDb.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+      await _database.close();
+
+      await rollbackDirectory.create(recursive: true);
+      final hadDatabase = await liveDatabase.exists();
+      if (hadDatabase) await liveDatabase.rename(rollbackDatabase.path);
+
+      final sidecars = <({File live, File backup})>[];
+      for (final suffix in ['-wal', '-shm']) {
+        final live = File('${liveDatabase.path}$suffix');
+        final backup = File('${rollbackDatabase.path}$suffix');
+        if (await live.exists()) {
+          await live.rename(backup.path);
+          sidecars.add((live: live, backup: backup));
+        }
+      }
+
+      final hadAttachments = await liveAttachments.exists();
+      if (hadAttachments) await liveAttachments.rename(rollbackAttachments.path);
+
+      try {
+        final stagedAttachments = Directory(p.join(staging.path, 'attachments'));
+        if (await stagedAttachments.exists()) {
+          await stagedAttachments.rename(liveAttachments.path);
+        } else {
+          await liveAttachments.create(recursive: true);
+        }
+        await File(candidatePath).rename(liveDatabase.path);
+      } catch (_) {
+        if (await liveDatabase.exists()) await liveDatabase.delete();
+        if (hadDatabase && await rollbackDatabase.exists()) {
+          await rollbackDatabase.rename(liveDatabase.path);
+        }
+        for (final sidecar in sidecars.reversed) {
+          if (await sidecar.backup.exists()) {
+            await sidecar.backup.rename(sidecar.live.path);
+          }
+        }
+        if (await liveAttachments.exists()) {
+          await liveAttachments.delete(recursive: true);
+        }
+        if (hadAttachments && await rollbackAttachments.exists()) {
+          await rollbackAttachments.rename(liveAttachments.path);
+        }
+        rethrow;
+      }
+
       await staging.delete(recursive: true);
+      return true;
     } catch (_) {
-      if (await liveAttachments.exists()) await liveAttachments.delete(recursive: true);
-      if (hadAttachments && await oldAttachments.exists()) {
-        await oldAttachments.rename(liveAttachments.path);
+      // Validation/extraction failures leave live files untouched. The staging
+      // folder is disposable unless a rollback itself failed.
+      if (await staging.exists()) {
+        try {
+          await staging.delete(recursive: true);
+        } catch (_) {
+          // Preserve the original restore error.
+        }
       }
       rethrow;
     }
