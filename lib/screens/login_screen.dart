@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../utils/app_theme.dart';
+import '../utils/on_screen_keyboard.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -16,6 +17,14 @@ class _LoginScreenState extends State<LoginScreen> {
   final _confirmController = TextEditingController();
   bool _isLoading = false;
   bool _obscure = true;
+
+  Future<void> _openOnScreenKeyboard() async {
+    try {
+      await openWindowsOnScreenKeyboard();
+    } catch (_) {
+      _message('تعذر فتح لوحة المفاتيح على الشاشة. افتحها من إعدادات إمكانية الوصول في Windows.');
+    }
+  }
 
   Future<void> _submit(bool setup) async {
     if (_isLoading) return;
@@ -125,7 +134,13 @@ class _LoginScreenState extends State<LoginScreen> {
                               textAlign: TextAlign.center,
                               style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
                             ),
-                            const SizedBox(height: 22),
+                            const SizedBox(height: 16),
+                            OutlinedButton.icon(
+                              onPressed: _openOnScreenKeyboard,
+                              icon: const Icon(Icons.keyboard_alt_outlined),
+                              label: const Text('فتح لوحة المفاتيح على الشاشة'),
+                            ),
+                            const SizedBox(height: 18),
                             if (setup) ...[
                               TextField(controller: _nameController, textInputAction: TextInputAction.next,
                                 decoration: const InputDecoration(labelText: 'اسم المدير', prefixIcon: Icon(Icons.person_outline))),

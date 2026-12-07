@@ -2,7 +2,7 @@ name: Local SQLite Windows desktop validation
 
 on:
   push:
-    branches: [feature/local-sqlite-database]
+    branches: [feature/local-sqlite-database, fix/windows-text-input-and-polish]
   pull_request:
     branches: [main, feature/local-sqlite-database]
   workflow_dispatch:

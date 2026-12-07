@@ -14,7 +14,7 @@ class AppProvider extends ChangeNotifier {
   final ExcelService _excel = ExcelService();
 
   LocalUser? currentUser;
-  UserRoleType currentRole = UserRoleType.technician;
+  UserRoleType currentRole = LocalWorkspacePolicy.currentRole;
   String headEmail = '';
   String departmentName = 'دائرة الاتصالات - وزارة الطوارئ وإدارة الكوارث';
   bool isLoading = true, isSyncing = false, isOffline = true, needsInitialAdmin = false;

@@ -884,6 +884,49 @@ void main() {
       expect(second['portMappings'], isEmpty);
     });
 
+    test('exports legacy snake_case switch ports even when current alias is empty', () {
+      final bytes = ExcelService().buildNetworkSwitchesWorkbookBytes([
+        {
+          'id': 'legacy-switch-001',
+          'switch_number': 'SW-LEGACY-01',
+          'name': 'سويتش قديم',
+          'model': 'Cisco 2960',
+          'location': 'الطابق الثالث',
+          'ports_count': 24,
+          'portMappings': <Map<String, dynamic>>[],
+          'port_mappings': [
+            {
+              'port_number': '7',
+              'point_number': 'P-307',
+              'office_location': 'مكتب الاتصالات',
+              'device_id': 'legacy-device-7',
+              'connected_device': 'حاسوب قديم',
+              'serial_number': 'SN-LEGACY-7',
+              'ip_address': '10.30.0.7',
+              'connection_type': 'external',
+              'device_description': 'حاسوب مكتبي',
+              'port_notes': 'رابط قديم محفوظ',
+            },
+          ],
+        },
+      ]);
+      final sheet = Excel.decodeBytes(bytes).tables['السويتشات والمنافذ']!;
+
+      expect(sheet.maxRows, 2);
+      expect(sheet.cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: 1)).value.toString(), 'SW-LEGACY-01');
+      expect(sheet.cell(CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: 1)).value.toString(), 'الطابق الثالث');
+      expect(sheet.cell(CellIndex.indexByColumnRow(columnIndex: 7, rowIndex: 1)).value.toString(), '7');
+      expect(sheet.cell(CellIndex.indexByColumnRow(columnIndex: 8, rowIndex: 1)).value.toString(), 'P-307');
+      expect(sheet.cell(CellIndex.indexByColumnRow(columnIndex: 9, rowIndex: 1)).value.toString(), 'مكتب الاتصالات');
+      expect(sheet.cell(CellIndex.indexByColumnRow(columnIndex: 10, rowIndex: 1)).value.toString(), 'legacy-device-7');
+      expect(sheet.cell(CellIndex.indexByColumnRow(columnIndex: 11, rowIndex: 1)).value.toString(), 'حاسوب قديم');
+      expect(sheet.cell(CellIndex.indexByColumnRow(columnIndex: 12, rowIndex: 1)).value.toString(), 'SN-LEGACY-7');
+      expect(sheet.cell(CellIndex.indexByColumnRow(columnIndex: 13, rowIndex: 1)).value.toString(), '10.30.0.7');
+      expect(sheet.cell(CellIndex.indexByColumnRow(columnIndex: 14, rowIndex: 1)).value.toString(), 'إنترنت خارجي');
+      expect(sheet.cell(CellIndex.indexByColumnRow(columnIndex: 15, rowIndex: 1)).value.toString(), 'حاسوب مكتبي');
+      expect(sheet.cell(CellIndex.indexByColumnRow(columnIndex: 16, rowIndex: 1)).value.toString(), 'رابط قديم محفوظ');
+    });
+
     test('creates a valid standalone workbook when there are no switches', () {
       final workbook = Excel.decodeBytes(
         ExcelService().buildNetworkSwitchesWorkbookBytes([]),
