@@ -52,10 +52,8 @@ class LocalAuthService {
   }) async {
     final normalized = _validate(username, displayName, password);
     return _database.transaction((txn) async {
-      final count = Sqflite.firstIntValue(
-            await txn.rawQuery('SELECT COUNT(*) FROM app_users'),
-          ) ??
-          0;
+      final countRows = await txn.rawQuery('SELECT COUNT(*) FROM app_users');
+      final count = int.tryParse(countRows.first.values.first.toString()) ?? 0;
       if (count != 0) {
         throw StateError('تم إنشاء المدير الأول مسبقاً.');
       }
@@ -149,9 +147,10 @@ class LocalAuthService {
           where: 'id = ?', whereArgs: [targetUserId], limit: 1);
       if (target.isEmpty) throw StateError('المستخدم غير موجود.');
       if (target.first['role'] == 'director' && role != 'director') {
-        final count = Sqflite.firstIntValue(await txn.rawQuery(
+        final countRows = await txn.rawQuery(
           "SELECT COUNT(*) FROM app_users WHERE role = 'director' AND is_active = 1",
-        )) ?? 0;
+        );
+        final count = int.tryParse(countRows.first.values.first.toString()) ?? 0;
         if (count <= 1) throw StateError('لا يمكن سحب صلاحية آخر مدير نشط.');
       }
       await txn.update('app_users', {
