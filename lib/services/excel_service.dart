@@ -492,6 +492,88 @@ class ExcelService {
     return Uint8List.fromList(bytes);
   }
 
+  /// بناء مصنف مستقل للسويتشات ومنافذها مع الحفاظ على معرفات الربط.
+  Uint8List buildNetworkSwitchesWorkbookBytes(
+    List<Map<String, dynamic>> networkSwitches, {
+    List<Device> devices = const [],
+  }) {
+    final excel = Excel.createExcel();
+    final sheet = excel['السويتشات والمنافذ'];
+    excel.delete('Sheet1');
+    final headers = [
+      'معرّف السجل', 'رقم السويتش', 'اسم السويتش', 'الموديل',
+      'الموقع / الطابق', 'عدد المنافذ', 'حالة السويتش', 'رقم المنفذ',
+      'رقم النقطة', 'المكتب / الموقع', 'معرّف الجهاز', 'اسم الجهاز',
+      'الرقم التسلسلي', 'IP', 'نوع الاتصال', 'وصف الجهاز', 'ملاحظات المنفذ',
+    ];
+    for (var column = 0; column < headers.length; column++) {
+      sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 0)).value =
+          TextCellValue(headers[column]);
+    }
+    final deviceById = {for (final device in devices) device.id: device};
+    var row = 1;
+    for (final networkSwitch in networkSwitches) {
+      final mappings = (networkSwitch['portMappings'] as List?)
+              ?.whereType<Map>()
+              .map((entry) => Map<String, dynamic>.from(entry))
+              .toList() ??
+          <Map<String, dynamic>>[];
+      final rows = mappings.isEmpty ? <Map<String, dynamic>>[{}] : mappings;
+      for (final mapping in rows) {
+        final linked = deviceById[mapping['deviceId']?.toString()];
+        final connectionType = mapping['connectionType']?.toString() ?? 'internal';
+        final connectionLabel = connectionType == 'external'
+            ? 'إنترنت خارجي'
+            : connectionType == 'other'
+                ? 'اتصال آخر'
+                : 'شبكة داخلية / خادم داخلي';
+        final values = [
+          (networkSwitch['id'] ?? '').toString(),
+          (networkSwitch['switchNumber'] ?? networkSwitch['switch_number'] ?? '').toString(),
+          (networkSwitch['name'] ?? '').toString(),
+          (networkSwitch['model'] ?? '').toString(),
+          (networkSwitch['location'] ?? '').toString(),
+          (networkSwitch['portsCount'] ?? networkSwitch['ports_count'] ?? '').toString(),
+          (networkSwitch['status'] ?? 'active').toString(),
+          (mapping['portNumber'] ?? '').toString(),
+          (mapping['pointNumber'] ?? '').toString(),
+          (mapping['officeLocation'] ?? '').toString(),
+          (mapping['deviceId'] ?? '').toString(),
+          linked?.name ?? (mapping['connectedDevice'] ?? '').toString(),
+          linked?.serialNumber ?? (mapping['serialNumber'] ?? mapping['serial_number'] ?? '').toString(),
+          linked?.ipAddress ?? (mapping['ipAddress'] ?? mapping['ip_address'] ?? '').toString(),
+          connectionLabel,
+          (mapping['deviceDescription'] ?? mapping['device_description'] ?? mapping['connectedDevice'] ?? '').toString(),
+          (mapping['notes'] ?? '').toString(),
+        ];
+        for (var column = 0; column < values.length; column++) {
+          sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: row)).value =
+              TextCellValue(values[column]);
+        }
+        row++;
+      }
+    }
+    final bytes = excel.encode();
+    if (bytes == null) throw StateError('تعذر إنشاء ملف السويتشات والمنافذ');
+    return Uint8List.fromList(bytes);
+  }
+
+  /// تصدير سجل السويتشات ومنافذها إلى ملف مستقل.
+  Future<String?> exportNetworkSwitches(
+    List<Map<String, dynamic>> networkSwitches, {
+    List<Device> devices = const [],
+    String? filename,
+  }) async {
+    final bytes = buildNetworkSwitchesWorkbookBytes(
+      networkSwitches,
+      devices: devices,
+    );
+    return _saveAndShare(
+      Excel.decodeBytes(bytes),
+      filename ?? 'تقرير_السويتشات_والمنافذ_${_dateStamp()}.xlsx',
+    );
+  }
+
   /// تصدير تقرير شامل (عدة أوراق)
   Future<String?> exportFullReport({
     required List<Device> devices,
