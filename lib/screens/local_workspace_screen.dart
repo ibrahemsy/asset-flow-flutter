@@ -182,7 +182,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_tab==8)return LocalNetworkPortsScreen(user:widget.user);
     if(_tab==9)return LocalCustodyScreen(user:widget.user);
     if(_admin&&_tab==10)return _list('سجل التدقيق',_auditLogs,table:'audit_logs');
-    if(_admin&&_tab==11)return _list('طلبات الموافقة',_requests,table:'pending_requests',editable:true);
+    if(_admin&&_tab==11)return _list('طلبات الموافقة',_requests,table:'pending_requests');
     if(_admin&&_tab==12)return LocalUserAdministrationScreen(administrator:widget.user);
     return const Center(child:Text('القسم غير متاح'));
   }
