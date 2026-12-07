@@ -110,7 +110,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'دائرة الاتصالات\nوزارة الطوارئ وإدارة الكوارث',
+                'وزارة الطوارئ وإدارة الكوارث\nالمركز الوطني للأرصاد الجوية\nدائرة الاتصالات وتقانة المعلومات',
                 style: TextStyle(
                   fontSize: 15,
                   color: Colors.white.withOpacity(0.85),
@@ -205,7 +205,7 @@ class _LoginScreenState extends State<LoginScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 24),
                 child: Text(
-                  'Asset Flow PWA → Flutter\nv1.0.0',
+                  'Asset Flow | الإصدار 1.0.0\n© 2026 إبراهيم زينب - جميع الحقوق محفوظة',
                   style: TextStyle(
                     fontSize: 12,
                     color: Colors.white.withOpacity(0.5),
