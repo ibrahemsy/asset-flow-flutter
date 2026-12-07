@@ -41,6 +41,18 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     finally { if(mounted) setState(()=>_loading=false); }
   }
   void _msg(String s) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s))); }
+  String _approvalPreview(Map<String,Object?> request) {
+    try {
+      final raw=jsonDecode(request['data_json']?.toString()??'{}');
+      if(raw is! Map) return 'بيانات الطلب غير قابلة للعرض.';
+      final values=raw['values'];
+      final encoded=values is Map?const JsonEncoder.withIndent('  ').convert(values):'لا توجد حقول بيانات.';
+      final details=(raw['details']??'').toString();
+      return 'العملية: ${raw['action']??request['request_type']}\\nالجدول: ${request['entity_type']}\\nمعرّف السجل: ${request['entity_id']??'—'}\\nالتفاصيل: ${details.isEmpty?'—':details}\\nالبيانات:\\n$encoded';
+    } catch (_) {
+      return 'بيانات الطلب تالفة أو غير قابلة للعرض.';
+    }
+  }
   String? _nullIfEmpty(String s) => s.trim().isEmpty ? null : s.trim();
 
   Future<void> _editDevice([Map<String,Object?>? row]) async {
@@ -304,11 +316,22 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           }
           if((v=='approve'||v=='reject')&&table=='pending_requests'){
             var reason='';
-            if(v=='reject'){
+            if(v=='approve'){
+              final accepted=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+                title:const Text('مراجعة وتنفيذ طلب التعديل'),
+                content:SizedBox(width:520,child:SingleChildScrollView(child:SelectableText(_approvalPreview(r)))),
+                actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('اعتماد وتنفيذ'))],
+              ));
+              if(accepted!=true)return;
+            } else {
               final controller=TextEditingController();
               final accepted=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
                 title:const Text('رفض طلب الموافقة'),
-                content:TextField(controller:controller,maxLines:3,decoration:const InputDecoration(labelText:'سبب الرفض',border:OutlineInputBorder())),
+                content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                  SelectableText(_approvalPreview(r)),
+                  const SizedBox(height:12),
+                  TextField(controller:controller,maxLines:3,decoration:const InputDecoration(labelText:'سبب الرفض',border:OutlineInputBorder())),
+                ]),
                 actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('تأكيد الرفض'))],
               ));
               reason=controller.text.trim();controller.dispose();if(accepted!=true)return;
