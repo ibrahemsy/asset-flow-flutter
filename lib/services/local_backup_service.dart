@@ -1,5 +1,7 @@
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -7,81 +9,140 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'local_database.dart';
 
-/// Creates and restores portable SQLite database snapshots on the same device.
+/// Portable ZIP snapshot containing SQLite and all locally stored attachments.
 class LocalBackupService {
   LocalBackupService({LocalDatabase? database})
       : _database = database ?? LocalDatabase.instance;
 
   final LocalDatabase _database;
+  static const _databaseEntry = 'database/asset_flow.sqlite3';
 
   Future<String?> exportDatabase() async {
-    final destination = await FilePicker.platform.saveFile(
-      dialogTitle: 'حفظ نسخة احتياطية لقاعدة البيانات',
-      fileName: 'asset_flow_backup.sqlite3',
-      type: FileType.custom,
-      allowedExtensions: ['sqlite3'],
-    );
-    if (destination == null) return null;
-
     final db = await _database.database;
     await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
     await _database.close();
 
-    final source = await _databaseFile();
-    await File(source.path).copy(destination);
+    final root = await getApplicationSupportDirectory();
+    final databaseFile = File(p.join(root.path, 'data', 'asset_flow.sqlite3'));
+    final archive = Archive();
+    final databaseBytes = await databaseFile.readAsBytes();
+    archive.addFile(ArchiveFile(_databaseEntry, databaseBytes.length, databaseBytes));
+
+    final attachments = Directory(p.join(root.path, 'attachments'));
+    if (await attachments.exists()) {
+      await for (final entity in attachments.list(recursive: true, followLinks: false)) {
+        if (entity is! File) continue;
+        final relative = p.relative(entity.path, from: root.path).replaceAll('\\', '/');
+        final bytes = await entity.readAsBytes();
+        archive.addFile(ArchiveFile(relative, bytes.length, bytes));
+      }
+    }
+
+    final zipped = ZipEncoder().encode(archive);
+    if (zipped == null) throw StateError('تعذر إنشاء ملف النسخة الاحتياطية.');
+    final destination = await FilePicker.platform.saveFile(
+      dialogTitle: 'حفظ النسخة الاحتياطية الكاملة',
+      fileName: 'asset_flow_backup.zip',
+      type: FileType.custom,
+      allowedExtensions: ['zip'],
+      bytes: Uint8List.fromList(zipped),
+    );
     return destination;
   }
 
-  /// Validates the candidate snapshot before replacing the live database.
-  /// The selected backup is never copied over the live file before validation.
+  /// Extracts to a staging directory and validates SQLite before touching live data.
   Future<void> restoreDatabase() async {
     final selection = await FilePicker.platform.pickFiles(
-      dialogTitle: 'اختيار نسخة قاعدة بيانات للاستعادة',
+      dialogTitle: 'اختيار نسخة Asset Flow للاستعادة',
       type: FileType.custom,
-      allowedExtensions: ['sqlite3'],
+      allowedExtensions: ['zip'],
       allowMultiple: false,
+      withData: true,
     );
-    if (selection == null || selection.files.single.path == null) return;
+    if (selection == null) return;
+    final bytes = selection.files.single.bytes;
+    if (bytes == null) throw StateError('تعذر قراءة ملف النسخة الاحتياطية.');
 
-    final source = File(selection.files.single.path!);
-    final support = await getApplicationSupportDirectory();
-    final dataDirectory = Directory(p.join(support.path, 'data'));
+    final decoded = ZipDecoder().decodeBytes(bytes);
+    final root = await getApplicationSupportDirectory();
+    final dataDirectory = Directory(p.join(root.path, 'data'));
     await dataDirectory.create(recursive: true);
-    final candidatePath = p.join(dataDirectory.path, 'restore_candidate.sqlite3');
-    final candidate = await source.copy(candidatePath);
+    final staging = Directory(p.join(dataDirectory.path, 'restore_staging'));
+    if (await staging.exists()) await staging.delete(recursive: true);
+    await staging.create(recursive: true);
 
+    var foundDatabase = false;
+    for (final entry in decoded.files) {
+      if (!entry.isFile) continue;
+      final name = entry.name.replaceAll('\\', '/');
+      if (name.startsWith('/') || name.split('/').contains('..')) {
+        throw const FormatException('يحتوي ملف النسخة على مسار غير آمن.');
+      }
+      if (name != _databaseEntry && !name.startsWith('attachments/')) continue;
+      final output = File(p.join(staging.path, name));
+      final normalized = p.normalize(output.path);
+      if (!p.isWithin(staging.path, normalized)) {
+        throw const FormatException('مسار ملف غير آمن داخل النسخة الاحتياطية.');
+      }
+      await output.parent.create(recursive: true);
+      await output.writeAsBytes(entry.content as List<int>, flush: true);
+      if (name == _databaseEntry) foundDatabase = true;
+    }
+    if (!foundDatabase) {
+      await staging.delete(recursive: true);
+      throw const FormatException('النسخة لا تحتوي قاعدة بيانات Asset Flow.');
+    }
+
+    final candidatePath = p.join(staging.path, _databaseEntry);
     Database? validationDb;
     try {
       validationDb = await databaseFactory.openDatabase(
-        candidate.path,
+        candidatePath,
         options: OpenDatabaseOptions(readOnly: true),
       );
       final integrity = await validationDb.rawQuery('PRAGMA integrity_check');
       if (integrity.isEmpty || integrity.first.values.first != 'ok') {
-        throw const FormatException('فشل فحص سلامة ملف النسخة الاحتياطية.');
+        throw const FormatException('فشل فحص سلامة قاعدة البيانات.');
       }
       final tables = await validationDb.rawQuery(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'app_users'",
       );
       if (tables.isEmpty) {
-        throw const FormatException('الملف المحدد ليس نسخة صالحة من Asset Flow.');
+        throw const FormatException('قاعدة البيانات لا تخص Asset Flow.');
       }
     } finally {
       await validationDb?.close();
     }
 
     await _database.close();
-    final liveFile = await _databaseFile();
+    final liveDatabase = File(p.join(dataDirectory.path, 'asset_flow.sqlite3'));
     for (final suffix in ['', '-wal', '-shm']) {
-      final sidecar = File('${liveFile.path}$suffix');
+      final sidecar = File('${liveDatabase.path}$suffix');
       if (await sidecar.exists()) await sidecar.delete();
     }
-    await candidate.copy(liveFile.path);
-    if (await candidate.exists()) await candidate.delete();
-  }
 
-  Future<File> _databaseFile() async {
-    final support = await getApplicationSupportDirectory();
-    return File(p.join(support.path, 'data', 'asset_flow.sqlite3'));
+    final liveAttachments = Directory(p.join(root.path, 'attachments'));
+    final stagedAttachments = Directory(p.join(staging.path, 'attachments'));
+    final oldAttachments = Directory(p.join(dataDirectory.path, 'attachments_restore_old'));
+    if (await oldAttachments.exists()) await oldAttachments.delete(recursive: true);
+    final hadAttachments = await liveAttachments.exists();
+    if (hadAttachments) await liveAttachments.rename(oldAttachments.path);
+
+    try {
+      if (await stagedAttachments.exists()) {
+        await stagedAttachments.rename(liveAttachments.path);
+      } else {
+        await liveAttachments.create(recursive: true);
+      }
+      await File(candidatePath).copy(liveDatabase.path);
+      if (await oldAttachments.exists()) await oldAttachments.delete(recursive: true);
+      await staging.delete(recursive: true);
+    } catch (_) {
+      if (await liveAttachments.exists()) await liveAttachments.delete(recursive: true);
+      if (hadAttachments && await oldAttachments.exists()) {
+        await oldAttachments.rename(liveAttachments.path);
+      }
+      rethrow;
+    }
   }
 }
