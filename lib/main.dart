@@ -3,22 +3,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'providers/app_provider.dart';
-import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
-import 'services/supabase_service.dart';
+import 'services/local_database_service.dart';
 import 'utils/app_theme.dart';
 
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // Supabase هو مزود الخلفية الوحيد.
-  await SupabaseService.initialize();
-
+  await LocalDatabaseService.initialize();
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,
   ));
-
   runApp(const AssetFlowApp());
 }
 
@@ -34,10 +29,7 @@ class AssetFlowApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
         locale: const Locale('ar'),
-        supportedLocales: const [
-          Locale('ar'),
-          Locale('en'),
-        ],
+        supportedLocales: const [Locale('ar'), Locale('en')],
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate,
@@ -55,29 +47,9 @@ class AuthGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppProvider>();
-
     if (app.isLoading && app.currentUser == null) {
-      return const Scaffold(
-        body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              CircularProgressIndicator(color: Color(0xFF1E40AF)),
-              SizedBox(height: 16),
-              Text(
-                'جارٍ التحميل...',
-                style: TextStyle(fontSize: 16, color: Colors.grey),
-              ),
-            ],
-          ),
-        ),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-
-    if (app.isLoggedIn) {
-      return const HomeScreen();
-    }
-
-    return const LoginScreen();
+    return const HomeScreen();
   }
 }

@@ -1,5 +1,6 @@
-import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
+import '../utils/catalog_value_normalizer.dart';
+import 'local_database_service.dart';
 
 /// كتالوج الموديلات والشركات — يُحدَّث تلقائياً عند إدخال موديل جديد
 class CatalogService {
@@ -7,9 +8,7 @@ class CatalogService {
   factory CatalogService() => _instance;
   CatalogService._internal();
 
-  static const _keyModels = 'catalog_models';
-  static const _keyManufacturers = 'catalog_manufacturers';
-  static const _keyItemNames = 'catalog_item_names';
+  final LocalDatabaseService _database = LocalDatabaseService();
 
   final Set<String> models = {};
   final Set<String> manufacturers = {};
@@ -48,51 +47,57 @@ class CatalogService {
   ];
 
   Future<void> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    models
-      ..clear()
-      ..addAll(defaultModels)
-      ..addAll(prefs.getStringList(_keyModels) ?? []);
-    manufacturers
-      ..clear()
-      ..addAll(defaultManufacturers)
-      ..addAll(prefs.getStringList(_keyManufacturers) ?? []);
-    itemNames
-      ..clear()
-      ..addAll(prefs.getStringList(_keyItemNames) ?? []);
+    models.clear();
+    for (final value in [...defaultModels, ...await _database.loadCatalog('models')]) {
+      addCatalogValueIfAbsent(models, value);
+    }
+    manufacturers.clear();
+    for (final value in [...defaultManufacturers, ...await _database.loadCatalog('manufacturers')]) {
+      addCatalogValueIfAbsent(manufacturers, value);
+    }
+    itemNames.clear();
+    for (final value in await _database.loadCatalog('item_names')) {
+      addCatalogValueIfAbsent(itemNames, value);
+    }
   }
 
   Future<void> _persist() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_keyModels, models.toList()..sort());
-    await prefs.setStringList(_keyManufacturers, manufacturers.toList()..sort());
-    await prefs.setStringList(_keyItemNames, itemNames.toList()..sort());
+    await _database.saveCatalog('models', models);
+    await _database.saveCatalog('manufacturers', manufacturers);
+    await _database.saveCatalog('item_names', itemNames);
   }
 
   /// عند حفظ جهاز: إضافة الشركة والموديل للكتالوج
   Future<void> learnFromDevice(Device d) async {
     var changed = false;
-    if (d.model.trim().isNotEmpty && models.add(d.model.trim())) changed = true;
-    if (d.manufacturer.trim().isNotEmpty && manufacturers.add(d.manufacturer.trim())) {
-      changed = true;
-    }
+    if (addCatalogValueIfAbsent(models, d.model)) changed = true;
+    if (addCatalogValueIfAbsent(manufacturers, d.manufacturer)) changed = true;
     if (changed) await _persist();
   }
 
   /// عند حفظ مادة عهدة
   Future<void> learnFromItemName(String name) async {
-    if (name.trim().isEmpty) return;
-    if (itemNames.add(name.trim())) await _persist();
+    if (addCatalogValueIfAbsent(itemNames, name)) await _persist();
+  }
+
+  /// Rebuilds item-name suggestions from all saved custody cards.
+  Future<void> syncFromCustodyCards(List<CustodyCard> cards) async {
+    var changed = false;
+    for (final card in cards) {
+      for (final item in card.items) {
+        final name = item.name.trim();
+        if (addCatalogValueIfAbsent(itemNames, name)) changed = true;
+      }
+    }
+    if (changed) await _persist();
   }
 
   /// مزامنة من قائمة أجهزة موجودة
   Future<void> syncFromDevices(List<Device> devices) async {
     var changed = false;
     for (final d in devices) {
-      if (d.model.trim().isNotEmpty && models.add(d.model.trim())) changed = true;
-      if (d.manufacturer.trim().isNotEmpty && manufacturers.add(d.manufacturer.trim())) {
-        changed = true;
-      }
+      if (addCatalogValueIfAbsent(models, d.model)) changed = true;
+      if (addCatalogValueIfAbsent(manufacturers, d.manufacturer)) changed = true;
     }
     if (changed) await _persist();
   }

@@ -25,7 +25,7 @@ void main() {
       expect(restored.role, UserRoleType.technician);
     });
 
-    test('Device preserves barcode and inventory identifiers across Supabase mapping', () {
+    test('Device preserves barcode and inventory identifiers across local persistence', () {
       final device = Device(
         id: 'device-asset-1',
         name: 'حاسوب محمول',
@@ -171,7 +171,7 @@ void main() {
       expect(restored.imageUrls, item.imageUrls);
     });
 
-    test('Movement preserves scanned barcode through Supabase mapping', () {
+    test('Movement preserves scanned barcode and notes through local persistence', () {
       final movement = Movement(
         id: 'movement-1',
         referenceNumber: 'MOV-001',
@@ -185,6 +185,7 @@ void main() {
         executorName: 'مسؤول العهدة',
         date: '2026-11-15',
         reason: 'تسليم',
+        notes: 'تم التسليم مع الشاحن والحقيبة',
         createdAt: '2026-11-15T00:00:00Z',
       );
 
@@ -193,6 +194,58 @@ void main() {
       expect(restored.barcode, movement.barcode);
       expect(restored.deviceId, movement.deviceId);
       expect(restored.referenceNumber, movement.referenceNumber);
+      expect(restored.notes, 'تم التسليم مع الشاحن والحقيبة');
+    });
+
+    test('Maintenance ticket can clear an optional repair date', () {
+      final ticket = MaintenanceTicket(
+        id: 'ticket-clear-date',
+        ticketNumber: 'MT-002',
+        deviceName: 'طابعة',
+        faultDescription: 'اختبار إزالة تاريخ الإصلاح',
+        stationOrDept: 'المكتب 2',
+        reportDate: '2026-11-17',
+        priority: TicketPriority.normal,
+        assignedTech: '',
+        actionsTaken: '',
+        sparePartsUsed: '',
+        resolutionDate: null,
+        status: TicketStatus.newTicket,
+        createdAt: '2026-11-17T08:30:00Z',
+      );
+
+      final restored = MaintenanceTicket.fromMap(ticket.toMap(), ticket.id);
+      expect(restored.resolutionDate, isNull);
+    });
+
+    test('Maintenance ticket preserves workflow status and repair details when edited', () {
+      final ticket = MaintenanceTicket(
+        id: 'ticket-1',
+        ticketNumber: 'MT-001',
+        deviceId: 'device-1',
+        deviceName: 'طابعة',
+        serialNumber: 'PR-001',
+        barcode: 'PR-BAR-001',
+        faultDescription: 'انحشار ورق',
+        stationOrDept: 'المكتب 2',
+        reportDate: '2026-11-15',
+        priority: TicketPriority.high,
+        assignedTech: 'فني الشبكات',
+        actionsTaken: 'تنظيف وحدة السحب',
+        sparePartsUsed: 'بكرة سحب',
+        resolutionDate: '2026-11-16',
+        status: TicketStatus.repaired,
+        createdAt: '2026-11-15T08:30:00Z',
+      );
+
+      final restored = MaintenanceTicket.fromMap(ticket.toMap(), ticket.id);
+
+      expect(restored.id, ticket.id);
+      expect(restored.status, TicketStatus.repaired);
+      expect(restored.actionsTaken, 'تنظيف وحدة السحب');
+      expect(restored.sparePartsUsed, 'بكرة سحب');
+      expect(restored.resolutionDate, '2026-11-16');
+      expect(restored.createdAt, ticket.createdAt);
     });
   });
 

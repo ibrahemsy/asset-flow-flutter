@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../providers/app_provider.dart';
 import '../utils/app_theme.dart';
 import '../utils/app_icons.dart';
+import '../utils/device_lookup.dart';
 
 class CustodyScreen extends StatefulWidget {
   const CustodyScreen({super.key});
@@ -251,6 +252,8 @@ class _CustodyScreenState extends State<CustodyScreen> {
                         Wrap(spacing: 8, children: [
                           if (item.serialNumber.isNotEmpty)
                             IconChip(icon: Icons.qr_code_rounded, label: item.serialNumber, color: AppTheme.primary),
+                          if (item.barcode.isNotEmpty)
+                            IconChip(icon: Icons.qr_code_scanner_rounded, label: item.barcode, color: AppTheme.success),
                           IconChip(icon: Icons.numbers_rounded, label: '×${item.quantity}', color: AppTheme.accent),
                         ]),
                         if (item.imageUrls.isNotEmpty) ...[
@@ -339,17 +342,52 @@ class _CustodyScreenState extends State<CustodyScreen> {
     final nameCtrl = TextEditingController();
     final descCtrl = TextEditingController();
     final serialCtrl = TextEditingController();
+    final barcodeCtrl = TextEditingController();
     final qtyCtrl = TextEditingController(text: '1');
+    Device? selectedDevice;
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (_) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
         title: const Text('إضافة مادة'),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'اسم المادة *')),
+          TextField(
+            controller: nameCtrl,
+            decoration: const InputDecoration(labelText: 'اسم المادة *'),
+            onChanged: (_) => setDialogState(() {}),
+          ),
+          if (nameCtrl.text.trim().isNotEmpty)
+            ...app.catalog.suggestItemNames(nameCtrl.text)
+                .where((value) => value.toLowerCase() != nameCtrl.text.trim().toLowerCase())
+                .take(5)
+                .map((value) => ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.history_rounded, size: 18),
+                      title: Text(value),
+                      onTap: () => setDialogState(() => nameCtrl.text = value),
+                    )),
           const SizedBox(height: 8),
           TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'الوصف / المواصفات')),
           const SizedBox(height: 8),
           TextField(controller: serialCtrl, decoration: const InputDecoration(labelText: 'الرقم التسلسلي')),
+          const SizedBox(height: 8),
+          TextField(
+            controller: barcodeCtrl,
+            decoration: const InputDecoration(
+              labelText: 'الباركود',
+              helperText: 'ضع المؤشر هنا ثم امسح بقارئ USB أو أدخل الرمز يدوياً',
+              prefixIcon: Icon(Icons.qr_code_scanner_rounded),
+            ),
+            onChanged: (value) {
+              final match = findDeviceByScannedCode(app.devices, value);
+              selectedDevice = match;
+              if (match != null) {
+                nameCtrl.text = match.name;
+                serialCtrl.text = match.serialNumber;
+              }
+              setModal(() {});
+            },
+          ),
           const SizedBox(height: 8),
           TextField(controller: qtyCtrl, decoration: const InputDecoration(labelText: 'الكمية'), keyboardType: TextInputType.number),
         ])),
@@ -357,34 +395,54 @@ class _CustodyScreenState extends State<CustodyScreen> {
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
           ElevatedButton(onPressed: () async {
             if (nameCtrl.text.trim().isEmpty) return;
+            final quantity = int.tryParse(qtyCtrl.text.trim());
+            if (quantity == null || quantity < 1) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('يجب أن تكون الكمية رقماً صحيحاً أكبر من صفر')),
+              );
+              return;
+            }
             final newItem = CustodyCardItem(
               id: const Uuid().v4(),
               no: card.items.length + 1,
               name: nameCtrl.text.trim(),
               description: descCtrl.text.trim(),
               unit: 'قطعة',
-              quantity: int.tryParse(qtyCtrl.text) ?? 1,
+              quantity: quantity,
               serialNumber: serialCtrl.text.trim(),
-              barcode: '',
+              barcode: barcodeCtrl.text.trim(),
               itemCode: '',
               receiptDetails: '',
               receiptDate: DateTime.now().toIso8601String().split('T').first,
               returnDetails: '',
               custodyNumber: card.cardNumber,
               returnDate: '',
-              balance: int.tryParse(qtyCtrl.text) ?? 1,
+              deviceId: selectedDevice?.id,
+              balance: quantity,
               notes: '',
             );
-            Navigator.pop(context);
             final msg = await app.saveCustodyCard(_copyCard(card, items: [...card.items, newItem]));
-            setModal(() {});
+            final failed = msg != null && msg.startsWith('خطأ:');
             if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg ?? 'تمت الإضافة')));
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text(msg ?? 'تمت الإضافة'),
+                backgroundColor: failed ? AppTheme.danger : AppTheme.success,
+              ));
             }
+            if (failed || !context.mounted) return;
+            Navigator.pop(context);
+            setModal(() {});
           }, child: const Text('حفظ')),
         ],
       ),
-    );
+      ),
+    ).whenComplete(() {
+      nameCtrl.dispose();
+      descCtrl.dispose();
+      serialCtrl.dispose();
+      barcodeCtrl.dispose();
+      qtyCtrl.dispose();
+    });
   }
 
   void _showForm(BuildContext context, CustodyCard? existing, AppProvider app) {
@@ -422,7 +480,14 @@ class _CustodyScreenState extends State<CustodyScreen> {
             TextField(controller: officeCtrl, decoration: const InputDecoration(labelText: 'المكتب')),
             const SizedBox(height: 20),
             ElevatedButton(onPressed: () async {
-              if (nameCtrl.text.trim().isEmpty || cardNoCtrl.text.trim().isEmpty) return;
+              if (nameCtrl.text.trim().isEmpty ||
+                  cardNoCtrl.text.trim().isEmpty ||
+                  nationalIdCtrl.text.trim().isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('رقم البطاقة واسم الموظف والرقم الوطني حقول مطلوبة')),
+                );
+                return;
+              }
               final now = DateTime.now().toIso8601String();
               final card = CustodyCard(
                 id: existing?.id ?? const Uuid().v4(),
@@ -449,9 +514,13 @@ class _CustodyScreenState extends State<CustodyScreen> {
                 createdBy: app.currentUser?.email,
               );
               final msg = await app.saveCustodyCard(card);
+              final failed = msg != null && msg.startsWith('خطأ:');
               if (context.mounted) {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg ?? 'تم الحفظ')));
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text(msg ?? 'تم الحفظ'),
+                  backgroundColor: failed ? AppTheme.danger : AppTheme.success,
+                ));
+                if (!failed) Navigator.pop(context);
               }
             }, child: const Text('حفظ')),
             const SizedBox(height: 20),

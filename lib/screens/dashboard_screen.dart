@@ -41,8 +41,8 @@ class DashboardScreen extends StatelessWidget {
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
                 const Spacer(),
-                if (app.isHeadOfDept)
-                  const IconChip(icon: Icons.verified_rounded, label: 'رئيس', color: AppTheme.success)
+                if (app.isSharedWorkstation)
+                  const IconChip(icon: Icons.people_alt_rounded, label: 'مستخدم مشترك', color: AppTheme.primary)
                 else
                   const IconChip(icon: Icons.engineering_rounded, label: 'فني', color: AppTheme.primary),
               ],

@@ -16,6 +16,7 @@ import 'users_screen.dart';
 import 'network_map_screen.dart';
 import 'network_switches_screen.dart';
 import 'help_screen.dart';
+import 'backup_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -34,6 +35,12 @@ class _HomeScreenState extends State<HomeScreen> {
     _NavItem(icon: AppIcons.network, label: 'الشبكة', tab: 'network_map'),
     _NavItem(icon: AppIcons.maintenance, label: 'الصيانة', tab: 'maintenance'),
   ];
+
+  void _navigateToTab(AppProvider app, String tab) {
+    final index = _bottomItems.indexWhere((item) => item.tab == tab);
+    setState(() => _bottomIndex = index >= 0 ? index : 0);
+    app.setActiveTab(tab);
+  }
 
   Widget _buildBody(String tab) {
     switch (tab) {
@@ -59,6 +66,8 @@ class _HomeScreenState extends State<HomeScreen> {
         return const ApprovalsScreen();
       case 'users':
         return const UsersScreen();
+      case 'backup':
+        return const BackupScreen();
       case 'audit':
         return const AuditScreen();
       default:
@@ -107,7 +116,7 @@ class _HomeScreenState extends State<HomeScreen> {
             IconButton(
               icon: const Icon(AppIcons.reports),
               tooltip: 'التقارير',
-              onPressed: () => app.setActiveTab('reports'),
+              onPressed: () => _navigateToTab(app, 'reports'),
             ),
             // طلبات الاعتماد
             if (app.isHeadOfDept)
@@ -118,30 +127,30 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: const Icon(AppIcons.approvals),
                 ),
                 tooltip: 'الاعتماد',
-                onPressed: () => app.setActiveTab('approvals'),
+                onPressed: () => _navigateToTab(app, 'approvals'),
               ),
             // القائمة
             PopupMenuButton<String>(
               icon: const Icon(Icons.more_vert_rounded),
               onSelected: (value) async {
                 switch (value) {
-                  case 'logout':
-                    await app.logout();
-                    break;
                   case 'audit':
-                    app.setActiveTab('audit');
+                    _navigateToTab(app, 'audit');
                     break;
                   case 'users':
-                    app.setActiveTab('users');
+                    _navigateToTab(app, 'users');
+                    break;
+                  case 'backup':
+                    _navigateToTab(app, 'backup');
                     break;
                   case 'telecom':
-                    app.setActiveTab('telecom');
+                    _navigateToTab(app, 'telecom');
                     break;
                   case 'switches':
-                    app.setActiveTab('switches');
+                    _navigateToTab(app, 'switches');
                     break;
                   case 'movements':
-                    app.setActiveTab('movements');
+                    _navigateToTab(app, 'movements');
                     break;
                   case 'help':
                     Navigator.of(context).push(
@@ -176,16 +185,16 @@ class _HomeScreenState extends State<HomeScreen> {
                             Row(
                               children: [
                                 Icon(
-                                  app.isHeadOfDept ? Icons.verified_rounded : Icons.engineering_rounded,
+                                  app.isSharedWorkstation ? Icons.people_alt_rounded : Icons.engineering_rounded,
                                   size: 12,
-                                  color: app.isHeadOfDept ? AppTheme.success : AppTheme.primary,
+                                  color: app.isSharedWorkstation ? AppTheme.primary : AppTheme.primary,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  app.isHeadOfDept ? 'رئيس' : 'فني',
+                                  'مستخدم مشترك',
                                   style: TextStyle(
                                     fontSize: 11,
-                                    color: app.isHeadOfDept ? AppTheme.success : AppTheme.primary,
+                                    color: AppTheme.primary,
                                   ),
                                 ),
                               ],
@@ -242,26 +251,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     title: Text('دليل الاستخدام', style: TextStyle(fontSize: 13)),
                   ),
                 ),
-                if (app.isHeadOfDept)
+                if (app.isSystemAdmin)
                   const PopupMenuItem(
-                    value: 'users',
+                    value: 'backup',
                     child: ListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
-                      leading: Icon(AppIcons.users, size: 20),
-                      title: Text('الإدارة', style: TextStyle(fontSize: 13)),
+                      leading: Icon(Icons.backup_rounded, size: 20),
+                      title: Text('النسخ الاحتياطي', style: TextStyle(fontSize: 13)),
                     ),
                   ),
-                const PopupMenuDivider(),
-                const PopupMenuItem(
-                  value: 'logout',
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.logout_rounded, size: 20, color: AppTheme.danger),
-                    title: Text('خروج', style: TextStyle(fontSize: 13, color: AppTheme.danger)),
-                  ),
-                ),
               ],
             ),
           ],
@@ -274,7 +273,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     CircularProgressIndicator(color: AppTheme.primary),
                     SizedBox(height: 12),
-                    Text('جارٍ التحميل...', style: TextStyle(color: AppTheme.textSecondary)),
+                    Text('جارٍ تحميل البيانات المحلية...', style: TextStyle(color: AppTheme.textSecondary)),
                   ],
                 ),
               )
@@ -285,10 +284,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.cloud_off_rounded, size: 52, color: AppTheme.danger),
+                          const Icon(Icons.storage_rounded, size: 52, color: AppTheme.danger),
                           const SizedBox(height: 16),
                           const Text(
-                            'تعذر تحميل بيانات النظام',
+                            'تعذر تحميل قاعدة البيانات المحلية',
                             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                             textAlign: TextAlign.center,
                           ),
@@ -338,7 +337,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (app.isHeadOfDept)
         _DrawerItem(AppIcons.approvals, 'الاعتماد', 'approvals', AppTheme.danger, badge: pendingCount),
       _DrawerItem(AppIcons.audit, 'السجل', 'audit', AppTheme.textSecondary),
-      if (app.isHeadOfDept) _DrawerItem(AppIcons.users, 'الإدارة', 'users', AppTheme.primaryDark),
+      if (app.isSystemAdmin) _DrawerItem(Icons.backup_rounded, 'النسخ الاحتياطي', 'backup', AppTheme.primaryDark),
     ];
 
     return Drawer(
@@ -381,13 +380,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       Row(
                         children: [
                           Icon(
-                            app.isHeadOfDept ? Icons.verified_rounded : Icons.engineering_rounded,
+                            app.isSharedWorkstation ? Icons.people_alt_rounded : Icons.engineering_rounded,
                             size: 13,
                             color: Colors.white70,
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            app.isHeadOfDept ? 'رئيس الدائرة' : 'فني',
+                            'صلاحيات كاملة',
                             style: const TextStyle(color: Colors.white70, fontSize: 12),
                           ),
                         ],
@@ -421,10 +420,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   selectedTileColor: item.color.withOpacity(0.08),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   onTap: () {
-                    app.setActiveTab(item.tab);
+                    _navigateToTab(app, item.tab);
                     Navigator.pop(context);
-                    final idx = _bottomItems.indexWhere((b) => b.tab == item.tab);
-                    if (idx >= 0) setState(() => _bottomIndex = idx);
                   },
                 );
               }).toList(),
@@ -433,12 +430,9 @@ class _HomeScreenState extends State<HomeScreen> {
           const Divider(height: 1),
           ListTile(
             dense: true,
-            leading: const SectionIcon(icon: Icons.logout_rounded, color: AppTheme.danger, size: 36),
-            title: const Text('خروج', style: TextStyle(color: AppTheme.danger, fontWeight: FontWeight.w600)),
-            onTap: () async {
-              Navigator.pop(context);
-              await app.logout();
-            },
+            leading: const Icon(Icons.people_alt_outlined, color: AppTheme.primary),
+            title: const Text('وضع استخدام مشترك'),
+            subtitle: const Text('لا توجد حسابات أو كلمات مرور'),
           ),
           const SizedBox(height: 8),
         ],

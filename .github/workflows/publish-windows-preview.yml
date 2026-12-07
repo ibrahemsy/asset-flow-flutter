@@ -1,0 +1,98 @@
+name: Publish Asset Flow Windows preview
+
+on:
+  push:
+    branches: [feature/local-sqlite-database]
+    paths:
+      - '.github/workflows/publish-windows-preview.yml'
+      - 'lib/**'
+      - 'windows/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'test/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: asset-flow-windows-preview-release
+  cancel-in-progress: true
+
+jobs:
+  build-and-publish:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Enable Windows desktop
+        run: flutter config --enable-windows-desktop
+
+      - name: Generate Windows platform scaffolding
+        run: flutter create --platforms=windows --org com.ibrahemsy .
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Verify local-only application
+        shell: bash
+        run: |
+          if grep -R -n -E "supabase_flutter|SupabaseService|firebase_core|firebase_auth|cloud_firestore" lib pubspec.yaml; then
+            echo "Cloud backend SDK references found in the application."
+            exit 1
+          fi
+
+      - name: Static analysis
+        run: flutter analyze --no-fatal-infos
+
+      - name: Unit and widget tests
+        run: flutter test
+
+      - name: Build Windows desktop application
+        run: flutter build windows --release
+
+      - name: Package Windows desktop application
+        shell: pwsh
+        run: |
+          $source = "build/windows/x64/runner/Release"
+          if (!(Test-Path "$source/*.exe")) {
+            throw "Windows executable was not produced."
+          }
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          Compress-Archive -Path "$source/*" -DestinationPath "dist/Asset-Flow-Windows-Local-SQLite.zip" -Force
+      - name: Verify Windows ZIP contents
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archivePath = "dist/Asset-Flow-Windows-Local-SQLite.zip"
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
+          try {
+            $entries = @($archive.Entries | ForEach-Object { $_.FullName })
+            $hasExecutable = @($entries | Where-Object { $_ -match '^[^/]+\.exe$' }).Count -gt 0
+            $hasFlutterRuntime = $entries -contains "flutter_windows.dll"
+            $hasIcuData = $entries -contains "data/icudtl.dat"
+            $hasFlutterAssets = @($entries | Where-Object { $_ -like "data/flutter_assets/*" }).Count -gt 0
+            if (!$hasExecutable -or !$hasFlutterRuntime -or !$hasIcuData -or !$hasFlutterAssets) {
+              throw "ZIP is incomplete: expected an EXE, flutter_windows.dll, data/icudtl.dat and Flutter assets."
+            }
+            Write-Host "Verified $($entries.Count) files in $archivePath"
+          } finally {
+            $archive.Dispose()
+          }
+
+      - name: Publish GitHub prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-v1.0.0-preview.${{ github.run_number }}
+          name: Asset Flow Windows v1.0.0 Preview ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          generate_release_notes: true
+          files: dist/Asset-Flow-Windows-Local-SQLite.zip
