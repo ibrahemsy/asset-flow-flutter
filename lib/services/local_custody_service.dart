@@ -37,23 +37,24 @@ class LocalCustodyService {
   Future<String> replaceDevice({required String employee,required String oldDeviceId,
     required String newDeviceId,required String actorId,required String actorUsername,String notes=''}) async {
     if(oldDeviceId==newDeviceId) throw ArgumentError('يجب اختيار جهازين مختلفين للاستبدال.');
-    if(employee.trim().isEmpty) throw ArgumentError('اسم الموظف مطلوب لإجراء الاستبدال.');
+    final normalizedEmployee = employee.trim();
+    if(normalizedEmployee.isEmpty) throw ArgumentError('اسم الموظف مطلوب لإجراء الاستبدال.');
     final db=await _database.database, now=DateTime.now().toUtc().toIso8601String();
     return db.transaction((txn) async {
       await _requireOperator(txn,actorId,actorUsername);
       final oldD=await _device(txn,oldDeviceId), newD=await _device(txn,newDeviceId);
-      _requireAssigned(oldD,employee); _requireAvailable(newD);
+      _requireAssigned(oldD,normalizedEmployee); _requireAvailable(newD);
       final number=await _nextNumber(txn,'REP'), docId=_uuid.v4();
       await txn.insert('custody_documents',{'id':docId,'document_number':number,'document_type':'replacement',
-        'employee_from':employee,'employee_to':employee,'document_date':now,'status':'completed',
-        'notes':notes,'issued_by':actorUsername,'received_by':employee,
+        'employee_from':normalizedEmployee,'employee_to':normalizedEmployee,'document_date':now,'status':'completed',
+        'notes':notes,'issued_by':actorUsername,'received_by':normalizedEmployee,
         'data_json':jsonEncode({'operation':'replacement'}),'created_at':now});
       await _item(txn,docId,oldD,'returned','جهاز مستبدل','',notes);
       await _item(txn,docId,newD,'handed_over','جهاز بديل','',notes);
       await txn.update('devices',{'assigned_employee':null,'status':'متاح','updated_at':now},where:'id=?',whereArgs:[oldDeviceId]);
-      await txn.update('devices',{'assigned_employee':employee,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[newDeviceId]);
-      await _movement(txn,oldDeviceId,'replacement_return',now,number,actorId,actorUsername,{'employee':employee,'replacement_device_id':newDeviceId});
-      await _movement(txn,newDeviceId,'replacement_handover',now,number,actorId,actorUsername,{'employee':employee,'replaced_device_id':oldDeviceId});
+      await txn.update('devices',{'assigned_employee':normalizedEmployee,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[newDeviceId]);
+      await _movement(txn,oldDeviceId,'replacement_return',now,number,actorId,actorUsername,{'employee':normalizedEmployee,'replacement_device_id':newDeviceId});
+      await _movement(txn,newDeviceId,'replacement_handover',now,number,actorId,actorUsername,{'employee':normalizedEmployee,'replaced_device_id':oldDeviceId});
       return number;
     });
   }
@@ -61,12 +62,14 @@ class LocalCustodyService {
   Future<String> _create({required String type,required List<String> deviceIds,
     required String actorId,required String actorUsername,String? employeeFrom,String? employeeTo,
     String accessories='',String condition='سليم',String notes=''}) async {
-    final employee=(type=='return'?employeeFrom:employeeTo)?.trim()??'';
+    final normalizedFrom = employeeFrom?.trim();
+    final normalizedTo = employeeTo?.trim();
+    final employee = type == 'return' ? (normalizedFrom ?? '') : (normalizedTo ?? '');
     if(employee.isEmpty) throw ArgumentError('اسم الموظف مطلوب.');
     if(deviceIds.isEmpty) throw ArgumentError('اختر جهازاً واحداً على الأقل.');
     if(deviceIds.toSet().length!=deviceIds.length) throw ArgumentError('توجد أجهزة مكررة في الاختيار.');
-    if(type=='transfer'&&(employeeFrom==null||employeeTo==null||employeeFrom.trim().isEmpty||
-      employeeTo.trim().isEmpty||employeeFrom.trim()==employeeTo.trim())) {
+    if(type=='transfer'&&(normalizedFrom==null||normalizedTo==null||normalizedFrom.isEmpty||
+      normalizedTo.isEmpty||normalizedFrom==normalizedTo)) {
       throw ArgumentError('يجب تحديد الموظف الحالي والموظف الجديد بشكل صحيح لنقل العهدة.');
     }
     final db=await _database.database, now=DateTime.now().toUtc().toIso8601String();
@@ -75,26 +78,26 @@ class LocalCustodyService {
       final prefix=type=='handover'?'HND':type=='return'?'RTN':'TRF';
       final number=await _nextNumber(txn,prefix), docId=_uuid.v4();
       await txn.insert('custody_documents',{'id':docId,'document_number':number,'document_type':type,
-        'employee_from':employeeFrom,'employee_to':employeeTo,'document_date':now,'status':'completed',
-        'notes':notes,'issued_by':actorUsername,'received_by':employee,
+        'employee_from':normalizedFrom,'employee_to':normalizedTo,'document_date':now,'status':'completed',
+        'notes':notes,'issued_by':actorUsername,'received_by':normalizedEmployee,
         'data_json':jsonEncode({'accessories':accessories,'condition':condition}),'created_at':now});
       for(final id in deviceIds) {
         final d=await _device(txn,id);
         if(type=='handover') {
           _requireAvailable(d);
-          await txn.update('devices',{'assigned_employee':employeeTo,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[id]);
+          await txn.update('devices',{'assigned_employee':normalizedTo,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[id]);
           await _item(txn,docId,d,'handed_over',condition,accessories,notes);
           await _movement(txn,id,'handover',now,number,actorId,actorUsername,{'employee':employeeTo,'accessories':accessories});
         } else if(type=='return') {
-          _requireAssigned(d,employeeFrom!);
+          _requireAssigned(d,normalizedFrom!);
           await txn.update('devices',{'assigned_employee':null,'status':'متاح','updated_at':now},where:'id=?',whereArgs:[id]);
           await _item(txn,docId,d,'returned',condition,accessories,notes);
-          await _movement(txn,id,'return',now,number,actorId,actorUsername,{'employee':employeeFrom,'condition':condition});
+          await _movement(txn,id,'return',now,number,actorId,actorUsername,{'employee':normalizedFrom,'condition':condition});
         } else {
-          _requireAssigned(d,employeeFrom!);
-          await txn.update('devices',{'assigned_employee':employeeTo,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[id]);
+          _requireAssigned(d,normalizedFrom!);
+          await txn.update('devices',{'assigned_employee':normalizedTo,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[id]);
           await _item(txn,docId,d,'transferred',condition,accessories,notes);
-          await _movement(txn,id,'transfer',now,number,actorId,actorUsername,{'from':employeeFrom,'to':employeeTo});
+          await _movement(txn,id,'transfer',now,number,actorId,actorUsername,{'from':normalizedFrom,'to':normalizedTo});
         }
       }
       return number;
