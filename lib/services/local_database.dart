@@ -1,0 +1,229 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+/// Local SQLite database for the Windows desktop edition.
+/// No network connection or hosted backend is required by this service.
+class LocalDatabase {
+  LocalDatabase._();
+
+  static final LocalDatabase instance = LocalDatabase._();
+  Database? _database;
+  Future<Database>? _opening;
+
+  Future<Database> get database async {
+    if (_database != null) return _database!;
+    _opening ??= _open();
+    try {
+      _database = await _opening!;
+      return _database!;
+    } finally {
+      _opening = null;
+    }
+  }
+
+  Future<Database> _open() async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+
+    final supportDirectory = await getApplicationSupportDirectory();
+    final dataDirectory = Directory(p.join(supportDirectory.path, 'data'));
+    if (!await dataDirectory.exists()) {
+      await dataDirectory.create(recursive: true);
+    }
+
+    final filePath = p.join(dataDirectory.path, 'asset_flow.sqlite3');
+    return databaseFactory.openDatabase(
+      filePath,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onConfigure: (db) async {
+          await db.execute('PRAGMA foreign_keys = ON');
+          await db.execute('PRAGMA journal_mode = WAL');
+          await db.execute('PRAGMA busy_timeout = 5000');
+        },
+        onCreate: _createSchema,
+      ),
+    );
+  }
+
+  Future<void> _createSchema(Database db, int version) async {
+    await db.execute('''
+      CREATE TABLE app_users (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        display_name TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        password_salt TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('director','technician','viewer')),
+        is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+        must_change_password INTEGER NOT NULL DEFAULT 1 CHECK (must_change_password IN (0,1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE devices (
+        id TEXT PRIMARY KEY,
+        asset_number TEXT,
+        barcode TEXT,
+        serial_number TEXT,
+        name TEXT NOT NULL,
+        category TEXT,
+        status TEXT,
+        location TEXT,
+        assigned_employee TEXT,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute("CREATE UNIQUE INDEX devices_asset_number_unique ON devices(asset_number) WHERE asset_number IS NOT NULL AND trim(asset_number) <> ''");
+    await db.execute("CREATE UNIQUE INDEX devices_barcode_unique ON devices(barcode) WHERE barcode IS NOT NULL AND trim(barcode) <> ''");
+
+    await db.execute('''
+      CREATE TABLE custody_cards (
+        id TEXT PRIMARY KEY,
+        card_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        employee_name TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE movements (
+        id TEXT PRIMARY KEY,
+        reference_number TEXT,
+        type TEXT NOT NULL,
+        device_id TEXT,
+        date TEXT NOT NULL,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE RESTRICT
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE maintenance_tickets (
+        id TEXT PRIMARY KEY,
+        ticket_number TEXT,
+        device_id TEXT,
+        status TEXT NOT NULL,
+        report_date TEXT NOT NULL,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE RESTRICT
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE phone_directory (
+        id TEXT PRIMARY KEY,
+        phone_number TEXT NOT NULL,
+        employee_name TEXT NOT NULL,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE telecom_networks (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        type TEXT,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE network_switches (
+        id TEXT PRIMARY KEY,
+        switch_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        name TEXT NOT NULL,
+        ports_count INTEGER NOT NULL CHECK (ports_count > 0),
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE network_switch_ports (
+        id TEXT PRIMARY KEY,
+        switch_id TEXT NOT NULL,
+        port_number INTEGER,
+        device_id TEXT,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        FOREIGN KEY(switch_id) REFERENCES network_switches(id) ON DELETE CASCADE,
+        FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE SET NULL,
+        UNIQUE(switch_id, port_number),
+        UNIQUE(device_id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE pending_requests (
+        id TEXT PRIMARY KEY,
+        request_type TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT,
+        requested_by TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending','approved','rejected')),
+        reviewed_by TEXT,
+        reviewed_at TEXT,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE audit_logs (
+        id TEXT PRIMARY KEY,
+        user_id TEXT,
+        username TEXT NOT NULL,
+        action TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT,
+        details_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(user_id) REFERENCES app_users(id) ON DELETE SET NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('CREATE INDEX movements_device_date_idx ON movements(device_id, date)');
+    await db.execute('CREATE INDEX maintenance_device_idx ON maintenance_tickets(device_id)');
+    await db.execute('CREATE INDEX ports_switch_idx ON network_switch_ports(switch_id)');
+    await db.execute('CREATE INDEX pending_status_date_idx ON pending_requests(status, created_at)');
+    await db.execute('CREATE INDEX audit_created_at_idx ON audit_logs(created_at)');
+    await db.execute('PRAGMA user_version = 1');
+  }
+
+  Future<T> transaction<T>(Future<T> Function(Transaction txn) action) async {
+    final db = await database;
+    return db.transaction(action);
+  }
+
+  Future<void> close() async {
+    final db = _database;
+    _database = null;
+    if (db != null) await db.close();
+  }
+}
