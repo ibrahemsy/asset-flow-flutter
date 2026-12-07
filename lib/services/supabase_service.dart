@@ -85,10 +85,7 @@ class SupabaseService {
   /// Returns only the handover request nominated for the currently signed-in email.
   Future<Map<String, dynamic>?> fetchMyPendingAdminHandover() async {
     final result = await _client.rpc('get_my_pending_admin_handover');
-    if (result is! List || result.isEmpty || result.first is! Map) {
-      return null;
-    }
-    return Map<String, dynamic>.from(result.first as Map);
+    return decodeMyPendingAdminHandover(result);
   }
 
   /// Records nominee acceptance. This does not transfer data or change roles.
