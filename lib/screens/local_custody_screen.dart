@@ -15,6 +15,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   final _service=LocalCustodyService();
   List<Map<String,Object?>> _documents=[];
   bool _loading=true;
+  bool get _canOperate=>widget.user.isAdministrator||widget.user.role=='technician';
   @override
   void initState(){super.initState();_reload();}
   Future<void> _reload() async {
@@ -126,11 +127,12 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(
     appBar:AppBar(title:const Text('إدارة العهدة ومحاضر التسليم'),actions:[IconButton(onPressed:_reload,icon:const Icon(Icons.refresh))]),
     body:_loading?const Center(child:CircularProgressIndicator()):Column(children:[
+      if(!_canOperate)const Padding(padding:EdgeInsets.all(12),child:Text('صلاحية عرض المحاضر فقط — عمليات التسليم والإرجاع والنقل متاحة للمدير والفني.')),
       Padding(padding:const EdgeInsets.all(16),child:Wrap(spacing:8,runSpacing:8,children:[
-        FilledButton.icon(onPressed:()=>_newOperation('handover'),icon:const Icon(Icons.assignment_turned_in),label:const Text('تسليم عهدة')),
-        OutlinedButton.icon(onPressed:()=>_newOperation('return'),icon:const Icon(Icons.assignment_return),label:const Text('إرجاع أجهزة')),
-        OutlinedButton.icon(onPressed:()=>_newOperation('transfer'),icon:const Icon(Icons.swap_horiz),label:const Text('نقل عهدة')),
-        OutlinedButton.icon(onPressed:_replace,icon:const Icon(Icons.autorenew),label:const Text('استبدال جهاز')),
+        FilledButton.icon(onPressed:_canOperate?()=>_newOperation('handover'):null,icon:const Icon(Icons.assignment_turned_in),label:const Text('تسليم عهدة')),
+        OutlinedButton.icon(onPressed:_canOperate?()=>_newOperation('return'):null,icon:const Icon(Icons.assignment_return),label:const Text('إرجاع أجهزة')),
+        OutlinedButton.icon(onPressed:_canOperate?()=>_newOperation('transfer'):null,icon:const Icon(Icons.swap_horiz),label:const Text('نقل عهدة')),
+        OutlinedButton.icon(onPressed:_canOperate?_replace:null,icon:const Icon(Icons.autorenew),label:const Text('استبدال جهاز')),
       ])),
       const Divider(height:1),
       Expanded(child:_documents.isEmpty?const Center(child:Text('لا توجد محاضر عهدة بعد. ابدأ بإنشاء محضر تسليم.')):ListView.separated(itemCount:_documents.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(ctx,i){
