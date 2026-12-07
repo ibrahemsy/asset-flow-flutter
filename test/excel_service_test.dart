@@ -91,6 +91,26 @@ void main() {
   });
 
   group('Excel import for movement and maintenance records', () {
+    test('preserves the linked device ID from movement Excel rows', () {
+      final workbook = Excel.createExcel();
+      final sheet = workbook['الحركات'];
+      workbook.delete('Sheet1');
+      final headers = ['معرّف السجل', 'معرّف الجهاز', 'رقم السند', 'النوع', 'الجهاز'];
+      final values = ['movement-linked-001', 'device-linked-001', 'MV-LINK-001', 'تسليم جهاز لموظف', 'حاسوب'];
+      for (var i = 0; i < headers.length; i++) {
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0)).value = TextCellValue(headers[i]);
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 1)).value = TextCellValue(values[i]);
+      }
+
+      final result = ExcelService().importMovementsFromBytes(
+        Uint8List.fromList(workbook.encode()!),
+      );
+
+      expect(result.success, isTrue);
+      expect(result.items.single.id, 'movement-linked-001');
+      expect(result.items.single.deviceId, 'device-linked-001');
+    });
+
     test('preserves movement ID and maps exported movement columns', () {
       final workbook = Excel.createExcel();
       final sheet = workbook['الحركات'];
