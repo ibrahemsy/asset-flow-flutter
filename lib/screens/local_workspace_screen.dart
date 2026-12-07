@@ -76,7 +76,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           value:table,
           decoration:const InputDecoration(labelText:'نوع السجل',border:OutlineInputBorder()),
           items:tables.entries.map((e)=>DropdownMenuItem(value:e.key,child:Text(e.value))).toList(),
-          onChanged:(value){if(value==null)return;setLocal(()=>{table=value;resetFields(value);});},
+          onChanged:(value){if(value==null)return;setLocal(() { table=value; resetFields(value); });},
         ),
         const SizedBox(height:12),
         Expanded(child:Form(key:form,child:ListView(children:fields.entries.map((e)=>Padding(
