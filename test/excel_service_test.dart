@@ -656,6 +656,7 @@ void main() {
       balance: 1,
       notes: 'مادة اختبار',
       deviceId: 'device-custody-001',
+      imageUrls: ['data:image/png;base64,${List<String>.filled(35000, 'B').join()}'],
     );
     final original = CustodyCard(
       id: 'custody-card-roundtrip-001',
@@ -680,6 +681,7 @@ void main() {
       notes: 'ملاحظات البطاقة',
       createdAt: '2026-12-07T09:00:00',
       updatedAt: '2026-12-07T09:30:00',
+      createdBy: 'admin-test-001',
     );
 
     final bytes = ExcelService().buildCustodyCardsWorkbookBytes([original]);
@@ -706,6 +708,9 @@ void main() {
     expect(card.adminEndorsement, original.adminEndorsement);
     expect(card.endorsementDate, original.endorsementDate);
     expect(card.notes, original.notes);
+    expect(card.createdAt, original.createdAt);
+    expect(card.updatedAt, original.updatedAt);
+    expect(card.createdBy, original.createdBy);
     expect(card.items, hasLength(1));
     final item = card.items.single;
     expect(item.id, originalItem.id);
@@ -724,6 +729,7 @@ void main() {
     expect(item.balance, originalItem.balance);
     expect(item.notes, originalItem.notes);
     expect(item.deviceId, originalItem.deviceId);
+    expect(item.imageUrls, originalItem.imageUrls);
   });
 
 }
