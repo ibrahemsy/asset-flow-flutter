@@ -18,7 +18,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   int _tab = 0;
   bool _loading = true;
   String? _error;
-  List<Map<String,Object?>> _devices = [], _cards = [], _moves = [], _tickets = [];
+  List<Map<String,Object?>> _devices = [], _cards = [], _moves = [], _tickets = [], _phones = [], _networks = [], _switches = [], _requests = [];
   bool get _admin => widget.user.isAdministrator;
 
   @override
@@ -26,8 +26,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   Future<void> _reload() async {
     setState(() { _loading = true; _error = null; });
     try {
-      final values = await Future.wait([_repo.all('devices'), _repo.all('custody_cards'), _repo.all('movements'), _repo.all('maintenance_tickets')]);
-      if (mounted) setState(() { _devices=values[0]; _cards=values[1]; _moves=values[2]; _tickets=values[3]; });
+      final values = await Future.wait([_repo.all('devices'), _repo.all('custody_cards'), _repo.all('movements'), _repo.all('maintenance_tickets'), _repo.all('phone_directory'), _repo.all('telecom_networks'), _repo.all('network_switches'), _repo.all('pending_requests')]);
+      if (mounted) setState(() { _devices=values[0]; _cards=values[1]; _moves=values[2]; _tickets=values[3]; _phones=values[4]; _networks=values[5]; _switches=values[6]; _requests=values[7]; });
     } catch(e) { if(mounted) setState(()=>_error=e.toString()); }
     finally { if(mounted) setState(()=>_loading=false); }
   }
@@ -82,7 +82,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     ));
     if(ok==true){
       try{
-        final values=<String,Object?>{for(final e in fields.entries)e.key:e.value.text.trim(),'data_json':jsonEncode({'origin':'windows_local'})};
+        final values=<String,Object?>{for(final e in fields.entries)e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),'data_json':jsonEncode({'origin':'windows_local'})};
         await _repo.save(table,id:row?['id']?.toString()??_uuid.v4(),actorId:widget.user.id,actorUsername:widget.user.username,values:values);
         _msg('تم حفظ السجل محلياً.');await _reload();
       }catch(e){_msg('تعذر الحفظ: $e');}
@@ -150,13 +150,24 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_admin&&_tab==5)return LocalUserAdministrationScreen(administrator:widget.user);
     return const Center(child:Text('القسم غير متاح'));
   }
+  Map<String,String> _fieldsFor(String table){
+    switch(table){
+      case 'custody_cards':return {'card_number':'رقم بطاقة العهدة','employee_name':'اسم الموظف','status':'الحالة'};
+      case 'movements':return {'reference_number':'رقم الحركة','type':'نوع الحركة','date':'التاريخ'};
+      case 'maintenance_tickets':return {'ticket_number':'رقم طلب الصيانة','status':'الحالة','report_date':'تاريخ البلاغ'};
+      case 'phone_directory':return {'employee_name':'اسم الموظف','phone_number':'رقم الهاتف'};
+      case 'telecom_networks':return {'name':'اسم الشبكة','type':'نوع الاتصال'};
+      case 'network_switches':return {'switch_number':'رقم السويتش','name':'اسم السويتش','ports_count':'عدد المنافذ'};
+      default:return {'request_type':'نوع الطلب','entity_type':'نوع السجل','entity_id':'معرّف السجل','requested_by':'مقدم الطلب','status':'الحالة'};
+    }
+  }
   Widget _stat(String label,int count,IconData icon)=>SizedBox(width:210,child:Card(child:Padding(padding:const EdgeInsets.all(18),child:Row(children:[Icon(icon,size:30),const SizedBox(width:12),Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('$count',style:Theme.of(context).textTheme.headlineMedium),Text(label)])]))));
   Widget _list(String title,List<Map<String,Object?>> rows,{required String table,bool editable=false})=>Column(children:[
     Padding(padding:const EdgeInsets.all(20),child:Row(children:[Expanded(child:Text(title,style:Theme.of(context).textTheme.headlineSmall)),if(editable)Text('${rows.length} سجل')])),
     Expanded(child:rows.isEmpty?const Center(child:Text('لا توجد سجلات بعد.')):ListView.separated(itemCount:rows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
       final r=rows[i];final name=r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??'سجل';
       final detail=[r['asset_number'],r['barcode'],r['location'],r['status']].where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
-      return ListTile(leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),title:Text(name.toString()),subtitle:detail.isEmpty?null:Text(detail),trailing:editable?PopupMenuButton<String>(onSelected:(v){if(v=='edit'){if(table=='devices')_editDevice(r);else _editGeneric(table,table=='custody_cards'?{'card_number':'رقم بطاقة العهدة','employee_name':'اسم الموظف','status':'الحالة'}:table=='movements'?{'reference_number':'رقم الحركة','type':'نوع الحركة','date':'التاريخ'}:{'ticket_number':'رقم طلب الصيانة','status':'الحالة','report_date':'تاريخ البلاغ'},r);}if(v=='delete'){if(table=='devices')_deleteDevice(r);else _deleteGeneric(table,r);}},itemBuilder:(_)=>const[PopupMenuItem(value:'edit',child:Text('تعديل')),PopupMenuItem(value:'delete',child:Text('حذف'))]):null);
+      return ListTile(leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),title:Text(name.toString()),subtitle:detail.isEmpty?null:Text(detail),trailing:editable?PopupMenuButton<String>(onSelected:(v){if(v=='edit'){if(table=='devices')_editDevice(r);else _editGeneric(table,_fieldsFor(table),r);}if(v=='delete'){if(table=='devices')_deleteDevice(r);else _deleteGeneric(table,r);}},itemBuilder:(_)=>const[PopupMenuItem(value:'edit',child:Text('تعديل')),PopupMenuItem(value:'delete',child:Text('حذف'))]):null);
     })),
   ]);
 }
