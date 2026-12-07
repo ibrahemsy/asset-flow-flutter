@@ -492,6 +492,30 @@ class ExcelService {
     return Uint8List.fromList(bytes);
   }
 
+  /// تصدير دليل الهواتف إلى ملف مستقل.
+  Future<String?> exportPhones(
+    List<PhoneDirectoryEntry> phones, {
+    String? filename,
+  }) async {
+    final bytes = buildPhonesWorkbookBytes(phones);
+    return _saveAndShare(
+      Excel.decodeBytes(bytes),
+      filename ?? 'دليل_الهواتف_${_dateStamp()}.xlsx',
+    );
+  }
+
+  /// تصدير سجل الشبكات إلى ملف مستقل.
+  Future<String?> exportNetworks(
+    List<TelecomNetworkInfo> networks, {
+    String? filename,
+  }) async {
+    final bytes = buildNetworksWorkbookBytes(networks);
+    return _saveAndShare(
+      Excel.decodeBytes(bytes),
+      filename ?? 'سجل_الشبكات_${_dateStamp()}.xlsx',
+    );
+  }
+
   /// بناء مصنف مستقل للسويتشات ومنافذها مع الحفاظ على معرفات الربط.
   Uint8List buildNetworkSwitchesWorkbookBytes(
     List<Map<String, dynamic>> networkSwitches, {
