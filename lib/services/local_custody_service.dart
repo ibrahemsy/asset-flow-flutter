@@ -1,0 +1,133 @@
+import 'dart:convert';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:uuid/uuid.dart';
+import 'local_database.dart';
+
+/// Atomic SQLite-only custody operations with numbered documents and audit history.
+class LocalCustodyService {
+  LocalCustodyService({LocalDatabase? database}) : _database = database ?? LocalDatabase.instance;
+  final LocalDatabase _database;
+  static const _uuid = Uuid();
+
+  Future<List<Map<String,Object?>>> documents() async {
+    final db=await _database.database;
+    return db.query('custody_documents',orderBy:'created_at DESC');
+  }
+  Future<List<Map<String,Object?>>> devices() async {
+    final db=await _database.database;
+    return db.query('devices',orderBy:'name COLLATE NOCASE');
+  }
+  Future<String> handover({required String employee,required List<String> deviceIds,
+    required String actorId,required String actorUsername,String accessories='',String notes=''}) =>
+    _create(type:'handover',employeeTo:employee,deviceIds:deviceIds,actorId:actorId,
+      actorUsername:actorUsername,accessories:accessories,notes:notes);
+  Future<String> returnDevices({required String employee,required List<String> deviceIds,
+    required String actorId,required String actorUsername,String condition='سليم',String notes=''}) =>
+    _create(type:'return',employeeFrom:employee,deviceIds:deviceIds,actorId:actorId,
+      actorUsername:actorUsername,condition:condition,notes:notes);
+  Future<String> transfer({required String fromEmployee,required String toEmployee,
+    required List<String> deviceIds,required String actorId,required String actorUsername,String notes=''}) =>
+    _create(type:'transfer',employeeFrom:fromEmployee,employeeTo:toEmployee,deviceIds:deviceIds,
+      actorId:actorId,actorUsername:actorUsername,notes:notes);
+
+  Future<String> replaceDevice({required String employee,required String oldDeviceId,
+    required String newDeviceId,required String actorId,required String actorUsername,String notes=''}) async {
+    if(oldDeviceId==newDeviceId) throw ArgumentError('يجب اختيار جهازين مختلفين للاستبدال.');
+    final db=await _database.database, now=DateTime.now().toUtc().toIso8601String();
+    return db.transaction((txn) async {
+      final oldD=await _device(txn,oldDeviceId), newD=await _device(txn,newDeviceId);
+      _requireAssigned(oldD,employee); _requireAvailable(newD);
+      final number=await _nextNumber(txn,'REP'), docId=_uuid.v4();
+      await txn.insert('custody_documents',{'id':docId,'document_number':number,'document_type':'replacement',
+        'employee_from':employee,'employee_to':employee,'document_date':now,'status':'completed',
+        'notes':notes,'issued_by':actorUsername,'received_by':employee,
+        'data_json':jsonEncode({'operation':'replacement'}),'created_at':now});
+      await _item(txn,docId,oldD,'returned','جهاز مستبدل','',notes);
+      await _item(txn,docId,newD,'handed_over','جهاز بديل','',notes);
+      await txn.update('devices',{'assigned_employee':null,'status':'متاح','updated_at':now},where:'id=?',whereArgs:[oldDeviceId]);
+      await txn.update('devices',{'assigned_employee':employee,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[newDeviceId]);
+      await _movement(txn,oldDeviceId,'replacement_return',now,number,actorId,actorUsername,{'employee':employee,'replacement_device_id':newDeviceId});
+      await _movement(txn,newDeviceId,'replacement_handover',now,number,actorId,actorUsername,{'employee':employee,'replaced_device_id':oldDeviceId});
+      return number;
+    });
+  }
+
+  Future<String> _create({required String type,required List<String> deviceIds,
+    required String actorId,required String actorUsername,String? employeeFrom,String? employeeTo,
+    String accessories='',String condition='سليم',String notes=''}) async {
+    final employee=(type=='return'?employeeFrom:employeeTo)?.trim()??'';
+    if(employee.isEmpty) throw ArgumentError('اسم الموظف مطلوب.');
+    if(deviceIds.isEmpty) throw ArgumentError('اختر جهازاً واحداً على الأقل.');
+    if(deviceIds.toSet().length!=deviceIds.length) throw ArgumentError('توجد أجهزة مكررة في الاختيار.');
+    if(type=='transfer'&&(employeeFrom==null||employeeTo==null||employeeFrom.trim()==employeeTo.trim())) {
+      throw ArgumentError('بيانات نقل العهدة غير صحيحة.');
+    }
+    final db=await _database.database, now=DateTime.now().toUtc().toIso8601String();
+    return db.transaction((txn) async {
+      final prefix=type=='handover'?'HND':type=='return'?'RTN':'TRF';
+      final number=await _nextNumber(txn,prefix), docId=_uuid.v4();
+      await txn.insert('custody_documents',{'id':docId,'document_number':number,'document_type':type,
+        'employee_from':employeeFrom,'employee_to':employeeTo,'document_date':now,'status':'completed',
+        'notes':notes,'issued_by':actorUsername,'received_by':employee,
+        'data_json':jsonEncode({'accessories':accessories,'condition':condition}),'created_at':now});
+      for(final id in deviceIds) {
+        final d=await _device(txn,id);
+        if(type=='handover') {
+          _requireAvailable(d);
+          await txn.update('devices',{'assigned_employee':employeeTo,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[id]);
+          await _item(txn,docId,d,'handed_over',condition,accessories,notes);
+          await _movement(txn,id,'handover',now,number,actorId,actorUsername,{'employee':employeeTo,'accessories':accessories});
+        } else if(type=='return') {
+          _requireAssigned(d,employeeFrom!);
+          await txn.update('devices',{'assigned_employee':null,'status':'متاح','updated_at':now},where:'id=?',whereArgs:[id]);
+          await _item(txn,docId,d,'returned',condition,accessories,notes);
+          await _movement(txn,id,'return',now,number,actorId,actorUsername,{'employee':employeeFrom,'condition':condition});
+        } else {
+          _requireAssigned(d,employeeFrom!);
+          await txn.update('devices',{'assigned_employee':employeeTo,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[id]);
+          await _item(txn,docId,d,'transferred',condition,accessories,notes);
+          await _movement(txn,id,'transfer',now,number,actorId,actorUsername,{'from':employeeFrom,'to':employeeTo});
+        }
+      }
+      return number;
+    });
+  }
+  Future<Map<String,Object?>> _device(Transaction txn,String id) async {
+    final rows=await txn.query('devices',where:'id=?',whereArgs:[id],limit:1);
+    if(rows.isEmpty) throw StateError('أحد الأجهزة المحددة غير موجود.');
+    return rows.first;
+  }
+  void _requireAvailable(Map<String,Object?> d) {
+    final assigned=d['assigned_employee']?.toString().trim()??'';
+    final status=d['status']?.toString()??'';
+    if(assigned.isNotEmpty||(status.isNotEmpty&&status!='متاح')) {
+      throw StateError('الجهاز \${d['name']} ليس متاحاً للتسليم.');
+    }
+  }
+  void _requireAssigned(Map<String,Object?> d,String employee) {
+    if((d['assigned_employee']?.toString()??'').trim()!=employee.trim()) {
+      throw StateError('الجهاز \${d['name']} ليس بعهدة الموظف $employee.');
+    }
+  }
+  Future<String> _nextNumber(Transaction txn,String prefix) async {
+    final d=DateTime.now();
+    final stamp='\${d.year}\${d.month.toString().padLeft(2,'0')}\${d.day.toString().padLeft(2,'0')}';
+    final rows=await txn.rawQuery('SELECT COUNT(*) AS total FROM custody_documents WHERE document_number LIKE ?',['$prefix-$stamp-%']);
+    final n=(rows.first['total'] as int? ?? 0)+1;
+    return '$prefix-$stamp-\${n.toString().padLeft(4,'0')}';
+  }
+  Future<void> _item(Transaction txn,String docId,Map<String,Object?> d,String action,
+      String condition,String accessories,String notes) async {
+    await txn.insert('custody_document_items',{'id':_uuid.v4(),'document_id':docId,'device_id':d['id'],
+      'asset_number':d['asset_number'],'device_name':d['name'],'serial_number':d['serial_number'],
+      'barcode':d['barcode'],'action':action,'condition':condition,'accessories':accessories,'notes':notes});
+  }
+  Future<void> _movement(Transaction txn,String deviceId,String type,String date,String number,
+      String actorId,String username,Map<String,Object?> details) async {
+    await txn.insert('movements',{'id':_uuid.v4(),'reference_number':number,'type':type,
+      'device_id':deviceId,'date':date,'data_json':jsonEncode(details),'created_at':date});
+    await txn.insert('audit_logs',{'id':_uuid.v4(),'user_id':actorId,'username':username,
+      'action':type,'entity_type':'devices','entity_id':deviceId,
+      'details_json':jsonEncode({'document':number,...details}),'created_at':date});
+  }
+}
