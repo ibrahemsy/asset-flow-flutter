@@ -202,6 +202,12 @@ class AppProvider extends ChangeNotifier {
   Future<String?> exportAuditLogsExcel() async {
     try { return await _excel.exportAuditLogs(auditLogs); } catch (e) { return 'خطأ تصدير سجل التدقيق: $e'; }
   }
+  Future<String?> exportMovementsExcel() async {
+    try { return await _excel.exportMovements(movements); } catch (e) { return 'خطأ تصدير الحركات: $e'; }
+  }
+  Future<String?> exportTicketsExcel() async {
+    try { return await _excel.exportTickets(tickets); } catch (e) { return 'خطأ تصدير بلاغات الصيانة: $e'; }
+  }
   Future<String?> exportFullExcel() async {
     try {
       return await _excel.exportFullReport(devices: devices, cards: custodyCards, movements: movements, tickets: tickets, phones: phoneDirectory, networks: telecomNetworks, networkSwitches: networkSwitches);
