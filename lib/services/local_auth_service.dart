@@ -16,12 +16,14 @@ class LocalUser {
     required this.username,
     required this.displayName,
     required this.role,
+    this.isActive = true,
   });
 
   final String id;
   final String username;
   final String displayName;
   final String role;
+  final bool isActive;
 
   bool get isAdministrator => role == 'director';
 }
@@ -116,7 +118,128 @@ class LocalAuthService {
       username: row['username'] as String,
       displayName: row['display_name'] as String,
       role: row['role'] as String,
+      isActive: row['is_active'] == 1,
     );
+  }
+
+  Future<List<LocalUser>> listUsers() async {
+    final db = await _database.database;
+    final rows = await db.query('app_users', orderBy: 'created_at ASC');
+    return rows.map((row) => LocalUser(
+      id: row['id'] as String,
+      username: row['username'] as String,
+      displayName: row['display_name'] as String,
+      role: row['role'] as String,
+      isActive: row['is_active'] == 1,
+    )).toList();
+  }
+
+  Future<void> setUserRole({
+    required String actingAdministratorId,
+    required String targetUserId,
+    required String role,
+  }) async {
+    if (!{'director', 'technician', 'viewer'}.contains(role)) {
+      throw ArgumentError('الدور الوظيفي غير صالح.');
+    }
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireAdministrator(txn, actingAdministratorId);
+      final target = await txn.query('app_users',
+          where: 'id = ?', whereArgs: [targetUserId], limit: 1);
+      if (target.isEmpty) throw StateError('المستخدم غير موجود.');
+      if (target.first['role'] == 'director' && role != 'director') {
+        final count = Sqflite.firstIntValue(await txn.rawQuery(
+          "SELECT COUNT(*) FROM app_users WHERE role = 'director' AND is_active = 1",
+        )) ?? 0;
+        if (count <= 1) throw StateError('لا يمكن سحب صلاحية آخر مدير نشط.');
+      }
+      await txn.update('app_users', {
+        'role': role,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, where: 'id = ?', whereArgs: [targetUserId]);
+      await _auditAdminAction(txn, actingAdministratorId, 'change_user_role', targetUserId, {'role': role});
+    });
+  }
+
+  Future<void> setUserActive({
+    required String actingAdministratorId,
+    required String targetUserId,
+    required bool active,
+  }) async {
+    if (actingAdministratorId == targetUserId && !active) {
+      throw StateError('لا يمكنك إيقاف حسابك أثناء تسجيل الدخول.');
+    }
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireAdministrator(txn, actingAdministratorId);
+      final target = await txn.query('app_users',
+          where: 'id = ?', whereArgs: [targetUserId], limit: 1);
+      if (target.isEmpty) throw StateError('المستخدم غير موجود.');
+      if (!active && target.first['role'] == 'director') {
+        final count = Sqflite.firstIntValue(await txn.rawQuery(
+          "SELECT COUNT(*) FROM app_users WHERE role = 'director' AND is_active = 1",
+        )) ?? 0;
+        if (count <= 1) throw StateError('لا يمكن إيقاف آخر مدير نشط.');
+      }
+      await txn.update('app_users', {
+        'is_active': active ? 1 : 0,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, where: 'id = ?', whereArgs: [targetUserId]);
+      await _auditAdminAction(txn, actingAdministratorId, active ? 'activate_user' : 'deactivate_user', targetUserId, {});
+    });
+  }
+
+  Future<void> resetUserPassword({
+    required String actingAdministratorId,
+    required String targetUserId,
+    required String newPassword,
+  }) async {
+    if (newPassword.length < 10) throw ArgumentError('كلمة المرور يجب ألا تقل عن 10 محارف.');
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireAdministrator(txn, actingAdministratorId);
+      final target = await txn.query('app_users',
+          where: 'id = ?', whereArgs: [targetUserId], limit: 1);
+      if (target.isEmpty) throw StateError('المستخدم غير موجود.');
+      final salt = _randomBytes(_saltLength);
+      await txn.update('app_users', {
+        'password_salt': base64Encode(salt),
+        'password_hash': base64Encode(_pbkdf2(newPassword, salt)),
+        'must_change_password': 1,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, where: 'id = ?', whereArgs: [targetUserId]);
+      await _auditAdminAction(txn, actingAdministratorId, 'reset_user_password', targetUserId, {});
+    });
+  }
+
+  Future<void> _requireAdministrator(Transaction txn, String id) async {
+    final rows = await txn.query('app_users',
+        columns: ['id'], where: "id = ? AND role = 'director' AND is_active = 1",
+        whereArgs: [id], limit: 1);
+    if (rows.isEmpty) throw StateError('هذه العملية تتطلب صلاحية المدير المحلي.');
+  }
+
+  Future<void> _auditAdminAction(
+    Transaction txn,
+    String actorId,
+    String action,
+    String targetId,
+    Map<String, Object?> details,
+  ) async {
+    final actor = await txn.query('app_users', columns: ['username'],
+        where: 'id = ?', whereArgs: [actorId], limit: 1);
+    final now = DateTime.now().toUtc().toIso8601String();
+    await txn.insert('audit_logs', {
+      'id': _uuid.v4(),
+      'user_id': actorId,
+      'username': actor.first['username'],
+      'action': action,
+      'entity_type': 'app_users',
+      'entity_id': targetId,
+      'details_json': jsonEncode(details),
+      'created_at': now,
+    });
   }
 
   Future<void> changePassword({
