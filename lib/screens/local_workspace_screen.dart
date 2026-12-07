@@ -81,10 +81,27 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     final form = GlobalKey<FormState>();
     final ok = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:Text(row == null ? 'إضافة سجل' : 'تعديل سجل'),
-      content:SizedBox(width:420,child:Form(key:form,child:Column(mainAxisSize:MainAxisSize.min,children:fields.entries.map((e)=>Padding(
-        padding:const EdgeInsets.only(bottom:10),
-        child:TextFormField(controller:e.value,decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),validator:(v)=>(v?.trim().isEmpty??true)?'هذا الحقل مطلوب':null),
-      )).toList()))),
+      content:SizedBox(
+        width:460,
+        child:Form(
+          key:form,
+          child:SingleChildScrollView(
+            child:Column(
+              mainAxisSize:MainAxisSize.min,
+              children:fields.entries.map((e)=>Padding(
+                padding:const EdgeInsets.only(bottom:10),
+                child:TextFormField(
+                  controller:e.value,
+                  keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
+                  textInputAction:TextInputAction.next,
+                  decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
+                  validator:(v)=>(v?.trim().isEmpty??true)?'هذا الحقل مطلوب':null,
+                ),
+              )).toList(),
+            ),
+          ),
+        ),
+      ),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('حفظ'))],
     ));
     if(ok==true){
@@ -216,8 +233,18 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   Map<String,String> _fieldsFor(String table){
     switch(table){
       case 'custody_cards':return {'card_number':'رقم بطاقة العهدة','employee_name':'اسم الموظف','status':'الحالة'};
-      case 'movements':return {'reference_number':'رقم الحركة','type':'نوع الحركة','date':'التاريخ'};
-      case 'maintenance_tickets':return {'ticket_number':'رقم طلب الصيانة','status':'الحالة','report_date':'تاريخ البلاغ'};
+      case 'movements':return {
+        'reference_number':'رقم الحركة',
+        'type':'نوع الحركة',
+        'device_id':'معرّف الجهاز المرتبط',
+        'date':'التاريخ',
+      };
+      case 'maintenance_tickets':return {
+        'ticket_number':'رقم طلب الصيانة',
+        'device_id':'معرّف الجهاز المرتبط',
+        'status':'الحالة',
+        'report_date':'تاريخ البلاغ',
+      };
       case 'phone_directory':return {'employee_name':'اسم الموظف','phone_number':'رقم الهاتف'};
       case 'telecom_networks':return {'name':'اسم الشبكة','type':'نوع الاتصال'};
       case 'network_switches':return {'switch_number':'رقم السويتش','name':'اسم السويتش','ports_count':'عدد المنافذ'};
