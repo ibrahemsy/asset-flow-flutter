@@ -107,6 +107,7 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
                           focusNode: _displayNameFocus,
                           autofocus: true,
                           textInputAction: TextInputAction.next,
+                          onFieldSubmitted: (_) => _usernameFocus.requestFocus(),
                           decoration: const InputDecoration(
                             labelText: 'الاسم الكامل',
                             prefixIcon: Icon(Icons.person_outline),
@@ -119,7 +120,9 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
                         const SizedBox(height: 14),
                         TextFormField(
                           controller: _username,
+                          focusNode: _usernameFocus,
                           textInputAction: TextInputAction.next,
+                          onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
                           autocorrect: false,
                           enableSuggestions: false,
                           decoration: const InputDecoration(
