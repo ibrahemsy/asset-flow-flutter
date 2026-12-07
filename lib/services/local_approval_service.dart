@@ -34,6 +34,23 @@ class LocalApprovalService {
     'network_switches': {'switch_number','name','ports_count'},
   };
 
+  void _validateValues(String table, Map<String, Object?> values) {
+    final allowed = _columns[table];
+    if (allowed == null || values.isEmpty || values.keys.any((key) => !allowed.contains(key))) {
+      throw ArgumentError('بيانات الطلب تحتوي حقولاً غير مسموح بها أو فارغة.');
+    }
+    for (final column in _requiredColumns[table] ?? const <String>{}) {
+      final value = values[column];
+      if (value == null || value.toString().trim().isEmpty) {
+        throw ArgumentError('الحقل المطلوب غير موجود: $column');
+      }
+    }
+    if (table == 'network_switches' &&
+        (values['ports_count'] is! int || (values['ports_count'] as int) < 1)) {
+      throw ArgumentError('عدد منافذ السويتش يجب أن يكون عدداً صحيحاً موجباً.');
+    }
+  }
+
   Future<String> submit({
     required String actorId,
     required String actorUsername,
@@ -48,21 +65,7 @@ class LocalApprovalService {
     if (action != 'upsert' && action != 'delete') {
       throw ArgumentError('نوع الطلب غير صالح.');
     }
-    if (action == 'upsert') {
-      if (values.isEmpty || values.keys.any((k) => !allowed.contains(k))) {
-        throw ArgumentError('بيانات الطلب تحتوي حقولاً غير مسموح بها أو فارغة.');
-      }
-      final required = _requiredColumns[table] ?? const <String>{};
-      for (final column in required) {
-        final value = values[column];
-        if (value == null || value.toString().trim().isEmpty) {
-          throw ArgumentError('الحقل المطلوب غير موجود: $column');
-        }
-      }
-      if (table == 'network_switches' && (values['ports_count'] is! int || (values['ports_count'] as int) < 1)) {
-        throw ArgumentError('عدد منافذ السويتش يجب أن يكون عدداً صحيحاً موجباً.');
-      }
-    }
+    if (action == 'upsert') _validateValues(table, values);
     if (entityId.trim().isEmpty) throw ArgumentError('معرّف السجل مطلوب.');
     final db = await _database.database;
     final now = DateTime.now().toUtc().toIso8601String();
@@ -122,6 +125,20 @@ class LocalApprovalService {
       if (allowed == null) throw StateError('نوع السجل في الطلب غير مسموح.');
       final action = payload['action']?.toString();
       final entityId = request['entity_id']?.toString() ?? '';
+      if ((action != 'upsert' && action != 'delete') ||
+          request['request_type']?.toString() != action ||
+          entityId.trim().isEmpty) {
+        throw StateError('بيانات الإجراء أو معرّف السجل غير متطابقة.');
+      }
+      if (action == 'upsert') {
+        final rawValues = payload['values'];
+        if (rawValues is! Map) throw StateError('بيانات التعديل غير صالحة.');
+        try {
+          _validateValues(table, Map<String, Object?>.from(rawValues));
+        } catch (error) {
+          throw StateError('تعذر اعتماد البيانات: $error');
+        }
+      }
       if (approve) {
         if (action == 'delete') {
           await txn.delete(table, where: 'id = ?', whereArgs: [entityId]);
