@@ -105,20 +105,20 @@ class LocalCustodyService {
     final assigned=d['assigned_employee']?.toString().trim()??'';
     final status=d['status']?.toString()??'';
     if(assigned.isNotEmpty||(status.isNotEmpty&&status!='متاح')) {
-      throw StateError('الجهاز \${d['name']} ليس متاحاً للتسليم.');
+      throw StateError('الجهاز ${d['name']} ليس متاحاً للتسليم.');
     }
   }
   void _requireAssigned(Map<String,Object?> d,String employee) {
     if((d['assigned_employee']?.toString()??'').trim()!=employee.trim()) {
-      throw StateError('الجهاز \${d['name']} ليس بعهدة الموظف $employee.');
+      throw StateError('الجهاز ${d['name']} ليس بعهدة الموظف $employee.');
     }
   }
   Future<String> _nextNumber(Transaction txn,String prefix) async {
     final d=DateTime.now();
-    final stamp='\${d.year}\${d.month.toString().padLeft(2,'0')}\${d.day.toString().padLeft(2,'0')}';
+    final stamp='${d.year}${d.month.toString().padLeft(2,'0')}${d.day.toString().padLeft(2,'0')}';
     final rows=await txn.rawQuery('SELECT COUNT(*) AS total FROM custody_documents WHERE document_number LIKE ?',['$prefix-$stamp-%']);
     final n=(rows.first['total'] as int? ?? 0)+1;
-    return '$prefix-$stamp-\${n.toString().padLeft(4,'0')}';
+    return '$prefix-$stamp-${n.toString().padLeft(4,'0')}';
   }
   Future<void> _item(Transaction txn,String docId,Map<String,Object?> d,String action,
       String condition,String accessories,String notes) async {
