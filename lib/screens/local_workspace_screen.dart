@@ -66,6 +66,39 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     }
     for(final c in fields.values){c.dispose();}
   }
+  Future<void> _editGeneric(String table, Map<String,String> labels, [Map<String,Object?>? row]) async {
+    final fields = <String,TextEditingController>{
+      for (final entry in labels.entries)
+        entry.key: TextEditingController(text: row?[entry.key]?.toString() ?? (entry.key == 'status' ? 'نشط' : '')),
+    };
+    final form = GlobalKey<FormState>();
+    final ok = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text(row == null ? 'إضافة سجل' : 'تعديل سجل'),
+      content:SizedBox(width:420,child:Form(key:form,child:Column(mainAxisSize:MainAxisSize.min,children:fields.entries.map((e)=>Padding(
+        padding:const EdgeInsets.only(bottom:10),
+        child:TextFormField(controller:e.value,decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),validator:(v)=>(v?.trim().isEmpty??true)?'هذا الحقل مطلوب':null),
+      )).toList()))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('حفظ'))],
+    ));
+    if(ok==true){
+      try{
+        final values=<String,Object?>{for(final e in fields.entries)e.key:e.value.text.trim(),'data_json':jsonEncode({'origin':'windows_local'})};
+        await _repo.save(table,id:row?['id']?.toString()??_uuid.v4(),actorId:widget.user.id,actorUsername:widget.user.username,values:values);
+        _msg('تم حفظ السجل محلياً.');await _reload();
+      }catch(e){_msg('تعذر الحفظ: $e');}
+    }
+    for(final controller in fields.values){controller.dispose();}
+  }
+  Future<void> _deleteGeneric(String table, Map<String,Object?> row) async {
+    final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('تأكيد الحذف'),content:const Text('هل تريد حذف هذا السجل؟'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))],
+    ));
+    if(yes!=true)return;
+    try{await _repo.delete(table,id:row['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);await _reload();_msg('تم الحذف.');}
+    catch(e){_msg('تعذر الحذف: $e');}
+  }
+
   Future<void> _deleteDevice(Map<String,Object?> row) async {
     final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('حذف الأصل'),content:Text('هل تريد حذف ${row['name']}؟'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
     if(yes!=true)return;
@@ -91,7 +124,14 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         const VerticalDivider(width:1),
         Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_error!=null?Center(child:Text('خطأ: $_error')):_body(tabs.length)),
       ]),
-      floatingActionButton:_tab==1?FloatingActionButton.extended(onPressed:()=>_editDevice(),icon:const Icon(Icons.add),label:const Text('إضافة أصل')):null,
+      floatingActionButton:_tab>=1&&_tab<=4?FloatingActionButton.extended(
+        onPressed:()=>_tab==1?_editDevice():_editGeneric(
+          _tab==2?'custody_cards':_tab==3?'movements':'maintenance_tickets',
+          _tab==2?{'card_number':'رقم بطاقة العهدة','employee_name':'اسم الموظف','status':'الحالة'}:
+          _tab==3?{'reference_number':'رقم الحركة','type':'نوع الحركة','date':'التاريخ'}:
+          {'ticket_number':'رقم طلب الصيانة','status':'الحالة','report_date':'تاريخ البلاغ'},
+        ),
+        icon:const Icon(Icons.add),label:Text(_tab==1?'إضافة أصل':'إضافة سجل')):null,
     ));
   }
   Widget _body(int tabCount) {
@@ -103,20 +143,20 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       ]),
       const SizedBox(height:24),const Card(child:Padding(padding:EdgeInsets.all(18),child:Text('حقوق النشر والنسخ © 2026 إبراهيم زينب\nوزارة الطوارئ وإدارة الكوارث — المركز الوطني للأرصاد الجوية — دائرة الاتصالات وتقانة المعلومات\nذكر الجهات للتعريف فقط ولا يعني اعتماداً رسمياً.'))),
     ]);
-    if(_tab==1)return _list('الأصول والأجهزة',_devices,editable:true);
-    if(_tab==2)return _list('العهد',_cards);
-    if(_tab==3)return _list('الحركات',_moves);
-    if(_tab==4)return _list('الصيانة',_tickets);
+    if(_tab==1)return _list('الأصول والأجهزة',_devices,table:'devices',editable:true);
+    if(_tab==2)return _list('العهد',_cards,table:'custody_cards',editable:true);
+    if(_tab==3)return _list('الحركات',_moves,table:'movements',editable:true);
+    if(_tab==4)return _list('الصيانة',_tickets,table:'maintenance_tickets',editable:true);
     if(_admin&&_tab==5)return LocalUserAdministrationScreen(administrator:widget.user);
     return const Center(child:Text('القسم غير متاح'));
   }
   Widget _stat(String label,int count,IconData icon)=>SizedBox(width:210,child:Card(child:Padding(padding:const EdgeInsets.all(18),child:Row(children:[Icon(icon,size:30),const SizedBox(width:12),Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('$count',style:Theme.of(context).textTheme.headlineMedium),Text(label)])]))));
-  Widget _list(String title,List<Map<String,Object?>> rows,{bool editable=false})=>Column(children:[
+  Widget _list(String title,List<Map<String,Object?>> rows,{required String table,bool editable=false})=>Column(children:[
     Padding(padding:const EdgeInsets.all(20),child:Row(children:[Expanded(child:Text(title,style:Theme.of(context).textTheme.headlineSmall)),if(editable)Text('${rows.length} سجل')])),
     Expanded(child:rows.isEmpty?const Center(child:Text('لا توجد سجلات بعد.')):ListView.separated(itemCount:rows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
       final r=rows[i];final name=r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??'سجل';
       final detail=[r['asset_number'],r['barcode'],r['location'],r['status']].where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
-      return ListTile(leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),title:Text(name.toString()),subtitle:detail.isEmpty?null:Text(detail),trailing:editable?PopupMenuButton<String>(onSelected:(v){if(v=='edit')_editDevice(r);if(v=='delete')_deleteDevice(r);},itemBuilder:(_)=>const[PopupMenuItem(value:'edit',child:Text('تعديل')),PopupMenuItem(value:'delete',child:Text('حذف'))]):null);
+      return ListTile(leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),title:Text(name.toString()),subtitle:detail.isEmpty?null:Text(detail),trailing:editable?PopupMenuButton<String>(onSelected:(v){if(v=='edit'){if(table=='devices')_editDevice(r);else _editGeneric(table,table=='custody_cards'?{'card_number':'رقم بطاقة العهدة','employee_name':'اسم الموظف','status':'الحالة'}:table=='movements'?{'reference_number':'رقم الحركة','type':'نوع الحركة','date':'التاريخ'}:{'ticket_number':'رقم طلب الصيانة','status':'الحالة','report_date':'تاريخ البلاغ'},r);}if(v=='delete'){if(table=='devices')_deleteDevice(r);else _deleteGeneric(table,r);}},itemBuilder:(_)=>const[PopupMenuItem(value:'edit',child:Text('تعديل')),PopupMenuItem(value:'delete',child:Text('حذف'))]):null);
     })),
   ]);
 }
