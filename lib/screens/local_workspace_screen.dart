@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import '../services/local_auth_service.dart';
 import '../services/local_repository.dart';
+import '../services/local_approval_service.dart';
 import '../services/local_backup_service.dart';
 import '../services/local_attachment_service.dart';
 import 'local_network_ports_screen.dart';
@@ -18,6 +19,7 @@ class LocalWorkspaceScreen extends StatefulWidget {
 }
 class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   final _repo = LocalRepository();
+  final _approvals = LocalApprovalService();
   final _backup = LocalBackupService();
   final _attachments = LocalAttachmentService();
   final _uuid = const Uuid();
@@ -287,28 +289,47 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   Widget _list(String title,List<Map<String,Object?>> rows,{required String table,bool editable=false})=>Column(children:[
     Padding(padding:const EdgeInsets.all(20),child:Row(children:[Expanded(child:Text(title,style:Theme.of(context).textTheme.headlineSmall)),if(editable)Text('${rows.length} سجل')])),
     Expanded(child:rows.isEmpty?const Center(child:Text('لا توجد سجلات بعد.')):ListView.separated(itemCount:rows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
-      final r=rows[i];final name=r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??r['action']??'سجل';
-      final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
+      final r=rows[i];
+      final name=table=='pending_requests'?'${r['request_type']??'طلب'} — ${r['entity_type']??'سجل'}':r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??r['action']??'سجل';
+      final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
       return ListTile(
         leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),
         title:Text(name.toString()),
         subtitle:detail.isEmpty?null:Text(detail),
-        trailing:editable&&_canWrite?PopupMenuButton<String>(onSelected:(v)async{
+        trailing:(editable&&_canWrite)||(table=='pending_requests'&&_admin&&r['status']=='pending')?PopupMenuButton<String>(onSelected:(v)async{
           if(v=='edit'){if(table=='devices')_editDevice(r);else _editGeneric(table,_fieldsFor(table),r);}
           if(v=='delete'){if(table=='devices')_deleteDevice(r);else _deleteGeneric(table,r);}
           if(v=='attach'&&table=='devices'){
             try{final added=await _attachments.addFiles(entityType:'device',entityId:r['id'].toString());_msg('تمت إضافة ${added.length} مرفق.');}
             catch(e){_msg('تعذرت إضافة المرفق: $e');}
           }
+          if((v=='approve'||v=='reject')&&table=='pending_requests'){
+            var reason='';
+            if(v=='reject'){
+              final controller=TextEditingController();
+              final accepted=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+                title:const Text('رفض طلب الموافقة'),
+                content:TextField(controller:controller,maxLines:3,decoration:const InputDecoration(labelText:'سبب الرفض',border:OutlineInputBorder())),
+                actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('تأكيد الرفض'))],
+              ));
+              reason=controller.text.trim();controller.dispose();if(accepted!=true)return;
+            }
+            try{
+              await _approvals.review(requestId:r['id'].toString(),administratorId:widget.user.id,administratorUsername:widget.user.username,approve:v=='approve',reason:reason);
+              _msg(v=='approve'?'تم اعتماد الطلب وتنفيذ التعديل محلياً.':'تم رفض الطلب.');await _reload();
+            }catch(e){_msg('تعذرت مراجعة الطلب: $e');}
+          }
           if(v=='view_attach'&&table=='devices'){
             try{final items=await _attachments.list(entityType:'device',entityId:r['id'].toString());if(!mounted)return;showDialog(context:context,builder:(ctx)=>AlertDialog(title:const Text('مرفقات الأصل'),content:SizedBox(width:420,child:items.isEmpty?const Text('لا توجد مرفقات'):Column(mainAxisSize:MainAxisSize.min,children:items.map((a)=>ListTile(title:Text(a.originalName),subtitle:Text('${a.sizeBytes} bytes'),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()async{await _attachments.delete(a.id);if(ctx.mounted)Navigator.pop(ctx);_msg('تم حذف المرفق.');}))).toList())),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]));}
             catch(e){_msg('تعذر عرض المرفقات: $e');}
           }
         },itemBuilder:(_)=>[
+          if(table=='pending_requests'&&_admin&&r['status']=='pending')const PopupMenuItem(value:'approve',child:Text('اعتماد وتنفيذ')),
+          if(table=='pending_requests'&&_admin&&r['status']=='pending')const PopupMenuItem(value:'reject',child:Text('رفض الطلب')),
           if(table=='devices')const PopupMenuItem(value:'attach',child:Text('إضافة مرفق')),
           if(table=='devices')const PopupMenuItem(value:'view_attach',child:Text('عرض المرفقات')),
-          const PopupMenuItem(value:'edit',child:Text('تعديل')),
-          const PopupMenuItem(value:'delete',child:Text('حذف')),
+          if(table!='pending_requests')const PopupMenuItem(value:'edit',child:Text('تعديل')),
+          if(table!='pending_requests')const PopupMenuItem(value:'delete',child:Text('حذف')),
         ]):null,
       );
     })),
