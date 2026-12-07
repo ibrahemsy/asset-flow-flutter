@@ -116,7 +116,8 @@ class LocalCustodyService {
   void _requireAvailable(Map<String,Object?> d) {
     final assigned=d['assigned_employee']?.toString().trim()??'';
     final status=d['status']?.toString()??'';
-    if(assigned.isNotEmpty||(status.isNotEmpty&&status!='متاح')) {
+    // Fail closed: a blank or unknown status must never be treated as available.
+    if(assigned.isNotEmpty || status!='متاح') {
       throw StateError('الجهاز ${d['name']} ليس متاحاً للتسليم.');
     }
   }
