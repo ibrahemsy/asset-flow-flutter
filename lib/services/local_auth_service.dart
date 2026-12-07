@@ -176,9 +176,10 @@ class LocalAuthService {
           where: 'id = ?', whereArgs: [targetUserId], limit: 1);
       if (target.isEmpty) throw StateError('المستخدم غير موجود.');
       if (!active && target.first['role'] == 'director') {
-        final count = Sqflite.firstIntValue(await txn.rawQuery(
-          "SELECT COUNT(*) FROM app_users WHERE role = 'director' AND is_active = 1",
-        )) ?? 0;
+        final countRows = await txn.rawQuery(
+          "SELECT COUNT(*) AS total FROM app_users WHERE role = 'director' AND is_active = 1",
+        );
+        final count = int.tryParse(countRows.first['total'].toString()) ?? 0;
         if (count <= 1) throw StateError('لا يمكن إيقاف آخر مدير نشط.');
       }
       await txn.update('app_users', {
