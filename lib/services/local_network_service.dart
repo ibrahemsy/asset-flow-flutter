@@ -7,6 +7,24 @@ class LocalNetworkService {
   final LocalDatabase _database;
   static const _uuid = Uuid();
 
+  Future<void> _requireOperator(
+    Transaction txn, {
+    required String actorId,
+    required String username,
+  }) async {
+    final users = await txn.query(
+      'app_users',
+      columns: ['username', 'role'],
+      where: 'id = ? AND is_active = 1',
+      whereArgs: [actorId],
+      limit: 1,
+    );
+    if (users.isEmpty || users.first['username'] != username ||
+        !{'director', 'technician'}.contains(users.first['role'])) {
+      throw StateError('هذه العملية تتطلب حساب مدير أو فني نشط.');
+    }
+  }
+
   Future<List<Map<String,Object?>>> switches() async {
     final db=await _database.database;
     return db.query('network_switches',orderBy:'switch_number COLLATE NOCASE');
@@ -39,6 +57,7 @@ class LocalNetworkService {
   }) async {
     final db = await _database.database;
     return db.transaction((txn) async {
+      await _requireOperator(txn, actorId: actorId, username: username);
       final rows = await txn.query(
         'network_switches',
         columns: ['ports_count'],
@@ -88,6 +107,7 @@ class LocalNetworkService {
     if(portNumber<1) throw ArgumentError('رقم المنفذ يجب أن يبدأ من 1.');
     final db=await _database.database;
     await db.transaction((txn) async {
+      await _requireOperator(txn, actorId: actorId, username: username);
       final sw=await txn.query('network_switches',columns:['ports_count'],where:'id=?',whereArgs:[switchId],limit:1);
       if(sw.isEmpty) throw StateError('السويتش المحدد غير موجود.');
       final max=sw.first['ports_count'] as int;
@@ -119,6 +139,7 @@ class LocalNetworkService {
   Future<void> unassign(String id,{required String actorId,required String username}) async {
     final db=await _database.database;
     await db.transaction((txn)async{
+      await _requireOperator(txn, actorId: actorId, username: username);
       final rows=await txn.query('network_switch_ports',where:'id=?',whereArgs:[id],limit:1);
       if(rows.isEmpty)return;
       final deviceId = rows.first['device_id'];
