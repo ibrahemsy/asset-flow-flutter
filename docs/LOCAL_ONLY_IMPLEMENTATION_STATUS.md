@@ -11,6 +11,9 @@ The target is a Windows desktop application whose operational data remains on th
 - Local account service with one-time first-administrator bootstrap.
 - Passwords are stored as PBKDF2-HMAC-SHA256 derived hashes with per-user cryptographically random salts (120,000 iterations); plaintext passwords are never persisted.
 - Local role values are constrained by the database; privileged user creation verifies an active local director account.
+- First-run administrator setup and offline username/password login screens are implemented as local UI components (integration into the application startup/provider is still pending).
+- Local attachment storage records relative paths, byte sizes, and SHA-256 checksums; it rejects unsafe paths.
+- ZIP backup/restore service includes the SQLite database and attachment folder, validates the archive paths and SQLite integrity before replacing live data, and stages the restore.
 - Local repository boundary allow-lists tables/columns, wraps writes and audit events in transactions, and uses parameterized values.
 
 ## Not yet complete
