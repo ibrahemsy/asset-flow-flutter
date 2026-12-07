@@ -235,7 +235,6 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             case 5:_editGeneric('phone_directory',_fieldsFor('phone_directory'));break;
             case 6:_editGeneric('telecom_networks',_fieldsFor('telecom_networks'));break;
             case 7:_editGeneric('network_switches',_fieldsFor('network_switches'));break;
-            case 9:_editGeneric('pending_requests',_fieldsFor('pending_requests'));break;
           }
         },
         icon:const Icon(Icons.add),label:const Text('إضافة سجل')):null,
