@@ -48,7 +48,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       final values=raw['values'];
       final encoded=values is Map?const JsonEncoder.withIndent('  ').convert(values):'لا توجد حقول بيانات.';
       final details=(raw['details']??'').toString();
-      return 'العملية: ${raw['action']??request['request_type']}\\nالجدول: ${request['entity_type']}\\nمعرّف السجل: ${request['entity_id']??'—'}\\nالتفاصيل: ${details.isEmpty?'—':details}\\nالبيانات:\\n$encoded';
+      return 'العملية: ${raw['action']??request['request_type']}\nالجدول: ${request['entity_type']}\nمعرّف السجل: ${request['entity_id']??'—'}\nالتفاصيل: ${details.isEmpty?'—':details}\nالبيانات:\n$encoded';
     } catch (_) {
       return 'بيانات الطلب تالفة أو غير قابلة للعرض.';
     }
