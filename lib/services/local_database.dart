@@ -44,7 +44,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
           await db.execute('PRAGMA journal_mode = WAL');
@@ -234,7 +234,8 @@ class LocalDatabase {
     await db.execute('CREATE INDEX ports_switch_idx ON network_switch_ports(switch_id)');
     await db.execute('CREATE INDEX pending_status_date_idx ON pending_requests(status, created_at)');
     await db.execute('CREATE INDEX audit_created_at_idx ON audit_logs(created_at)');
-    await db.execute('PRAGMA user_version = 2');
+    await _createCustodySchema(db);
+    await db.execute('PRAGMA user_version = 3');
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -254,7 +255,47 @@ class LocalDatabase {
       ''');
       await db.execute('CREATE INDEX attachments_entity_idx ON attachments(entity_type, entity_id)');
     }
+    if (oldVersion < 3) await _createCustodySchema(db);
     await db.execute('PRAGMA user_version = $newVersion');
+  }
+
+  Future<void> _createCustodySchema(Database db) async {
+    await db.execute("""
+      CREATE TABLE custody_documents (
+        id TEXT PRIMARY KEY,
+        document_number TEXT NOT NULL UNIQUE,
+        document_type TEXT NOT NULL CHECK (document_type IN ('handover','return','transfer','replacement')),
+        employee_from TEXT,
+        employee_to TEXT,
+        document_date TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'completed',
+        notes TEXT,
+        issued_by TEXT NOT NULL,
+        received_by TEXT,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL
+      )
+    """);
+    await db.execute("""
+      CREATE TABLE custody_document_items (
+        id TEXT PRIMARY KEY,
+        document_id TEXT NOT NULL,
+        device_id TEXT NOT NULL,
+        asset_number TEXT,
+        device_name TEXT NOT NULL,
+        serial_number TEXT,
+        barcode TEXT,
+        action TEXT NOT NULL,
+        condition TEXT,
+        accessories TEXT,
+        notes TEXT,
+        FOREIGN KEY(document_id) REFERENCES custody_documents(id) ON DELETE CASCADE,
+        FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE RESTRICT
+      )
+    """);
+    await db.execute('CREATE INDEX custody_documents_date_idx ON custody_documents(document_date)');
+    await db.execute('CREATE INDEX custody_items_document_idx ON custody_document_items(document_id)');
+    await db.execute('CREATE INDEX custody_items_device_idx ON custody_document_items(device_id)');
   }
 
   Future<T> transaction<T>(Future<T> Function(Transaction txn) action) async {
