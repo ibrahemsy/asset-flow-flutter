@@ -39,7 +39,7 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
   }
   List<Map<String,Object?>> _forNetwork(String id)=>_switches.where((s)=>_meta(s)['network_id']==id).toList();
   List<Map<String,Object?>> _unlinked()=>_switches.where((s)=>!_networks.any((n)=>n['id']==_meta(s)['network_id'])).toList();
-  List<Map<String,Object?>> _assigned(String id)=>_assignments.where((p)=>p['switch_id']==id).toList();
+  List<Map<String,Object?>> _assigned(String id)=>_assignments.where((p)=>p['switch_id']==id&&p['device_id']!=null).toList();
 
   Future<void> _editMetadata(Map<String,Object?> sw)async{
     final meta=_meta(sw);
@@ -92,7 +92,7 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
       const Divider(),
       Wrap(spacing:8,runSpacing:8,children:List.generate(count,(i){
         final n=i+1,p=byPort[n],used=p!=null;
-        final label=used?'منفذ '+n.toString()+': '+(p?['device_name']?.toString()??'جهاز'):'منفذ '+n.toString()+': فارغ';
+        final label=used?'منفذ '+n.toString()+': '+(p['device_name']?.toString()??'جهاز'):'منفذ '+n.toString()+': فارغ';
         return Chip(avatar:Icon(used?Icons.computer:Icons.portable_wifi_off,size:16),label:Text(label));
       })),
       Align(alignment:Alignment.centerLeft,child:Text('منافذ مستخدمة '+assigned.length.toString()+' من '+count.toString(),style:Theme.of(context).textTheme.bodySmall)),
