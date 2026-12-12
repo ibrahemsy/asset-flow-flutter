@@ -22,6 +22,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Flutter setup invokes unzip from Git Bash; install it on Windows first.
+      - name: Install unzip for Flutter setup
+        shell: pwsh
+        run: |
+          choco install unzip -y --no-progress
+          if (!(Get-Command unzip -ErrorAction SilentlyContinue)) {
+            throw "unzip is required by the Flutter setup action."
+          }
+
       - name: Set up Flutter
         timeout-minutes: 12
         uses: subosito/flutter-action@v2
