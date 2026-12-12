@@ -30,7 +30,9 @@ dependencies:
   flutter_spinkit: ^5.2.1
 
   # Local barcode/QR and office files
+  mobile_scanner: ^6.0.2
   qr_flutter: ^4.1.0
+  image_picker: ^1.1.2
   excel: ^4.0.6
   share_plus: ^10.1.3
 
