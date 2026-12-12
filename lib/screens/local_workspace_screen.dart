@@ -9,6 +9,7 @@ import '../services/local_attachment_service.dart';
 import 'local_network_ports_screen.dart';
 import 'local_custody_screen.dart';
 import 'local_user_administration_screen.dart';
+import 'help_screen.dart';
 
 class LocalWorkspaceScreen extends StatefulWidget {
   const LocalWorkspaceScreen({super.key, required this.user, required this.onLogout});
@@ -337,6 +338,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       if(_admin)(title:'سجل التدقيق',icon:Icons.history),
       if(_admin)(title:'طلبات الموافقة',icon:Icons.approval_outlined),
       if(_admin)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
+      (title:'المساعدة',icon:Icons.help_outline),
     ];
     return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
       appBar:AppBar(title:const Text('نظام إدارة الأصول والعهدة'),actions:[
@@ -437,6 +439,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_admin&&_tab==10)return _list('سجل التدقيق',_auditLogs,table:'audit_logs');
     if(_admin&&_tab==11)return _list('طلبات الموافقة',_requests,table:'pending_requests');
     if(_admin&&_tab==12)return LocalUserAdministrationScreen(administrator:widget.user);
+    if(_tab==tabCount-1)return const LocalHelpScreen();
     return const Center(child:Text('القسم غير متاح'));
   }
   Map<String,String> _fieldsFor(String table){
