@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -55,10 +56,24 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
       if(path!=null&&mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تم حفظ التقرير: $path')));
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('فشل التصدير: $e')));}
   }
+  Future<void> _exportPrintable() async {
+    String esc(String value)=>const HtmlEscape().convert(value);
+    final headers=_headers.map((h)=>'<th>'+esc(h)+'</th>').join();
+    final body=_rows.map((row)=>'<tr>'+row.map((v)=>'<td>'+esc(v)+'</td>').join()+'</tr>').join();
+    final html='<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>تقرير Asset Flow</title><style>body{font-family:Tahoma,Arial;margin:24px;color:#172033}h1{text-align:center}p{color:#444}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #667085;padding:7px;text-align:right}th{background:#e9eef5}@media print{button{display:none}body{margin:12mm}}</style><body><button onclick="window.print()">طباعة</button><h1>تقرير إدارة الأصول والعهدة</h1><p>نوع التقرير: '+esc(_type)+' | تاريخ الإنشاء: '+esc(DateTime.now().toLocal().toString())+'</p><p>عدد السجلات المعروضة: '+_rows.length.toString()+'</p><table><thead><tr>'+headers+'</tr></thead><tbody>'+body+'</tbody></table></body></html>';
+    try {
+      final path=await FilePicker.saveFile(dialogTitle:'حفظ التقرير للطباعة',fileName:'asset_flow_'+_type+'_report.html',type:FileType.custom,allowedExtensions:['html']);
+      if(path==null)return;
+      await File(path).writeAsString(html,flush:true);
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تم حفظ التقرير. افتح ملف HTML ثم اختر طباعة أو Ctrl+P: '+path)));
+    } catch(e) {
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر حفظ التقرير للطباعة: '+e.toString())));
+    }
+  }
   Widget _stat(String label,int n)=>SizedBox(width:165,child:Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('$n',style:Theme.of(context).textTheme.headlineMedium),Text(label)]))));
   @override
   Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Padding(padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-    Row(children:[Expanded(child:Text('التقارير والإحصاءات',style:Theme.of(context).textTheme.headlineSmall)),IconButton(onPressed:_load,icon:const Icon(Icons.refresh)),FilledButton.icon(onPressed:_loading?null:_export,icon:const Icon(Icons.file_download_outlined),label:const Text('تصدير CSV'))]),
+    Row(children:[Expanded(child:Text('التقارير والإحصاءات',style:Theme.of(context).textTheme.headlineSmall)),IconButton(onPressed:_load,icon:const Icon(Icons.refresh)),OutlinedButton.icon(onPressed:_loading?null:_exportPrintable,icon:const Icon(Icons.print_outlined),label:const Text('تقرير للطباعة')),FilledButton.icon(onPressed:_loading?null:_export,icon:const Icon(Icons.file_download_outlined),label:const Text('تصدير CSV'))]),
     Wrap(spacing:8,runSpacing:8,children:[
       _stat('إجمالي الأصول',_devices.length),
       _stat('الأصول المتاحة',_devices.where((d)=>d['status']=='متاح').length),
