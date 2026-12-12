@@ -550,6 +550,35 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     }
   }
   Widget _stat(String label,int count,IconData icon)=>SizedBox(width:210,child:Card(child:Padding(padding:const EdgeInsets.all(18),child:Row(children:[Icon(icon,size:30),const SizedBox(width:12),Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('$count',style:Theme.of(context).textTheme.headlineMedium),Text(label)])]))));
+  void _onDeviceSearchSubmitted(String rawCode) {
+    final code = rawCode.trim().toLowerCase();
+    if (code.isEmpty) return;
+    final matches = _devices.where((device) {
+      final identifiers = [
+        device['barcode'],
+        device['asset_number'],
+        device['serial_number'],
+      ];
+      return identifiers.any(
+        (value) => value?.toString().trim().toLowerCase() == code,
+      );
+    }).toList();
+
+    if (matches.length == 1) {
+      final device = matches.single;
+      _msg(
+        'تم العثور على الأصل: ${device['name'] ?? 'جهاز'}'
+        ' • رقم الأصل: ${device['asset_number'] ?? 'غير محدد'}',
+      );
+      return;
+    }
+    if (matches.length > 1) {
+      _msg('الرمز مطابق لأكثر من أصل. راجع أرقام الباركود والأصول لمنع الالتباس.');
+      return;
+    }
+    _msg('لم يُعثر على تطابق دقيق؛ تحقق من الرمز أو استخدم البحث النصي.');
+  }
+
   Widget _list(String title,List<Map<String,Object?>> rows,{required String table,bool editable=false}) {
     final query = table == 'devices' ? _deviceSearchController.text.trim().toLowerCase() : '';
     final visibleRows = query.isEmpty ? rows : rows.where((row) {
@@ -570,6 +599,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             focusNode:_deviceSearchFocus,
             textInputAction:TextInputAction.search,
             onChanged:(_)=>setState((){}),
+            onSubmitted:_onDeviceSearchSubmitted,
             decoration:InputDecoration(
               labelText:'بحث أو مسح باركود الأصل',
               hintText:'امسح الرمز بقارئ USB أو اكتب الاسم / الرقم التسلسلي',
