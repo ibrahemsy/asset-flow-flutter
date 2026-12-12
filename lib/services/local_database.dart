@@ -1,5 +1,8 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+import 'package:sqflite/sqflite.dart' as sqflite;
+
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -28,8 +31,14 @@ class LocalDatabase {
   }
 
   Future<Database> _open() async {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    if (defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux) {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+    } else {
+      // Android/iOS use the native SQLite plugin; Windows/Linux stay FFI-only.
+      databaseFactory = sqflite.databaseFactory;
+    }
 
     final filePath = _databasePathOverride ??
         p.join(
