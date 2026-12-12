@@ -37,6 +37,7 @@ void main() {
       plain = await databaseFactory.openDatabase(
         databasePath,
         options: OpenDatabaseOptions(
+          version: 1,
           onCreate: (db, version) async {
             await db.execute('CREATE TABLE sample (id INTEGER PRIMARY KEY, value TEXT NOT NULL)');
             await db.insert('sample', {'value': 'local-data'});
@@ -72,6 +73,7 @@ void main() {
       encrypted = await databaseFactory.openDatabase(
         databasePath,
         options: OpenDatabaseOptions(
+          version: 1,
           onConfigure: (db) async {
             await db.execute("PRAGMA hexkey = '$key'");
           },
