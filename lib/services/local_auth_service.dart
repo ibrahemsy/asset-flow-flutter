@@ -110,29 +110,42 @@ class LocalAuthService {
     );
     if (rows.isEmpty) return null;
     final row = rows.first;
-    final now = DateTime.now().toUtc();
-    final lockedUntil = DateTime.tryParse(row['locked_until']?.toString() ?? '');
-    if (lockedUntil != null && lockedUntil.isAfter(now)) return null;
-
     final salt = base64Decode(row['password_salt'] as String);
     final expected = base64Decode(row['password_hash'] as String);
     final passwordMatches = _constantTimeEquals(expected, _pbkdf2(password, salt));
 
-    // Re-read and update the counters under a write transaction so concurrent
-    // login attempts cannot overwrite one another's failure count.
-    final accepted = await db.transaction((txn) async {
+    // Re-read credentials and account state inside the write transaction.
+    // This prevents a password reset/deactivation racing with an already
+    // calculated password hash and avoids returning a stale role snapshot.
+    final authenticatedRow = await db.transaction<Map<String, Object?>?>((txn) async {
       final currentRows = await txn.query(
         'app_users',
-        columns: ['failed_login_attempts', 'locked_until', 'is_active'],
+        columns: [
+          'username',
+          'display_name',
+          'role',
+          'password_hash',
+          'password_salt',
+          'failed_login_attempts',
+          'locked_until',
+          'is_active',
+        ],
         where: 'id = ?',
         whereArgs: [row['id']],
         limit: 1,
       );
-      if (currentRows.isEmpty || currentRows.first['is_active'] != 1) return false;
+      if (currentRows.isEmpty || currentRows.first['is_active'] != 1) return null;
       final current = currentRows.first;
       final currentLock = DateTime.tryParse(current['locked_until']?.toString() ?? '');
       final transactionNow = DateTime.now().toUtc();
-      if (currentLock != null && currentLock.isAfter(transactionNow)) return false;
+      if (currentLock != null && currentLock.isAfter(transactionNow)) return null;
+
+      // Credentials may have changed after the initial PBKDF2 calculation.
+      // Require an exact credential snapshot match before accepting it.
+      if (current['password_hash'] != row['password_hash'] ||
+          current['password_salt'] != row['password_salt']) {
+        return null;
+      }
 
       if (!passwordMatches) {
         final failures = (current['failed_login_attempts'] as int? ?? 0) + 1;
@@ -145,7 +158,7 @@ class LocalAuthService {
           where: 'id = ?',
           whereArgs: [row['id']],
         );
-        return false;
+        return null;
       }
 
       await txn.update(
@@ -154,16 +167,16 @@ class LocalAuthService {
         where: 'id = ?',
         whereArgs: [row['id']],
       );
-      return true;
+      return current;
     });
 
-    if (!accepted) return null;
+    if (authenticatedRow == null) return null;
     return LocalUser(
       id: row['id'] as String,
-      username: row['username'] as String,
-      displayName: row['display_name'] as String,
-      role: row['role'] as String,
-      isActive: row['is_active'] == 1,
+      username: authenticatedRow['username'] as String,
+      displayName: authenticatedRow['display_name'] as String,
+      role: authenticatedRow['role'] as String,
+      isActive: authenticatedRow['is_active'] == 1,
     );
   }
 
