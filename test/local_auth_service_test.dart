@@ -157,6 +157,38 @@ void main() {
     expect(rows.single['locked_until'], isNull);
   });
 
+
+  test('sign-in returns the current role and rejects inactive accounts', () async {
+    final admin = await auth.createFirstAdministrator(
+      username: 'role.admin',
+      displayName: 'Role Administrator',
+      password: 'Administrator-Password-123',
+    );
+    final technician = await auth.createUser(
+      username: 'role.user',
+      displayName: 'Role User',
+      password: 'Technician-Password-123',
+      role: 'technician',
+      actingAdministratorId: admin.id,
+    );
+
+    await auth.setUserRole(
+      actingAdministratorId: admin.id,
+      targetUserId: technician.id,
+      role: 'viewer',
+    );
+    final signedIn = await auth.signIn('role.user', 'Technician-Password-123');
+    expect(signedIn, isNotNull);
+    expect(signedIn!.role, 'viewer');
+
+    await auth.setUserActive(
+      actingAdministratorId: admin.id,
+      targetUserId: technician.id,
+      active: false,
+    );
+    expect(await auth.signIn('role.user', 'Technician-Password-123'), isNull);
+  });
+
   test('passwords are not stored as plaintext', () async {
     await auth.createFirstAdministrator(
       username: 'secure.admin',
