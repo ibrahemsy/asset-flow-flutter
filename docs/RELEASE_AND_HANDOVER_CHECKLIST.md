@@ -9,7 +9,7 @@
 - [x] بناء Windows Release مع obfuscation.
 - [x] إنشاء ZIP ورفعه كـ GitHub Actions artifact.
 
-آخر بناء ناجح موثق: [GitHub Actions run 48989834582](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/48989834582) على commit `e94e9b09fca7acfaf9f80b2f95be2e151afcc828`.
+آخر بناء تم التحقق من خطواته: [GitHub Actions run 48992991714](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/48992991714) على commit `2eb7f1493077c94942548dd5e647736bff82563c`. نجحت التحليلات والاختبارات الـ40 والبناء والتغليف ورفع artifact؛ لكن حالة التشغيل النهائية مسجلة `cancelled` بعد اكتمال الرفع، لذلك لا تُعامل كعلامة workflow خضراء.
 
 ## قبول يدوي مطلوب قبل اعتماد الإنتاج
 
