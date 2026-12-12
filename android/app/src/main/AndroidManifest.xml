@@ -2,6 +2,9 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/local_data_extraction_rules"
         android:label="نظام إدارة الأصول والعهدة"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
