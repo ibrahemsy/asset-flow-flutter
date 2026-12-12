@@ -251,26 +251,34 @@ class LocalAuthService {
       throw ArgumentError('كلمة المرور الجديدة يجب ألا تقل عن 10 محارف.');
     }
     final db = await _database.database;
-    final rows = await db.query('app_users', where: 'id = ?', whereArgs: [userId], limit: 1);
-    if (rows.isEmpty) throw StateError('الحساب غير موجود.');
-    final row = rows.first;
-    final salt = base64Decode(row['password_salt'] as String);
-    final expected = base64Decode(row['password_hash'] as String);
-    if (!_constantTimeEquals(expected, _pbkdf2(currentPassword, salt))) {
-      throw StateError('كلمة المرور الحالية غير صحيحة.');
-    }
-    final newSalt = _randomBytes(_saltLength);
-    await db.update(
-      'app_users',
-      {
-        'password_salt': base64Encode(newSalt),
-        'password_hash': base64Encode(_pbkdf2(newPassword, newSalt)),
-        'must_change_password': 0,
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      },
-      where: 'id = ?',
-      whereArgs: [userId],
-    );
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'app_users',
+        where: 'id = ? AND is_active = 1',
+        whereArgs: [userId],
+        limit: 1,
+      );
+      if (rows.isEmpty) throw StateError('الحساب غير موجود أو غير نشط.');
+      final row = rows.first;
+      final salt = base64Decode(row['password_salt'] as String);
+      final expected = base64Decode(row['password_hash'] as String);
+      if (!_constantTimeEquals(expected, _pbkdf2(currentPassword, salt))) {
+        throw StateError('كلمة المرور الحالية غير صحيحة.');
+      }
+      final newSalt = _randomBytes(_saltLength);
+      await txn.update(
+        'app_users',
+        {
+          'password_salt': base64Encode(newSalt),
+          'password_hash': base64Encode(_pbkdf2(newPassword, newSalt)),
+          'must_change_password': 0,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        },
+        where: 'id = ?',
+        whereArgs: [userId],
+      );
+      await _auditAdminAction(txn, userId, 'change_password', userId, {});
+    });
   }
 
   Future<LocalUser> _insertUser(
