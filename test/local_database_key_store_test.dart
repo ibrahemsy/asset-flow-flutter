@@ -67,10 +67,10 @@ void main() {
     });
 
     test('restored key replaces local key and clears migration marker', () async {
-      backend.values['asset_flow.database_key.pending.v1'] = '11' * 32;
+      backend.values['asset_flow.database_key.pending.v1'] = List.filled(32, '11').join();
       await store.replaceActiveKey(List.filled(32, 'ab').join());
 
-      expect(await store.readKeyForOpen(), 'ab' * 32);
+      expect(await store.readKeyForOpen(), List.filled(32, 'ab').join());
       expect(backend.values.containsKey('asset_flow.database_key.pending.v1'), isFalse);
     });
 
