@@ -48,6 +48,20 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
     super.dispose();
   }
 
+  Future<void> _openKeyboard() async {
+    try {
+      await openWindowsOnScreenKeyboard();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('تعذر فتح لوحة المفاتيح على الشاشة: $error'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
+  }
+
   Future<void> _create() async {
     if (_busy || !_formKey.currentState!.validate()) return;
     setState(() => _busy = true);
@@ -106,6 +120,7 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
                           controller: _displayName,
                           focusNode: _displayNameFocus,
                           autofocus: true,
+                          onTap: _displayNameFocus.requestFocus,
                           textInputAction: TextInputAction.next,
                           onFieldSubmitted: (_) => _usernameFocus.requestFocus(),
                           decoration: const InputDecoration(
@@ -121,6 +136,7 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
                         TextFormField(
                           controller: _username,
                           focusNode: _usernameFocus,
+                          onTap: _usernameFocus.requestFocus,
                           textInputAction: TextInputAction.next,
                           onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
                           autocorrect: false,
@@ -139,6 +155,7 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
                         TextFormField(
                           controller: _password,
                           focusNode: _passwordFocus,
+                          onTap: _passwordFocus.requestFocus,
                           obscureText: _hidePassword,
                           textInputAction: TextInputAction.next,
                           onFieldSubmitted: (_) => _confirmPasswordFocus.requestFocus(),
@@ -159,6 +176,7 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
                         TextFormField(
                           controller: _confirmPassword,
                           focusNode: _confirmPasswordFocus,
+                          onTap: _confirmPasswordFocus.requestFocus,
                           obscureText: true,
                           textInputAction: TextInputAction.done,
                           onFieldSubmitted: (_) => _create(),
@@ -174,9 +192,7 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
                         const SizedBox(height: 18),
                         if (isWindowsOnScreenKeyboardSupported)
                           OutlinedButton.icon(
-                            onPressed: () async {
-                              try { await openWindowsOnScreenKeyboard(); } catch (_) {}
-                            },
+                            onPressed: _openKeyboard,
                             icon: const Icon(Icons.keyboard_alt_outlined),
                             label: const Text('فتح لوحة المفاتيح على الشاشة'),
                           ),
