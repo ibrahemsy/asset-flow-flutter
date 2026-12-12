@@ -59,6 +59,47 @@ void main() {
     expect(invalid, isNull);
   });
 
+
+  test('password changes are atomic, verified, and written to the audit log', () async {
+    final admin = await auth.createFirstAdministrator(
+      username: 'audit.admin',
+      displayName: 'Audit Administrator',
+      password: 'Original-Password-123',
+    );
+
+    await expectLater(
+      auth.changePassword(
+        userId: admin.id,
+        currentPassword: 'incorrect-password',
+        newPassword: 'Replacement-Password-456',
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    final before = await (await database.database).query(
+      'audit_logs',
+      where: 'action = ?',
+      whereArgs: ['change_password'],
+    );
+    expect(before, isEmpty);
+
+    await auth.changePassword(
+      userId: admin.id,
+      currentPassword: 'Original-Password-123',
+      newPassword: 'Replacement-Password-456',
+    );
+
+    expect(await auth.signIn('audit.admin', 'Original-Password-123'), isNull);
+    expect(await auth.signIn('audit.admin', 'Replacement-Password-456'), isNotNull);
+
+    final after = await (await database.database).query(
+      'audit_logs',
+      where: 'action = ? AND entity_id = ?',
+      whereArgs: ['change_password', admin.id],
+    );
+    expect(after, hasLength(1));
+  });
+
   test('passwords are not stored as plaintext', () async {
     await auth.createFirstAdministrator(
       username: 'secure.admin',
