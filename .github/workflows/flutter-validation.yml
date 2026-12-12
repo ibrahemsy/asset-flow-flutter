@@ -46,15 +46,19 @@ jobs:
         run: flutter create --platforms=windows --org com.ibrahemsy --project-name asset_flow_flutter --no-pub .
 
       - name: Resolve dependencies
+        timeout-minutes: 10
         run: flutter pub get
 
       - name: Static analysis
+        timeout-minutes: 10
         run: flutter analyze --no-fatal-infos
 
       - name: Unit and widget tests
-        run: flutter test
+        timeout-minutes: 20
+        run: flutter test --reporter expanded --timeout 5m
 
       - name: Build Windows release (obfuscated)
+        timeout-minutes: 20
         run: flutter build windows --release --obfuscate --split-debug-info=build/symbols/windows
 
       - name: Remove development symbol files from distributable
