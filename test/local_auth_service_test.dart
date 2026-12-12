@@ -100,6 +100,63 @@ void main() {
     expect(after, hasLength(1));
   });
 
+
+  test('five failed sign-ins lock the account and administrator reset restores access', () async {
+    final admin = await auth.createFirstAdministrator(
+      username: 'lockout.admin',
+      displayName: 'Lockout Administrator',
+      password: 'Original-Password-123',
+    );
+
+    for (var attempt = 0; attempt < 5; attempt++) {
+      expect(await auth.signIn('lockout.admin', 'incorrect-password'), isNull);
+    }
+    // Even the correct password is rejected while the account is locked.
+    expect(await auth.signIn('lockout.admin', 'Original-Password-123'), isNull);
+
+    var rows = await (await database.database).query(
+      'app_users',
+      where: 'id = ?',
+      whereArgs: [admin.id],
+    );
+    expect(rows.single['failed_login_attempts'], 5);
+    expect(DateTime.parse(rows.single['locked_until'] as String).isAfter(DateTime.now().toUtc()), isTrue);
+
+    await auth.resetUserPassword(
+      actingAdministratorId: admin.id,
+      targetUserId: admin.id,
+      newPassword: 'Recovered-Password-456',
+    );
+    rows = await (await database.database).query(
+      'app_users',
+      where: 'id = ?',
+      whereArgs: [admin.id],
+    );
+    expect(rows.single['failed_login_attempts'], 0);
+    expect(rows.single['locked_until'], isNull);
+    expect(await auth.signIn('lockout.admin', 'Recovered-Password-456'), isNotNull);
+  });
+
+  test('successful sign-in clears earlier failed attempts', () async {
+    await auth.createFirstAdministrator(
+      username: 'reset.failures',
+      displayName: 'Reset Failures',
+      password: 'Correct-Password-123',
+    );
+    for (var attempt = 0; attempt < 4; attempt++) {
+      expect(await auth.signIn('reset.failures', 'incorrect-password'), isNull);
+    }
+
+    expect(await auth.signIn('reset.failures', 'Correct-Password-123'), isNotNull);
+    final rows = await (await database.database).query(
+      'app_users',
+      where: 'username = ?',
+      whereArgs: ['reset.failures'],
+    );
+    expect(rows.single['failed_login_attempts'], 0);
+    expect(rows.single['locked_until'], isNull);
+  });
+
   test('passwords are not stored as plaintext', () async {
     await auth.createFirstAdministrator(
       username: 'secure.admin',
