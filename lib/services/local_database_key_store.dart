@@ -43,12 +43,18 @@ class LocalDatabaseKeyStore {
 
   final SecureKeyValueStore _storage;
 
-  Future<String?> readKeyForOpen() async {
-    // During an interrupted rekey, the pending key is the candidate for the
-    // newly encrypted database. The migration coordinator must validate the
-    // database before promoting it; never silently discard either key here.
+  /// Returns all safe candidates in recovery order. The database opener must
+  /// try each candidate on a read-only connection and run integrity/schema
+  /// validation before allowing writes. A null candidate means legacy/plain
+  /// SQLite with no key. This handles a crash before, during, or after rekey.
+  Future<List<String?>> readKeyCandidatesForOpen() async {
     final pending = await _readValidated(_pendingKeyName);
-    return pending ?? _readValidated(_activeKeyName);
+    final active = await _readValidated(_activeKeyName);
+    final candidates = <String?>[];
+    if (pending != null) candidates.add(pending);
+    if (active != null && active != pending) candidates.add(active);
+    candidates.add(null);
+    return candidates;
   }
 
   Future<String> stageNewKey() async {
