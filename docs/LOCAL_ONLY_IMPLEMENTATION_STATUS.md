@@ -7,13 +7,13 @@
 ## آخر بناء آلي ناجح
 
 - الفرع: `feature/local-only-sqlite`
-- commit المختبر: `e94e9b09fca7acfaf9f80b2f95be2e151afcc828`
-- التشغيل: [GitHub Actions 48989834582](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/48989834582)
-- النتيجة: نجاح حل الاعتماديات، التحليل الثابت، اختبارات الوحدة والواجهات، بناء Windows Release، إزالة ملفات الرموز التشخيصية، وتجهيز ZIP ورفع artifact.
-- artifact: `asset-flow-windows-desktop-x64`
-- SHA-256 للملف الداخلي: `3f8d415fb831f2fbc35331a2e884ed3a6752534867a52c82448f84d3605f92d0`
+- commit المختبر: `2eb7f1493077c94942548dd5e647736bff82563c`
+- التشغيل: [GitHub Actions 48992991714](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/48992991714)
+- النتيجة: نجحت جميع خطوات الوظيفة حتى رفع الحزمة: حل الاعتماديات، التحليل الثابت، 40 اختبار وحدة وواجهة، بناء Windows Release، إزالة ملفات الرموز التشخيصية، وتجهيز ZIP ورفع artifact. حالة التشغيل النهائية في GitHub سُجلت `cancelled` بعد اكتمال الرفع؛ لذلك لا أسجلها كحالة workflow ناجحة رغم نجاح كل خطوات البناء.
+- artifact: `asset-flow-windows-desktop-x64` (ID `16624094530`; حجم الأرشيف الخارجي 12,930,563 bytes)
+- SHA-256 للملف التنفيذي الموزع `asset-flow-windows-x64.zip`: `4f9c74ec4a782fc502d6114ec921aab13586639809ed6d4f0cf97d96483c0b94`
 
-هذا يثبت نجاح البناء الآلي وسلامة الأرشيف، ولا يثبت قبول لوحة المفاتيح أو الطباعة على كل جهاز فعلي.
+تم تنزيل الأرشيف الداخلي وفحص محتوياته واختبار سلامة ZIP؛ يحتوي EXE وملفات Flutter وSQLite المطلوبة. هذا لا يثبت قبول لوحة المفاتيح أو الطباعة على كل جهاز فعلي.
 
 ## الوظائف المحلية المنفذة
 
