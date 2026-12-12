@@ -142,11 +142,17 @@ class LocalApprovalService {
       if (approve) {
         if (action == 'delete') {
           if (table == 'devices') {
-            final devices = await txn.query('devices', columns: ['assigned_employee'],
+            final devices = await txn.query('devices',
+                columns: ['assigned_employee', 'status'],
                 where: 'id = ?', whereArgs: [entityId], limit: 1);
-            if (devices.isNotEmpty &&
-                (devices.first['assigned_employee']?.toString().trim().isNotEmpty ?? false)) {
-              throw StateError('لا يمكن حذف جهاز ما زال بعهدة موظف؛ سجّل إرجاعه أولاً.');
+            if (devices.isNotEmpty) {
+              final assigned = devices.first['assigned_employee']?.toString().trim() ?? '';
+              final status = devices.first['status']?.toString().trim() ?? '';
+              // A blank assignee is not sufficient evidence of availability.
+              // Require an explicit available state before an approved delete.
+              if (assigned.isNotEmpty || status != 'متاح') {
+                throw StateError('لا يمكن حذف جهاز إلا إذا كان متاحاً وغير مسلّم؛ أكمل الإرجاع أو التسوية أولاً.');
+              }
             }
           }
           await txn.delete(table, where: 'id = ?', whereArgs: [entityId]);
