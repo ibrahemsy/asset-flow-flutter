@@ -53,14 +53,14 @@
 
 الفرع: `feature/local-only-sqlite`
 
-آخر commit تم التحقق منه: `b9baf322a69bf6c8261c8357186a71a8bab9dc82`.
+آخر commit وظيفي للتطبيق: `b9baf322a69bf6c8261c8357186a71a8bab9dc82`. آخر commit توثيقي ضمن البناء: `0e4374836d121a09162c4b1d29ed939be54a9001`.
 
-GitHub Actions run 947 نجح بالكامل:
+GitHub Actions run 950 نجح بالكامل:
 - Windows: التحليل البرمجي، اختبارات الوحدة والواجهات، وبناء Release x64 وتجميع الحزمة.
 - Android: التحليل البرمجي، الاختبارات، وبناء APK Release ورفع الأثر.
 
 روابط التحقق:
-- [تشغيل CI 947](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49014938561)
+- [تشغيل CI 950](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49015897704)
 - [مستودع المشروع](https://github.com/ibrahemsy/asset-flow-flutter/tree/feature/local-only-sqlite)
 
 نجاح CI وفحص سلامة ZIP لا يغنيان عن اختبار القبول على أجهزة فعلية.
