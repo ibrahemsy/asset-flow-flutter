@@ -54,7 +54,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
           await db.execute('PRAGMA journal_mode = WAL');
@@ -77,6 +77,8 @@ class LocalDatabase {
         role TEXT NOT NULL CHECK (role IN ('director','technician','viewer')),
         is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
         must_change_password INTEGER NOT NULL DEFAULT 1 CHECK (must_change_password IN (0,1)),
+        failed_login_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_login_attempts >= 0),
+        locked_until TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -245,7 +247,7 @@ class LocalDatabase {
     await db.execute('CREATE INDEX pending_status_date_idx ON pending_requests(status, created_at)');
     await db.execute('CREATE INDEX audit_created_at_idx ON audit_logs(created_at)');
     await _createCustodySchema(db);
-    await db.execute('PRAGMA user_version = 3');
+    await db.execute('PRAGMA user_version = 4');
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -266,6 +268,12 @@ class LocalDatabase {
       await db.execute('CREATE INDEX attachments_entity_idx ON attachments(entity_type, entity_id)');
     }
     if (oldVersion < 3) await _createCustodySchema(db);
+    if (oldVersion < 4) {
+      await db.execute(
+        'ALTER TABLE app_users ADD COLUMN failed_login_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_login_attempts >= 0)',
+      );
+      await db.execute('ALTER TABLE app_users ADD COLUMN locked_until TEXT');
+    }
     await db.execute('PRAGMA user_version = $newVersion');
   }
 
