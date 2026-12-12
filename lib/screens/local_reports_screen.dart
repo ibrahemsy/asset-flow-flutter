@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../services/local_auth_service.dart';
 import '../services/local_repository.dart';
 import '../services/local_custody_service.dart';
+import '../utils/safe_csv.dart';
 
 class LocalReportsScreen extends StatefulWidget {
   const LocalReportsScreen({super.key,required this.user});
@@ -48,7 +49,7 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
     final q=_search.text.trim().toLowerCase();
     return q.isEmpty?rows:rows.where((r)=>r.any((v)=>v.toLowerCase().contains(q))).toList();
   }
-  String _csv(String s)=>'"'+s.replaceAll('"','""')+'"';
+  String _csv(String s)=>encodeSafeCsvCell(s);
   Future<void> _export()async{
     final content='\uFEFF'+_headers.map(_csv).join(',')+'\r\n'+_rows.map((r)=>r.map(_csv).join(',')).join('\r\n');
     try{
