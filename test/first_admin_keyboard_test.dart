@@ -4,8 +4,8 @@ import 'package:asset_flow_flutter/screens/local_first_admin_screen.dart';
 
 void main() {
   testWidgets('first administrator fields accept keyboard input and Enter navigation', (tester) async {
-    await tester.view.setPhysicalSize(const Size(1280,900));
-    await tester.view.setDevicePixelRatio(1);
+    tester.view.physicalSize = const Size(1280,900);
+    tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(MaterialApp(home:LocalFirstAdminScreen(onCreated:(_){ })));

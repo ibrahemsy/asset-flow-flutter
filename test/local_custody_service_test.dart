@@ -5,6 +5,7 @@ import 'package:asset_flow_flutter/services/local_auth_service.dart';
 import 'package:asset_flow_flutter/services/local_custody_service.dart';
 import 'package:asset_flow_flutter/services/local_database.dart';
 import 'package:asset_flow_flutter/services/local_repository.dart';
+import 'package:asset_flow_flutter/services/local_network_service.dart';
 
 void main() {
   late Directory temp;
@@ -118,6 +119,48 @@ void main() {
     final db = await database.database;
     final device = (await db.query('devices', where: 'id = ?', whereArgs: ['assigned-1'])).single;
     expect(device['assigned_employee'], 'أحمد');
+  });
+
+  test('replacement returns the old device and assigns the replacement atomically', () async {
+    final number = await custody.replaceDevice(
+      employee: 'أحمد',
+      oldDeviceId: 'assigned-1',
+      newDeviceId: 'available-1',
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    final db = await database.database;
+    final oldDevice = (await db.query('devices', where: 'id = ?', whereArgs: ['assigned-1'])).single;
+    final newDevice = (await db.query('devices', where: 'id = ?', whereArgs: ['available-1'])).single;
+    expect(number, startsWith('REP-'));
+    expect(oldDevice['assigned_employee'], isNull);
+    expect(oldDevice['status'], 'متاح');
+    expect(newDevice['assigned_employee'], 'أحمد');
+    expect(newDevice['status'], 'بعهدة موظف');
+    expect(await custody.documents(), hasLength(1));
+  });
+
+  test('network port register prevents duplicate ports and duplicate device links', () async {
+    final db = await database.database;
+    await db.insert('network_switches', {
+      'id':'switch-1','switch_number':'SW-01','name':'سويتش الاختبار',
+      'ports_count':4,'data_json':'{}',
+      'created_at':DateTime.now().toUtc().toIso8601String(),
+      'updated_at':DateTime.now().toUtc().toIso8601String(),
+    });
+    final network = LocalNetworkService(database: database);
+    expect(await network.ensurePortsForSwitch(switchId:'switch-1',actorId:director.id,username:director.username),4);
+    expect(await network.ensurePortsForSwitch(switchId:'switch-1',actorId:director.id,username:director.username),0);
+    await network.assignDevice(switchId:'switch-1',portNumber:1,deviceId:'available-1',actorId:director.id,username:director.username);
+    await expectLater(
+      network.assignDevice(switchId:'switch-1',portNumber:1,deviceId:'available-2',actorId:director.id,username:director.username),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(
+      network.assignDevice(switchId:'switch-1',portNumber:2,deviceId:'available-1',actorId:director.id,username:director.username),
+      throwsA(isA<StateError>()),
+    );
+    expect(await network.assignments(),hasLength(1));
   });
 
 }
