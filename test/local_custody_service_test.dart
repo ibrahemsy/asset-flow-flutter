@@ -144,6 +144,25 @@ void main() {
     expect(await custody.documents(), hasLength(1));
   });
 
+  test('replacement preserves inspection condition and blocks immediate re-handover', () async {
+    await custody.replaceDevice(
+      employee: 'أحمد',
+      oldDeviceId: 'assigned-1',
+      newDeviceId: 'available-1',
+      actorId: director.id,
+      actorUsername: director.username,
+      condition: 'يحتاج فحص',
+    );
+    final db = await database.database;
+    final oldDevice = (await db.query('devices', where: 'id = ?', whereArgs: ['assigned-1'])).single;
+    expect(oldDevice['assigned_employee'], isNull);
+    expect(oldDevice['status'], 'يحتاج فحص');
+    await expectLater(
+      custody.handover(employee: 'سارة', deviceIds: ['assigned-1'], actorId: director.id, actorUsername: director.username),
+      throwsA(isA<StateError>()),
+    );
+  });
+
   test('network port register prevents duplicate ports and duplicate device links', () async {
     final db = await database.database;
     await db.insert('network_switches', {
