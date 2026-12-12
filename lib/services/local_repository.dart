@@ -123,11 +123,18 @@ class LocalRepository {
     await db.transaction((txn) async {
       await _requireOperator(txn, actorId: actorId, actorUsername: actorUsername, table: table);
       if (table == 'devices') {
-        final rows = await txn.query('devices', columns: ['assigned_employee'],
+        final rows = await txn.query('devices',
+            columns: ['assigned_employee', 'status'],
             where: 'id = ?', whereArgs: [id], limit: 1);
-        if (rows.isNotEmpty &&
-            (rows.first['assigned_employee']?.toString().trim().isNotEmpty ?? false)) {
-          throw StateError('لا يمكن حذف جهاز ما زال بعهدة موظف؛ سجّل إرجاعه أولاً.');
+        if (rows.isNotEmpty) {
+          final assigned = rows.first['assigned_employee']?.toString().trim() ?? '';
+          final status = rows.first['status']?.toString().trim() ?? '';
+          // Fail closed: an empty assignee alone is not proof that the asset
+          // is available. Legacy or inconsistent custody states must not be
+          // deleted through the generic inventory screen.
+          if (assigned.isNotEmpty || status != 'متاح') {
+            throw StateError('لا يمكن حذف جهاز إلا إذا كان متاحاً وغير مسلّم؛ أكمل الإرجاع أو التسوية أولاً.');
+          }
         }
       }
       final count = await txn.delete(table, where: 'id = ?', whereArgs: [id]);
