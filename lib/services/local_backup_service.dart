@@ -1,5 +1,8 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+import 'package:sqflite/sqflite.dart' as sqflite;
+
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
@@ -54,8 +57,13 @@ class LocalBackupService {
   /// Returns false when the user cancels. Live files are swapped only after
   /// extraction and database validation; failed swaps restore the old files.
   Future<bool> restoreDatabase({String? password}) async {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    if (defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux) {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+    } else {
+      databaseFactory = sqflite.databaseFactory;
+    }
 
     final selection = await FilePicker.pickFiles(
       dialogTitle: 'اختيار نسخة Asset Flow للاستعادة',
