@@ -6,6 +6,7 @@ import '../services/local_repository.dart';
 import '../services/local_approval_service.dart';
 import '../services/local_backup_service.dart';
 import '../services/local_attachment_service.dart';
+import '../utils/local_device_scan.dart';
 import 'local_network_ports_screen.dart';
 import 'local_custody_screen.dart';
 import 'local_user_administration_screen.dart';
@@ -551,18 +552,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   }
   Widget _stat(String label,int count,IconData icon)=>SizedBox(width:210,child:Card(child:Padding(padding:const EdgeInsets.all(18),child:Row(children:[Icon(icon,size:30),const SizedBox(width:12),Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('$count',style:Theme.of(context).textTheme.headlineMedium),Text(label)])]))));
   void _onDeviceSearchSubmitted(String rawCode) {
-    final code = rawCode.trim().toLowerCase();
-    if (code.isEmpty) return;
-    final matches = _devices.where((device) {
-      final identifiers = [
-        device['barcode'],
-        device['asset_number'],
-        device['serial_number'],
-      ];
-      return identifiers.any(
-        (value) => value?.toString().trim().toLowerCase() == code,
-      );
-    }).toList();
+    final matches = findDeviceRowsByScannedIdentifier(_devices, rawCode);
+    if (rawCode.trim().isEmpty) return;
 
     if (matches.length == 1) {
       final device = matches.single;
