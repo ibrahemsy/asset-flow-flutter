@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'local_database.dart';
+import 'local_backup_crypto.dart';
 
 /// Portable ZIP snapshot containing SQLite and all locally stored attachments.
 class LocalBackupService {
@@ -18,7 +19,7 @@ class LocalBackupService {
   static const _databaseEntry = 'database/asset_flow.sqlite3';
   static const _maximumExpandedBytes = 1024 * 1024 * 1024;
 
-  Future<String?> exportDatabase() async {
+  Future<String?> exportDatabase({required String password}) async {
     final db = await _database.database;
     await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
     await _database.close();
@@ -41,25 +42,26 @@ class LocalBackupService {
 
     final zipped = ZipEncoder().encode(archive);
     if (zipped == null) throw StateError('تعذر إنشاء ملف النسخة الاحتياطية.');
+    final encrypted = await LocalBackupCrypto.encrypt(zipped, password: password);
     return FilePicker.saveFile(
-      dialogTitle: 'حفظ النسخة الاحتياطية الكاملة',
-      fileName: 'asset_flow_backup.zip',
+      dialogTitle: 'حفظ النسخة الاحتياطية المشفرة',
+      fileName: 'asset_flow_backup.afbackup',
       type: FileType.custom,
-      allowedExtensions: ['zip'],
-      bytes: Uint8List.fromList(zipped),
+      allowedExtensions: ['afbackup'],
+      bytes: encrypted,
     );
   }
 
   /// Returns false when the user cancels. Live files are swapped only after
   /// extraction and database validation; failed swaps restore the old files.
-  Future<bool> restoreDatabase() async {
+  Future<bool> restoreDatabase({String? password}) async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
 
     final selection = await FilePicker.pickFiles(
       dialogTitle: 'اختيار نسخة Asset Flow للاستعادة',
       type: FileType.custom,
-      allowedExtensions: ['zip'],
+      allowedExtensions: ['afbackup', 'zip'],
       allowMultiple: false,
       withData: true,
     );
@@ -67,7 +69,10 @@ class LocalBackupService {
     final bytes = selection.files.single.bytes;
     if (bytes == null) throw StateError('تعذر قراءة ملف النسخة الاحتياطية.');
 
-    final decoded = ZipDecoder().decodeBytes(bytes);
+    final archiveBytes = LocalBackupCrypto.isEncrypted(bytes)
+        ? await LocalBackupCrypto.decrypt(bytes, password: password ?? '')
+        : bytes;
+    final decoded = ZipDecoder().decodeBytes(archiveBytes);
     final root = await getApplicationSupportDirectory();
     final dataDirectory = Directory(p.join(root.path, 'data'));
     await dataDirectory.create(recursive: true);
