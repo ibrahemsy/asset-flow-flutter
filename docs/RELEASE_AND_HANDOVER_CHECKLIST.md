@@ -9,7 +9,7 @@
 - [x] بناء Windows Release مع obfuscation.
 - [x] إنشاء ZIP ورفعه كـ GitHub Actions artifact.
 
-آخر بناء Windows وAndroid كامل ناجح: [GitHub Actions run 947](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49014938561) على commit `b9baf322a69bf6c8261c8357186a71a8bab9dc82`. نجحت مهمتا Windows وAndroid بما فيهما التحليل والاختبارات وبناء Release ورفع artifacts. تم تنزيل الأرشيفين وفحص سلامة ZIP وإنشاء حزمة موحدة. هذا لا يغني عن اختبارات القبول اليدوي أدناه.
+آخر بناء Windows وAndroid كامل ناجح: [GitHub Actions run 950](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49015897704) على commit `0e4374836d121a09162c4b1d29ed939be54a9001` (يتضمن آخر كود التطبيق الوظيفي من `b9baf322a69bf6c8261c8357186a71a8bab9dc82`). نجحت مهمتا Windows وAndroid بما فيهما التحليل والاختبارات وبناء Release ورفع artifacts. تم تنزيل الأرشيفين وفحص سلامة ZIP وإنشاء حزمة موحدة. هذا لا يغني عن اختبارات القبول اليدوي أدناه.
 
 ## قبول يدوي مطلوب قبل اعتماد الإنتاج
 
