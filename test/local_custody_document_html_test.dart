@@ -55,7 +55,7 @@ void main() {
       expect(html, isNot(contains('<script>alert(1)</script>')));
       expect(html, isNot(contains('<img src=x onerror=alert(1)>')));
       expect(html, contains('&lt;script&gt;'));
-      expect(html, contains('&lt;b&gt;Injected&lt;/b&gt;'));
+      expect(html, contains('&lt;b&gt;Injected&lt;&#47;b&gt;'));
       expect(html, contains('A &amp; B'));
     });
 
