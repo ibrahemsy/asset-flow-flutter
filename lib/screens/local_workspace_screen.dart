@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:uuid/uuid.dart';
 import '../services/local_auth_service.dart';
 import '../services/local_repository.dart';
@@ -570,6 +572,56 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     _msg('لم يُعثر على تطابق دقيق؛ تحقق من الرمز أو استخدم البحث النصي.');
   }
 
+  Future<void> _scanWithCamera() async {
+    var detected = false;
+    final code = await showDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) => Dialog(
+        child: SizedBox(
+          width: 560,
+          height: 500,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    const Expanded(child: Text('مسح باركود الأصل بالكاميرا', style: TextStyle(fontWeight: FontWeight.bold))),
+                    IconButton(onPressed: () => Navigator.pop(dialogContext), icon: const Icon(Icons.close)),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: MobileScanner(
+                  onDetect: (capture) {
+                    if (detected) return;
+                    for (final barcode in capture.barcodes) {
+                      final value = barcode.rawValue?.trim();
+                      if (value != null && value.isNotEmpty) {
+                        detected = true;
+                        Navigator.of(dialogContext).pop(value);
+                        break;
+                      }
+                    }
+                  },
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text('وجّه الكاميرا نحو باركود أو رمز QR الخاص بالأصل.'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || code == null || code.trim().isEmpty) return;
+    _deviceSearchController.text = code.trim();
+    _deviceSearchController.selection = TextSelection.collapsed(offset: code.trim().length);
+    _onDeviceSearchSubmitted(code);
+  }
+
   Widget _list(String title,List<Map<String,Object?>> rows,{required String table,bool editable=false}) {
     final query = table == 'devices' ? _deviceSearchController.text.trim().toLowerCase() : '';
     final visibleRows = query.isEmpty ? rows : rows.where((row) {
@@ -609,6 +661,13 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             onPressed:()=>_deviceSearchFocus.requestFocus(),
             icon:const Icon(Icons.center_focus_strong),
           ),
+          if (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS)
+            IconButton.filledTonal(
+              tooltip: 'المسح بالكاميرا',
+              onPressed: _scanWithCamera,
+              icon: const Icon(Icons.photo_camera_outlined),
+            ),
         ]),
       ),
     Expanded(child:visibleRows.isEmpty?Center(child:Text(query.isEmpty?'لا توجد سجلات بعد.':'لا توجد أصول تطابق البحث أو الباركود.')):ListView.separated(itemCount:visibleRows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
