@@ -54,7 +54,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
-        version: 4,
+        version: 5,
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
           await db.execute('PRAGMA journal_mode = WAL');
@@ -74,6 +74,7 @@ class LocalDatabase {
         display_name TEXT NOT NULL,
         password_hash TEXT NOT NULL,
         password_salt TEXT NOT NULL,
+        password_iterations INTEGER NOT NULL DEFAULT 600000 CHECK (password_iterations >= 120000),
         role TEXT NOT NULL CHECK (role IN ('director','technician','viewer')),
         is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
         must_change_password INTEGER NOT NULL DEFAULT 1 CHECK (must_change_password IN (0,1)),
@@ -273,6 +274,13 @@ class LocalDatabase {
         'ALTER TABLE app_users ADD COLUMN failed_login_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_login_attempts >= 0)',
       );
       await db.execute('ALTER TABLE app_users ADD COLUMN locked_until TEXT');
+    }
+    if (oldVersion < 5) {
+      // Preserve legacy hashes at their original work factor. They are
+      // upgraded transparently after the next successful authentication.
+      await db.execute(
+        'ALTER TABLE app_users ADD COLUMN password_iterations INTEGER NOT NULL DEFAULT 120000 CHECK (password_iterations >= 120000)',
+      );
     }
     await db.execute('PRAGMA user_version = $newVersion');
   }
