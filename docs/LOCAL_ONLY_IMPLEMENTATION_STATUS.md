@@ -7,14 +7,14 @@
 ## آخر بناء آلي ناجح ومتحقق منه
 
 - الفرع: `feature/local-only-sqlite`
-- commit: `e6e098edd2751027eef767bbdbf202c875a17b31`.
-- التشغيل: [GitHub Actions 48999770938](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/48999770938).
+- commit: `3fe3fa8e1beb9b9c7cafad7502322001a45ec2b9`.
+- التشغيل: [GitHub Actions 49001059561](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/48999770938).
 - النتيجة: نجاح إعداد Flutter، وحل الاعتماديات، والتحليل الثابت، واختبارات الوحدة والواجهات، وبناء Windows Release مع obfuscation، وإزالة ملفات الرموز، والتغليف والرفع.
-- artifact: `asset-flow-windows-desktop-x64`، ID `16627273324`.
-- SHA-256 لأرشيف GitHub الخارجي: `30303acf70bfad245fe3f201a096f590e40eeb7e08e365f347888a4886e95434`.
-- SHA-256 لحزمة Windows الداخلية بعد تنزيلها وفحصها: `2b598fcf78c905fb29725fb9d15508d446073a62b0dc42edd9ae6cf933934fd0`.
+- artifact: `asset-flow-windows-desktop-x64`، ID `16628038224`.
+- SHA-256 لأرشيف GitHub الخارجي: `26e49f32b5e21bef9fda2fcc81f42352dfd6428647482f3d120de7fa3645a293`.
+- SHA-256 لحزمة Windows الداخلية بعد تنزيلها وفحصها: `026c4796a9fd915577184b8a8aed173120e800c9056e03dd9027101f85753e50`.
 
-تم اختبار سلامة ZIP الخارجي والداخلي دون أخطاء. تحتوي الحزمة الداخلية `asset_flow_flutter.exe` و`flutter_windows.dll` و`sqlite3.dll` وملفات Flutter المطلوبة. هذا يثبت نجاح البناء والتغليف وسلامة الأرشيف، ولا يثبت وحده قبول التشغيل والطباعة والماسح على كل جهاز Windows فعلي.
+تم اختبار سلامة ZIP الخارجي والداخلي دون أخطاء. يضيف هذا البناء مطابقة باركود USB الدقيقة عند Enter، مع اختبارات منفصلة للباركود ورقم الأصل والرقم التسلسلي والرموز المكررة والمدخلات الفارغة والمطابقة الجزئية. تحتوي الحزمة الداخلية `asset_flow_flutter.exe` و`flutter_windows.dll` و`sqlite3.dll` وملفات Flutter المطلوبة. هذا يثبت نجاح البناء والتغليف وسلامة الأرشيف، ولا يثبت وحده قبول التشغيل والطباعة والماسح على كل جهاز Windows فعلي.
 
 ## الوظائف المحلية المنفذة
 
