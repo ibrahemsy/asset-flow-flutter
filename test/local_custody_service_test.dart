@@ -86,7 +86,11 @@ void main() {
     device=(await db.query('devices',where:'id = ?',whereArgs:['assigned-1'])).single;
     expect(returned,startsWith('RTN-'));
     expect(device['assigned_employee'],isNull);
-    expect(device['status'],'متاح');
+    expect(device['status'],'يحتاج فحص');
+    await expectLater(
+      custody.handover(employee:'سارة',deviceIds:['assigned-1'],actorId:director.id,actorUsername:director.username),
+      throwsA(isA<StateError>()),
+    );
     expect(await db.query('movements',where:'device_id = ?',whereArgs:['assigned-1']),hasLength(2));
   });
 
