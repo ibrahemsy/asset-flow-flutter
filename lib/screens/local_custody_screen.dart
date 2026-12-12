@@ -60,7 +60,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
         String number;
         if(type=='handover')number=await _service.handover(employee:to.text.trim(),deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,accessories:accessories.text.trim(),notes:notes.text.trim());
         else if(type=='return')number=await _service.returnDevices(employee:from.text.trim(),deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,condition:condition,accessories:accessories.text.trim(),notes:notes.text.trim());
-        else number=await _service.transfer(fromEmployee:from.text.trim(),toEmployee:to.text.trim(),deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,condition:condition,notes:notes.text.trim());
+        else number=await _service.transfer(fromEmployee:from.text.trim(),toEmployee:to.text.trim(),deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,notes:notes.text.trim());
         _message('تم تنفيذ العملية وإنشاء المحضر '+number);await _reload();
       }catch(e){_message('لم تتم العملية: '+e.toString());}
     }
@@ -86,7 +86,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
     if(ok==true){
       try{
         final old=oldDevices.firstWhere((d)=>d['id']==oldId);
-        final number=await _service.replaceDevice(employee:old['assigned_employee'].toString(),oldDeviceId:oldId!,newDeviceId:newId!,actorId:widget.user.id,actorUsername:widget.user.username,notes:notes.text.trim());
+        final number=await _service.replaceDevice(employee:old['assigned_employee'].toString(),oldDeviceId:oldId!,newDeviceId:newId!,actorId:widget.user.id,actorUsername:widget.user.username,condition:condition,notes:notes.text.trim());
         _message('تم الاستبدال وإنشاء المحضر '+number);await _reload();
       }catch(e){_message('تعذر الاستبدال: '+e.toString());}
     }
