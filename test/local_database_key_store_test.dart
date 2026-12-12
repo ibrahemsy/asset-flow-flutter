@@ -56,14 +56,27 @@ void main() {
       );
     });
 
-    test('fails closed when active and pending keys conflict', () async {
-      backend.values['asset_flow.database_key.v1'] = List.filled(32, '11').join();
-      backend.values['asset_flow.database_key.pending.v1'] = List.filled(32, '22').join();
+    test('prefers pending key during interrupted key rotation', () async {
+      final active = List.filled(32, '11').join();
+      final pending = List.filled(32, '22').join();
+      backend.values['asset_flow.database_key.v1'] = active;
+      backend.values['asset_flow.database_key.pending.v1'] = pending;
 
-      await expectLater(
-        store.readKeyForOpen(),
-        throwsA(isA<StateError>()),
-      );
+      expect(await store.readActiveKey(), active);
+      expect(await store.readPendingKey(), pending);
+      expect(await store.readKeyForOpen(), pending);
+    });
+
+    test('stages a fresh key while retaining the active key for rollback', () async {
+      final active = List.filled(32, '11').join();
+      backend.values['asset_flow.database_key.v1'] = active;
+
+      final pending = await store.stageNewKey();
+
+      expect(pending, hasLength(64));
+      expect(pending, isNot(active));
+      expect(await store.readActiveKey(), active);
+      expect(await store.readKeyForOpen(), pending);
     });
 
     test('restored key replaces local key and clears migration marker', () async {
