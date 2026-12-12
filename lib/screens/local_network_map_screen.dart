@@ -98,6 +98,80 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
     }
   }
 
+  Future<void> _managePorts(Map<String,Object?> sw) async {
+    try {
+      await _service.ensurePortsForSwitch(switchId: sw['id'].toString(), actorId: widget.user.id, username: widget.user.username);
+      final devices = await _service.unassignedDevices();
+      final ports = await _service.assignments();
+      if (!mounted) return;
+      await showDialog<void>(context: context, builder: (dialogContext) {
+        String? selectedDevice = devices.isEmpty ? null : devices.first['id']?.toString();
+        final used = ports.where((p) => p['switch_id'] == sw['id'] && p['device_id'] != null).toList();
+        final usedNumbers = used.map((p) => (p['port_number'] as num).toInt()).toSet();
+        final maxPorts = (sw['ports_count'] as num?)?.toInt() ?? 0;
+        final freeNumbers = List<int>.generate(maxPorts, (i) => i + 1).where((n) => !usedNumbers.contains(n)).toList();
+        int? selectedPort = freeNumbers.isEmpty ? null : freeNumbers.first;
+        return StatefulBuilder(builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('إدارة منافذ ${sw['switch_number']}'),
+          content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('إسناد جهاز إلى منفذ شاغر', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: selectedDevice, isExpanded: true,
+                decoration: const InputDecoration(labelText: 'الجهاز غير المرتبط', border: OutlineInputBorder()),
+                items: devices.map((d) => DropdownMenuItem<String>(value: d['id'].toString(), child: Text('${d['name']} — ${d['asset_number'] ?? ''}', overflow: TextOverflow.ellipsis))).toList(),
+                onChanged: (v) => setDialogState(() => selectedDevice = v),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<int>(
+                initialValue: selectedPort,
+                decoration: const InputDecoration(labelText: 'رقم المنفذ الشاغر', border: OutlineInputBorder()),
+                items: freeNumbers.map((n) => DropdownMenuItem<int>(value: n, child: Text('منفذ $n'))).toList(),
+                onChanged: (v) => setDialogState(() => selectedPort = v),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: selectedDevice == null || selectedPort == null ? null : () async {
+                  try {
+                    await _service.assignDevice(switchId: sw['id'].toString(), portNumber: selectedPort!, deviceId: selectedDevice!, actorId: widget.user.id, username: widget.user.username);
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    await _load();
+                  } catch (e) {
+                    if (ctx.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر إسناد الجهاز: $e')));
+                  }
+                },
+                icon: const Icon(Icons.cable), label: const Text('إسناد الجهاز'),
+              ),
+              const Divider(height: 28),
+              const Text('الأجهزة المرتبطة حالياً', style: TextStyle(fontWeight: FontWeight.bold)),
+              if (used.isEmpty) const Padding(padding: EdgeInsets.all(8), child: Text('لا توجد أجهزة مرتبطة بهذا السويتش.')),
+              for (final p in used) ListTile(
+                dense: true, leading: const Icon(Icons.computer),
+                title: Text('منفذ ${p['port_number']} — ${p['device_name'] ?? 'جهاز'}'),
+                subtitle: Text(p['asset_number']?.toString() ?? ''),
+                trailing: IconButton(tooltip: 'إلغاء ربط المنفذ', icon: const Icon(Icons.link_off),
+                  onPressed: () async {
+                    try {
+                      await _service.unassign(p['id'].toString(), actorId: widget.user.id, username: widget.user.username);
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      await _load();
+                    } catch (e) {
+                      if (ctx.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر إلغاء الربط: $e')));
+                    }
+                  }),
+              ),
+            ],
+          ))),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق'))],
+        ));
+      });
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر فتح إدارة المنافذ: $e')));
+    }
+  }
+
   Widget _switchCard(Map<String,Object?> sw){
     final meta=_meta(sw),assigned=_assigned(sw['id'].toString());
     final count=(sw['ports_count'] as num?)?.toInt()??0;
@@ -112,6 +186,7 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
           Text('الطابق: '+(floor.isEmpty?'غير محدد':floor)+' • رقم الشبكة: '+(networkNumber.isEmpty?'—':networkNumber)),
         ])),
         if(_canEdit)IconButton(tooltip:'إنشاء سجل المنافذ',onPressed:()=>_initializePorts(sw),icon:const Icon(Icons.grid_4x4)),
+        if(_canEdit)IconButton(tooltip:'إسناد الأجهزة وإدارة المنافذ',onPressed:()=>_managePorts(sw),icon:const Icon(Icons.cable)),
         if(_canEdit)IconButton(tooltip:'تحديد الشبكة والطابق',onPressed:()=>_editMetadata(sw),icon:const Icon(Icons.edit_location_alt_outlined)),
       ]),
       const Divider(),
