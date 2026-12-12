@@ -51,7 +51,7 @@ void main() {
       backend.values['asset_flow.database_key.v1'] = 'not-a-key';
 
       await expectLater(
-        store.readKeyForOpen(),
+        store.readKeyCandidatesForOpen(),
         throwsA(isA<FormatException>()),
       );
     });
