@@ -132,4 +132,31 @@ void main() {
       throwsA(isA<StateError>()),
     );
   });
+
+  test('generic deletion fails closed for a device with a non-available status even when assignee is blank', () async {
+    final db = await database.database;
+    await db.insert('devices', {
+      'id': 'inconsistent-custody-device',
+      'name': 'Legacy custody device',
+      'status': 'بعهدة موظف',
+      'assigned_employee': null,
+      'data_json': '{}',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+
+    await expectLater(
+      repository.delete(
+        'devices',
+        id: 'inconsistent-custody-device',
+        actorId: technician.id,
+        actorUsername: technician.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(
+      await repository.byId('devices', 'inconsistent-custody-device'),
+      isNotNull,
+    );
+  });
 }
