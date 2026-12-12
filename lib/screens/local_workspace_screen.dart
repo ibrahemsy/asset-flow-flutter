@@ -11,6 +11,7 @@ import 'local_custody_screen.dart';
 import 'local_user_administration_screen.dart';
 import 'help_screen.dart';
 import 'local_reports_screen.dart';
+import 'local_network_map_screen.dart';
 
 class LocalWorkspaceScreen extends StatefulWidget {
   const LocalWorkspaceScreen({super.key, required this.user, required this.onLogout});
@@ -337,6 +338,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       (title:'منافذ السويتشات',icon:Icons.cable_outlined),
       (title:'إدارة العهدة',icon:Icons.assignment_turned_in_outlined),
       (title:'التقارير',icon:Icons.assessment_outlined),
+      (title:'خريطة الشبكة',icon:Icons.account_tree_outlined),
       if(_admin)(title:'سجل التدقيق',icon:Icons.history),
       if(_admin)(title:'طلبات الموافقة',icon:Icons.approval_outlined),
       if(_admin)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
@@ -439,9 +441,10 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_tab==8)return LocalNetworkPortsScreen(user:widget.user);
     if(_tab==9)return LocalCustodyScreen(user:widget.user);
     if(_tab==10)return LocalReportsScreen(user:widget.user);
-    if(_admin&&_tab==11)return _list('سجل التدقيق',_auditLogs,table:'audit_logs');
-    if(_admin&&_tab==12)return _list('طلبات الموافقة',_requests,table:'pending_requests');
-    if(_admin&&_tab==13)return LocalUserAdministrationScreen(administrator:widget.user);
+    if(_tab==11)return LocalNetworkMapScreen(user:widget.user);
+    if(_admin&&_tab==12)return _list('سجل التدقيق',_auditLogs,table:'audit_logs');
+    if(_admin&&_tab==13)return _list('طلبات الموافقة',_requests,table:'pending_requests');
+    if(_admin&&_tab==14)return LocalUserAdministrationScreen(administrator:widget.user);
     if(_tab==tabCount-1)return const LocalHelpScreen();
     return const Center(child:Text('القسم غير متاح'));
   }
