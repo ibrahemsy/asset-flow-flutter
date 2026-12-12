@@ -74,6 +74,30 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
     floor.dispose();number.dispose();
   }
 
+  Future<void> _initializePorts(Map<String,Object?> sw) async {
+    try {
+      final created = await _service.ensurePortsForSwitch(
+        switchId: sw['id'].toString(),
+        actorId: widget.user.id,
+        username: widget.user.username,
+      );
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(created == 0
+              ? 'سجل المنافذ موجود مسبقاً دون تغيير.'
+              : 'تم إنشاء $created منفذاً في سجل السويتش.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر إنشاء سجل المنافذ: $e')),
+        );
+      }
+    }
+  }
+
   Widget _switchCard(Map<String,Object?> sw){
     final meta=_meta(sw),assigned=_assigned(sw['id'].toString());
     final count=(sw['ports_count'] as num?)?.toInt()??0;
@@ -87,6 +111,7 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
           Text(sw['switch_number'].toString()+' — '+sw['name'].toString(),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16)),
           Text('الطابق: '+(floor.isEmpty?'غير محدد':floor)+' • رقم الشبكة: '+(networkNumber.isEmpty?'—':networkNumber)),
         ])),
+        if(_canEdit)IconButton(tooltip:'إنشاء سجل المنافذ',onPressed:()=>_initializePorts(sw),icon:const Icon(Icons.grid_4x4)),
         if(_canEdit)IconButton(tooltip:'تحديد الشبكة والطابق',onPressed:()=>_editMetadata(sw),icon:const Icon(Icons.edit_location_alt_outlined)),
       ]),
       const Divider(),
