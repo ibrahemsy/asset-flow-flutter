@@ -32,24 +32,30 @@ void main() {
         .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
         .join();
 
-    final plain = await databaseFactory.openDatabase(
-      databasePath,
-      options: OpenDatabaseOptions(
-        onCreate: (db, version) async {
-          await db.execute('CREATE TABLE sample (id INTEGER PRIMARY KEY, value TEXT NOT NULL)');
-          await db.insert('sample', {'value': 'local-data'});
-        },
-      ),
-    );
+    Database? plain;
+    try {
+      plain = await databaseFactory.openDatabase(
+        databasePath,
+        options: OpenDatabaseOptions(
+          onCreate: (db, version) async {
+            await db.execute('CREATE TABLE sample (id INTEGER PRIMARY KEY, value TEXT NOT NULL)');
+            await db.insert('sample', {'value': 'local-data'});
+          },
+        ),
+      );
 
-    final version = await plain.rawQuery(
-      'SELECT sqlite3mc_version() AS version',
-    );
-    expect(version.single['version'], isNotEmpty);
+      final version = await plain.rawQuery(
+        'SELECT sqlite3mc_version() AS version',
+      );
+      expect(version.single['version'], isNotEmpty);
 
-    await plain.execute('PRAGMA journal_mode = DELETE');
-    await plain.execute("PRAGMA hexrekey = '$key'");
-    await plain.close();
+      await plain.execute('PRAGMA journal_mode = DELETE');
+      await plain.execute("PRAGMA hexrekey = '$key'");
+      await plain.close();
+      plain = null;
+    } finally {
+      await plain?.close();
+    }
 
     final header = await File(databasePath).openRead(0, 16).fold<List<int>>(
       <int>[],
@@ -61,19 +67,25 @@ void main() {
       reason: 'The on-disk header must no longer identify a plaintext SQLite file.',
     );
 
-    final encrypted = await databaseFactory.openDatabase(
-      databasePath,
-      options: OpenDatabaseOptions(
-        onConfigure: (db) async {
-          await db.execute("PRAGMA hexkey = '$key'");
-        },
-      ),
-    );
-    final integrity = await encrypted.rawQuery('PRAGMA integrity_check');
-    expect(integrity.single.values.single, 'ok');
-    final rows = await encrypted.query('sample');
-    expect(rows.single['value'], 'local-data');
-    await encrypted.close();
+    Database? encrypted;
+    try {
+      encrypted = await databaseFactory.openDatabase(
+        databasePath,
+        options: OpenDatabaseOptions(
+          onConfigure: (db) async {
+            await db.execute("PRAGMA hexkey = '$key'");
+          },
+        ),
+      );
+      final integrity = await encrypted.rawQuery('PRAGMA integrity_check');
+      expect(integrity.single.values.single, 'ok');
+      final rows = await encrypted.query('sample');
+      expect(rows.single['value'], 'local-data');
+      await encrypted.close();
+      encrypted = null;
+    } finally {
+      await encrypted?.close();
+    }
 
     await expectLater(
       () async {
