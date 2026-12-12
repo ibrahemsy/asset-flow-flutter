@@ -1,9 +1,9 @@
-import 'dart:convert';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../services/local_custody_service.dart';
 import '../services/local_auth_service.dart';
+import '../utils/local_custody_document_html.dart';
 
 class LocalCustodyScreen extends StatefulWidget {
   const LocalCustodyScreen({super.key,required this.user});
@@ -115,13 +115,25 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   }
 
   Future<void> _exportPrintable(Map<String,Object?> doc,List<Map<String,Object?>> rows) async {
-    String e(Object? v)=>const HtmlEscape().convert(v?.toString()??'—');
-    final body=rows.map((r)=>'<tr><td>'+e(r['device_name'])+'</td><td>'+e(r['asset_number'])+'</td><td>'+e(r['serial_number'])+'</td><td>'+e(r['action'])+'</td><td>'+e(r['condition'])+'</td><td>'+e(r['accessories'])+'</td></tr>').join();
-    final html='<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>'+e(doc['document_number'])+'</title><style>body{font-family:Tahoma,Arial;margin:32px;color:#111}h1,h2{text-align:center}table{width:100%;border-collapse:collapse;margin:22px 0}td,th{border:1px solid #555;padding:8px;text-align:right}th{background:#eee}.sign{display:flex;justify-content:space-between;margin-top:70px}@media print{button{display:none}body{margin:12mm}}</style><body><button onclick="window.print()">طباعة</button><h2>وزارة الطوارئ وإدارة الكوارث</h2><h3 style="text-align:center">المركز الوطني للأرصاد الجوية — دائرة الاتصالات وتقانة المعلومات</h3><h1>محضر '+e(_type(doc['document_type']?.toString()))+'</h1><p><b>رقم المحضر:</b> '+e(doc['document_number'])+'</p><p><b>التاريخ:</b> '+e(doc['document_date'])+'</p><p><b>الموظف المسلم منه:</b> '+e(doc['employee_from'])+' &nbsp; <b>المستلم:</b> '+e(doc['employee_to'])+'</p><p><b>المسؤول المنفذ:</b> '+e(doc['issued_by'])+'</p><table><thead><tr><th>الجهاز</th><th>رقم الأصل</th><th>الرقم التسلسلي</th><th>الإجراء</th><th>الحالة</th><th>الملحقات</th></tr></thead><tbody>'+body+'</tbody></table><p><b>ملاحظات:</b> '+e(doc['notes'])+'</p><div class="sign"><div>توقيع المسلم: ____________</div><div>توقيع المستلم: ____________</div><div>توقيع المسؤول: ____________</div></div><p>حقوق النشر © 2026 إبراهيم زينب</p></body></html>';
-    final path=await FilePicker.saveFile(dialogTitle:'حفظ محضر العهدة للطباعة',fileName:doc['document_number'].toString()+'.html',type:FileType.custom,allowedExtensions:['html']);
+    final html=buildCustodyPrintableHtml(
+      document:doc,
+      items:rows,
+      documentTypeLabel:_type(doc['document_type']?.toString()),
+    );
+    final path=await FilePicker.saveFile(
+      dialogTitle:'حفظ محضر العهدة للطباعة',
+      fileName:doc['document_number'].toString()+'.html',
+      type:FileType.custom,
+      allowedExtensions:['html'],
+      bytes:html.codeUnits,
+    );
     if(path==null)return;
-    await File(path).writeAsString(html,flush:true);
-    _message('تم حفظ المحضر. افتح ملف HTML ثم اختر طباعة أو Ctrl+P.');
+    // Some desktop platforms return a path without writing the supplied bytes.
+    final output=File(path);
+    if(!await output.exists()||await output.length()==0){
+      await output.writeAsString(html,flush:true);
+    }
+    _message('تم حفظ المحضر. افتح ملف HTML ثم اختر طباعة أو حفظ PDF.');
   }
 
   @override
