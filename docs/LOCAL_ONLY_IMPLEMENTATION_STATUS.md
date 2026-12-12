@@ -4,15 +4,17 @@
 
 الهدف تطبيق Windows محلي بالكامل. قاعدة البيانات التشغيلية SQLite على الجهاز، والمرفقات محلية. لا يحتاج التشغيل إلى Supabase أو Firebase أو API أو اتصال إنترنت.
 
-## آخر بناء آلي ناجح
+## آخر بناء آلي ناجح ومتحقق منه
 
 - الفرع: `feature/local-only-sqlite`
-- آخر بناء Windows كامل تم التحقق منه: commit `5d55ea8ab96ecabcfa4e88c89723de8b311e3a3a`.
-- التشغيل: [GitHub Actions 48995182866](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/48995182866)
-- النتيجة: نجحت الاعتماديات والتحليل والاختبارات وبناء Windows Release والتغليف ورفع artifact.
-- artifact: `asset-flow-windows-desktop-x64` (ID `16626126175`; SHA-256 للأرشيف الداخلي بعد التحقق `6e543455f7c79d7410a1780f65b18ebce9caf0dbcde02fe2506f41206f586eab`).
+- commit: `e6e098edd2751027eef767bbdbf202c875a17b31`.
+- التشغيل: [GitHub Actions 48999770938](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/48999770938).
+- النتيجة: نجاح إعداد Flutter، وحل الاعتماديات، والتحليل الثابت، واختبارات الوحدة والواجهات، وبناء Windows Release مع obfuscation، وإزالة ملفات الرموز، والتغليف والرفع.
+- artifact: `asset-flow-windows-desktop-x64`، ID `16627273324`.
+- SHA-256 لأرشيف GitHub الخارجي: `30303acf70bfad245fe3f201a096f590e40eeb7e08e365f347888a4886e95434`.
+- SHA-256 لحزمة Windows الداخلية بعد تنزيلها وفحصها: `2b598fcf78c905fb29725fb9d15508d446073a62b0dc42edd9ae6cf933934fd0`.
 
-تم تنزيل الحزمة الداخلية وفحصها واختبار سلامة ZIP؛ تحتوي EXE وملفات Flutter وSQLite المطلوبة. هذا البناء يسبق إضافة تشفير النسخ الاحتياطية؛ يجري التحقق من تلك التغييرات في CI لاحق. لا يثبت هذا الاختبار قبول لوحة المفاتيح أو الطباعة على كل جهاز فعلي.
+تم اختبار سلامة ZIP الخارجي والداخلي دون أخطاء. تحتوي الحزمة الداخلية `asset_flow_flutter.exe` و`flutter_windows.dll` و`sqlite3.dll` وملفات Flutter المطلوبة. هذا يثبت نجاح البناء والتغليف وسلامة الأرشيف، ولا يثبت وحده قبول التشغيل والطباعة والماسح على كل جهاز Windows فعلي.
 
 ## الوظائف المحلية المنفذة
 
