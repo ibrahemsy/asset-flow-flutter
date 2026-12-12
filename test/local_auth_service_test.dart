@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:asset_flow_flutter/services/local_auth_service.dart';
 import 'package:asset_flow_flutter/services/local_database.dart';
 
@@ -199,5 +200,62 @@ void main() {
     expect(rows.single['password_hash'], isNot('Never-Store-This-123'));
     expect(rows.single['password_salt'], isNot('Never-Store-This-123'));
     expect(rows.single['password_hash'], isNot(rows.single['password_salt']));
+    expect(rows.single['password_iterations'], 600000);
+  });
+
+  test('legacy v4 password hashes are upgraded after successful login', () async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    final path = '${tempDirectory.path}/test.sqlite3';
+    final legacyDb = await databaseFactory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 4,
+        onCreate: (db, version) async {
+          await db.execute('''
+            CREATE TABLE app_users (
+              id TEXT PRIMARY KEY,
+              username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+              display_name TEXT NOT NULL,
+              password_hash TEXT NOT NULL,
+              password_salt TEXT NOT NULL,
+              role TEXT NOT NULL,
+              is_active INTEGER NOT NULL DEFAULT 1,
+              must_change_password INTEGER NOT NULL DEFAULT 0,
+              failed_login_attempts INTEGER NOT NULL DEFAULT 0,
+              locked_until TEXT,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+          ''');
+          await db.insert('app_users', {
+            'id': 'legacy-user',
+            'username': 'legacy.admin',
+            'display_name': 'Legacy Administrator',
+            'password_hash': 'VrPvgeaHoi7o2o4kiCjPBce/KF9xsOpgt8pYa9WrMjg=',
+            'password_salt': 'AAECAwQFBgcICQoLDA0ODw==',
+            'role': 'director',
+            'is_active': 1,
+            'must_change_password': 0,
+            'failed_login_attempts': 0,
+            'locked_until': null,
+            'created_at': DateTime.now().toUtc().toIso8601String(),
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          });
+        },
+      ),
+    );
+    await legacyDb.close();
+
+    final signedIn = await auth.signIn('legacy.admin', 'Legacy-Password-123');
+    expect(signedIn, isNotNull);
+    final rows = await (await database.database).query(
+      'app_users',
+      where: 'id = ?',
+      whereArgs: ['legacy-user'],
+    );
+    expect(rows.single['password_iterations'], 600000);
+    expect(rows.single['password_hash'], isNot('VrPvgeaHoi7o2o4kiCjPBce/KF9xsOpgt8pYa9WrMjg='));
+    expect(await auth.signIn('legacy.admin', 'Legacy-Password-123'), isNotNull);
   });
 }
