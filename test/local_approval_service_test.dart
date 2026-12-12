@@ -199,4 +199,42 @@ void main() {
       throwsArgumentError,
     );
   });
+  test('approved deletion fails closed for a non-available device with no assignee', () async {
+    final db = await database.database;
+    await db.insert('devices', {
+      'id': 'legacy-custody-device',
+      'name': 'Legacy custody device',
+      'status': 'بعهدة موظف',
+      'assigned_employee': null,
+      'data_json': '{}',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    final id = await approvals.submit(
+      actorId: technician.id,
+      actorUsername: technician.username,
+      table: 'devices',
+      action: 'delete',
+      entityId: 'legacy-custody-device',
+    );
+
+    await expectLater(
+      approvals.review(
+        requestId: id,
+        administratorId: admin.id,
+        administratorUsername: admin.username,
+        approve: true,
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    expect(
+      await db.query('devices', where: 'id = ?', whereArgs: ['legacy-custody-device']),
+      isNotEmpty,
+    );
+    expect(
+      (await db.query('pending_requests', where: 'id = ?', whereArgs: [id])).single['status'],
+      'pending',
+    );
+  });
 }
