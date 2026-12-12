@@ -26,6 +26,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   final _backup = LocalBackupService();
   final _attachments = LocalAttachmentService();
   final _uuid = const Uuid();
+  final _deviceSearchController = TextEditingController();
+  final _deviceSearchFocus = FocusNode(debugLabel: 'USB barcode search');
   int _tab = 0;
   bool _loading = true;
   String? _error;
@@ -35,6 +37,12 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
 
   @override
   void initState() { super.initState(); _reload(); }
+  @override
+  void dispose() {
+    _deviceSearchController.dispose();
+    _deviceSearchFocus.dispose();
+    super.dispose();
+  }
   Future<void> _reload() async {
     setState(() { _loading = true; _error = null; });
     try {
@@ -542,10 +550,48 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     }
   }
   Widget _stat(String label,int count,IconData icon)=>SizedBox(width:210,child:Card(child:Padding(padding:const EdgeInsets.all(18),child:Row(children:[Icon(icon,size:30),const SizedBox(width:12),Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('$count',style:Theme.of(context).textTheme.headlineMedium),Text(label)])]))));
-  Widget _list(String title,List<Map<String,Object?>> rows,{required String table,bool editable=false})=>Column(children:[
-    Padding(padding:const EdgeInsets.all(20),child:Row(children:[Expanded(child:Text(title,style:Theme.of(context).textTheme.headlineSmall)),if(editable)Text('${rows.length} سجل')])),
-    Expanded(child:rows.isEmpty?const Center(child:Text('لا توجد سجلات بعد.')):ListView.separated(itemCount:rows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
-      final r=rows[i];
+  Widget _list(String title,List<Map<String,Object?>> rows,{required String table,bool editable=false}) {
+    final query = table == 'devices' ? _deviceSearchController.text.trim().toLowerCase() : '';
+    final visibleRows = query.isEmpty ? rows : rows.where((row) {
+      final fields = [
+        row['name'], row['asset_number'], row['barcode'], row['serial_number'],
+        row['category'], row['location'], row['assigned_employee'], row['status'],
+      ];
+      return fields.any((value) => value?.toString().toLowerCase().contains(query) ?? false);
+    }).toList();
+    return Column(children:[
+    Padding(padding:const EdgeInsets.fromLTRB(20,20,20,12),child:Row(children:[Expanded(child:Text(title,style:Theme.of(context).textTheme.headlineSmall)),if(editable)Text('${rows.length} سجل')])),
+    if(table=='devices')
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20,0,20,12),
+        child: Row(children:[
+          Expanded(child:TextField(
+            controller:_deviceSearchController,
+            focusNode:_deviceSearchFocus,
+            textInputAction:TextInputAction.search,
+            onChanged:(_)=>setState((){}),
+            decoration:InputDecoration(
+              labelText:'بحث أو مسح باركود الأصل',
+              hintText:'امسح الرمز بقارئ USB أو اكتب الاسم / الرقم التسلسلي',
+              prefixIcon:const Icon(Icons.qr_code_scanner),
+              suffixIcon:IconButton(
+                tooltip:'مسح البحث',
+                onPressed:()=>setState(()=>_deviceSearchController.clear()),
+                icon:const Icon(Icons.clear),
+              ),
+              border:const OutlineInputBorder(),
+            ),
+          )),
+          const SizedBox(width:8),
+          IconButton.filledTonal(
+            tooltip:'تفعيل حقل قارئ الباركود USB',
+            onPressed:()=>_deviceSearchFocus.requestFocus(),
+            icon:const Icon(Icons.center_focus_strong),
+          ),
+        ]),
+      ),
+    Expanded(child:visibleRows.isEmpty?Center(child:Text(query.isEmpty?'لا توجد سجلات بعد.':'لا توجد أصول تطابق البحث أو الباركود.')):ListView.separated(itemCount:visibleRows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
+      final r=visibleRows[i];
       final name=table=='pending_requests'?'${r['request_type']??'طلب'} — ${r['entity_type']??'سجل'}':r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??r['action']??'سجل';
       final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
       return ListTile(
@@ -605,4 +651,4 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       );
     })),
   ]);
-}
+  }
