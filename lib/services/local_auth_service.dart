@@ -33,7 +33,8 @@ class LocalAuthService {
       : _database = database ?? LocalDatabase.instance;
 
   final LocalDatabase _database;
-  static const int _iterations = 120000;
+  static const int _iterations = 600000;
+  static const int _legacyIterations = 120000;
   static const int _saltLength = 16;
   static const int _keyLength = 32;
   static const _uuid = Uuid();
@@ -112,7 +113,18 @@ class LocalAuthService {
     final row = rows.first;
     final salt = base64Decode(row['password_salt'] as String);
     final expected = base64Decode(row['password_hash'] as String);
-    final passwordMatches = _constantTimeEquals(expected, _pbkdf2(password, salt));
+    final storedIterations = (row['password_iterations'] as int? ?? _legacyIterations)
+        .clamp(_legacyIterations, _iterations);
+    final passwordMatches = _constantTimeEquals(
+      expected,
+      _pbkdf2(password, salt, iterations: storedIterations),
+    );
+    final upgradedSalt = passwordMatches && storedIterations < _iterations
+        ? _randomBytes(_saltLength)
+        : null;
+    final upgradedHash = upgradedSalt == null
+        ? null
+        : base64Encode(_pbkdf2(password, upgradedSalt));
 
     // Re-read credentials and account state inside the write transaction.
     // This prevents a password reset/deactivation racing with an already
@@ -126,6 +138,7 @@ class LocalAuthService {
           'role',
           'password_hash',
           'password_salt',
+          'password_iterations',
           'failed_login_attempts',
           'locked_until',
           'is_active',
@@ -143,7 +156,8 @@ class LocalAuthService {
       // Credentials may have changed after the initial PBKDF2 calculation.
       // Require an exact credential snapshot match before accepting it.
       if (current['password_hash'] != row['password_hash'] ||
-          current['password_salt'] != row['password_salt']) {
+          current['password_salt'] != row['password_salt'] ||
+          current['password_iterations'] != row['password_iterations']) {
         return null;
       }
 
@@ -161,9 +175,20 @@ class LocalAuthService {
         return null;
       }
 
+      final successfulUpdate = <String, Object?>{
+        'failed_login_attempts': 0,
+        'locked_until': null,
+      };
+      if (upgradedSalt != null && upgradedHash != null) {
+        successfulUpdate.addAll({
+          'password_salt': base64Encode(upgradedSalt),
+          'password_hash': upgradedHash,
+          'password_iterations': _iterations,
+        });
+      }
       await txn.update(
         'app_users',
-        {'failed_login_attempts': 0, 'locked_until': null},
+        successfulUpdate,
         where: 'id = ?',
         whereArgs: [row['id']],
       );
@@ -266,6 +291,7 @@ class LocalAuthService {
       await txn.update('app_users', {
         'password_salt': base64Encode(salt),
         'password_hash': base64Encode(_pbkdf2(newPassword, salt)),
+        'password_iterations': _iterations,
         'must_change_password': 1,
         'failed_login_attempts': 0,
         'locked_until': null,
@@ -324,7 +350,12 @@ class LocalAuthService {
       final row = rows.first;
       final salt = base64Decode(row['password_salt'] as String);
       final expected = base64Decode(row['password_hash'] as String);
-      if (!_constantTimeEquals(expected, _pbkdf2(currentPassword, salt))) {
+      final storedIterations = (row['password_iterations'] as int? ?? _legacyIterations)
+          .clamp(_legacyIterations, _iterations);
+      if (!_constantTimeEquals(
+        expected,
+        _pbkdf2(currentPassword, salt, iterations: storedIterations),
+      )) {
         throw StateError('كلمة المرور الحالية غير صحيحة.');
       }
       final newSalt = _randomBytes(_saltLength);
@@ -333,6 +364,7 @@ class LocalAuthService {
         {
           'password_salt': base64Encode(newSalt),
           'password_hash': base64Encode(_pbkdf2(newPassword, newSalt)),
+          'password_iterations': _iterations,
           'must_change_password': 0,
           'failed_login_attempts': 0,
           'locked_until': null,
@@ -361,6 +393,7 @@ class LocalAuthService {
       'display_name': displayName,
       'password_hash': base64Encode(_pbkdf2(password, salt)),
       'password_salt': base64Encode(salt),
+      'password_iterations': _iterations,
       'role': role,
       'is_active': 1,
       'must_change_password': 0,
@@ -400,14 +433,19 @@ class LocalAuthService {
     return List<int>.generate(length, (_) => random.nextInt(256));
   }
 
-  /// PBKDF2-HMAC-SHA256 (RFC 8018), 120k iterations.
-  Uint8List _pbkdf2(String password, List<int> salt) {
+  /// PBKDF2-HMAC-SHA256 (RFC 8018), 600k iterations for new credentials.
+  /// The stored per-user work factor preserves verification of legacy hashes.
+  Uint8List _pbkdf2(
+    String password,
+    List<int> salt, {
+    int iterations = _iterations,
+  }) {
     final hmac = Hmac(sha256, utf8.encode(password));
     final block = Uint8List(salt.length + 4)..setRange(0, salt.length, salt);
     block[salt.length + 3] = 1;
     var u = hmac.convert(block).bytes;
     final result = Uint8List.fromList(u);
-    for (var i = 1; i < _iterations; i++) {
+    for (var i = 1; i < iterations; i++) {
       u = hmac.convert(u).bytes;
       for (var j = 0; j < result.length; j++) {
         result[j] ^= u[j];
