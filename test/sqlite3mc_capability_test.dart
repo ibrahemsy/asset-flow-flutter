@@ -45,10 +45,10 @@ void main() {
         ),
       );
 
-      final version = await plain.rawQuery(
-        'SELECT sqlite3mc_version() AS version',
-      );
-      expect(version.single['version'], isNotEmpty);
+      // Upstream SQLite returns no row for this pragma. A non-empty result
+      // proves that the encryption-capable SQLite3MC build is loaded.
+      final cipher = await plain.rawQuery('PRAGMA cipher');
+      expect(cipher, isNotEmpty);
 
       await plain.execute('PRAGMA journal_mode = DELETE');
       await plain.execute("PRAGMA hexrekey = '$key'");
