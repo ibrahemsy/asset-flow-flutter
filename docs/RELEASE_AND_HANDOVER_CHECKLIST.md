@@ -5,8 +5,9 @@
 - [x] اختبارات الوحدة والواجهات على Windows وAndroid.
 - [x] بناء Windows Release x64 وتجميع ZIP ورفع Artifact.
 - [x] بناء Android Release APK ورفع Artifact.
-- [x] تشغيل CI رقم [991](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49021358671) بنجاح على commit `adf4226284aa5139e88b9e233443eaca3d89e106`.
-- [x] تحديث دليل التشغيل وحالة التنفيذ وروابط البناء وبصمات الحزم.
+- [x] نجاح [GitHub Actions run #998](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49022740356) على commit `003d757b61043b58f5ae3a265d22ab5b898d1af4`.
+- [x] Windows artifact `asset-flow-windows-desktop-x64`، الحجم 12,981,572 بايت، SHA-256: `129d1c4a064162eac84c8e02de3a47de85be2804b8ad839183430b757e31b584`.
+- [x] Android artifact `asset-flow-android-local-apk`، الحجم 36,231,189 بايت، SHA-256: `da807d24fcb54dfe5b154c2ee6796f9e623f759f61fd8ccb7707154c9cc6a40c`.
 - [ ] إنشاء GitHub Release دائم وحفظ ملفات التوزيع خارج مدة صلاحية Artifacts.
 
 ## اختبارات قبول ميداني قبل الإنتاج
