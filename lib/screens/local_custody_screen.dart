@@ -34,14 +34,14 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
       title:Text(_type(type)),
       content:SizedBox(width:590,height:550,child:Column(children:[
-        if(type=='return'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:from,decoration:const InputDecoration(labelText:'اسم الموظف الحالي',border:OutlineInputBorder()))),
+        if(type=='return'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:from,onChanged:(_)=>setLocal(()=>{}),decoration:const InputDecoration(labelText:'اسم الموظف الحالي',border:OutlineInputBorder()))),
         if(type=='handover'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:to,decoration:const InputDecoration(labelText:'اسم الموظف المستلم',border:OutlineInputBorder()))),
         if(type=='handover'||type=='return')Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:accessories,decoration:InputDecoration(labelText:type=='handover'?'الملحقات المسلّمة':'الملحقات المُعادة',border:const OutlineInputBorder()))),
         if(type=='return')Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButtonFormField<String>(value:condition,decoration:const InputDecoration(labelText:'حالة الجهاز عند الإرجاع',border:OutlineInputBorder()),items:['سليم','يحتاج فحص','متضرر'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??'سليم'))),
         Align(alignment:Alignment.centerRight,child:Text('الأجهزة المختارة: '+selected.length.toString())),
         Expanded(child:options.isEmpty?const Center(child:Text('لا توجد أجهزة متاحة.')):ListView.builder(itemCount:options.length,itemBuilder:(_,i){
           final d=options[i],id=d['id'].toString(),assigned=d['assigned_employee']?.toString()??'';
-          final eligible=type=='handover'||(assigned.trim().isNotEmpty&&(type!='return'||from.text.trim().isEmpty||assigned==from.text.trim()));
+          final eligible=type=='handover'||(assigned.trim().isNotEmpty&&((type!='return'&&type!='transfer')||from.text.trim().isEmpty||assigned==from.text.trim()));
           return CheckboxListTile(value:selected.contains(id),onChanged:eligible?(v)=>setLocal(()=>v==true?selected.add(id):selected.remove(id)):null,
             title:Text(d['name']?.toString()??'جهاز'),
             subtitle:Text((d['asset_number']??'بلا رقم').toString()+' • '+(assigned.isEmpty?'متاح':'بعهدة '+assigned)),dense:true);
