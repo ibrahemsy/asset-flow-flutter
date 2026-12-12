@@ -22,6 +22,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Install unzip for Flutter SDK extraction
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          choco install unzip -y --no-progress
+          $unzip = Get-Command unzip -ErrorAction Stop
+          Add-Content -Path $env:GITHUB_PATH -Value (Split-Path $unzip.Source)
+          & $unzip.Source -v
+
       - name: Set up Flutter
         timeout-minutes: 12
         uses: flutter-actions/setup-flutter@v4
