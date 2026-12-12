@@ -9,7 +9,7 @@
 - [x] بناء Windows Release مع obfuscation.
 - [x] إنشاء ZIP ورفعه كـ GitHub Actions artifact.
 
-آخر بناء Windows كامل ناجح قبل إضافة تشفير النسخ: [GitHub Actions run 48995182866](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/48995182866) على commit `5d55ea8ab96ecabcfa4e88c89723de8b311e3a3a`. تغييرات التشفير والاختبارات الجديدة قيد إعادة التحقق في CI.
+آخر بناء Windows كامل ناجح ومتحقق منه بعد إضافة تشفير النسخ وتصحيح دليلها: [GitHub Actions run 48999770938](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/48999770938) على commit `e6e098edd2751027eef767bbdbf202c875a17b31`. نجحت جميع خطوات CI بما فيها التحليل والاختبارات وبناء Release والتغليف ورفع artifact (ID `16627273324`). SHA-256 لحزمة Windows الداخلية: `2b598fcf78c905fb29725fb9d15508d446073a62b0dc42edd9ae6cf933934fd0`. تم اختبار سلامة ZIP، لكن ذلك لا يغني عن اختبارات القبول اليدوي أدناه.
 
 ## قبول يدوي مطلوب قبل اعتماد الإنتاج
 
