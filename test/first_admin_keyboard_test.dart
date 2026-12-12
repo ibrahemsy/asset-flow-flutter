@@ -26,4 +26,15 @@ void main() {
     expect(tester.widget<TextFormField>(fields.at(2)).controller!.text,'StrongPass123!');
     expect(tester.widget<TextFormField>(fields.at(3)).controller!.text,'StrongPass123!');
   });
+  testWidgets('tapping each first-admin field explicitly restores its focus', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: LocalFirstAdminScreen(onCreated: (_) {})));
+    final fields = find.byType(TextFormField);
+    for (var index = 0; index < 4; index++) {
+      await tester.tap(fields.at(index));
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus, isNotNull);
+      expect(FocusManager.instance.primaryFocus!.hasFocus, isTrue);
+    }
+  });
+
 }
