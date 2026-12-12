@@ -114,7 +114,7 @@ class LocalAuthService {
     final salt = base64Decode(row['password_salt'] as String);
     final expected = base64Decode(row['password_hash'] as String);
     final storedIterations = (row['password_iterations'] as int? ?? _legacyIterations)
-        .clamp(_legacyIterations, _iterations);
+        .clamp(_legacyIterations, _iterations).toInt();
     final passwordMatches = _constantTimeEquals(
       expected,
       _pbkdf2(password, salt, iterations: storedIterations),
