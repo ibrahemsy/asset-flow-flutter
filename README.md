@@ -35,7 +35,7 @@
 
 الفرع: `feature/local-only-sqlite`
 
-آخر بناء Windows كامل تم التحقق منه: commit `e6e098edd2751027eef767bbdbf202c875a17b31`، [نجاح التحليل والاختبارات وبناء Windows ورفع الحزمة في GitHub Actions](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/48999770938). artifact ID: `16627273324`. SHA-256 لحزمة Windows الداخلية: `2b598fcf78c905fb29725fb9d15508d446073a62b0dc42edd9ae6cf933934fd0`. تم فحص سلامة أرشيف ZIP ومحتوياته؛ اختبارات التشغيل والطباعة والماسح على أجهزة Windows الفعلية تبقى ضمن قبول المستخدم الميداني.
+آخر بناء Windows كامل تم التحقق منه: commit `3fe3fa8e1beb9b9c7cafad7502322001a45ec2b9`، [نجاح التحليل والاختبارات وبناء Windows ورفع الحزمة في GitHub Actions](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49001059561). artifact ID: `16627273324`. SHA-256 لحزمة Windows الداخلية: `2b598fcf78c905fb29725fb9d15508d446073a62b0dc42edd9ae6cf933934fd0`. تم فحص سلامة أرشيف ZIP ومحتوياته؛ اختبارات التشغيل والطباعة والماسح على أجهزة Windows الفعلية تبقى ضمن قبول المستخدم الميداني.
 
 ملف التوزيع هو Windows x64 محمول؛ استخرج ZIP كاملاً وشغّل `asset_flow_flutter.exe`. لا تنقل EXE وحده ولا تشغله من داخل ZIP. البناء الناجح لا يغني عن اختبار القبول على جهاز Windows فعلي.
 
