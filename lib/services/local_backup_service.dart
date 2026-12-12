@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 
@@ -143,10 +145,48 @@ class LocalBackupService {
           throw const FormatException('فشل فحص سلامة قاعدة البيانات.');
         }
         final tables = await validationDb.rawQuery(
-          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'app_users'",
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN "
+          "('app_users','devices')",
         );
-        if (tables.isEmpty) {
-          throw const FormatException('قاعدة البيانات لا تخص Asset Flow.');
+        if (tables.length != 2) {
+          throw const FormatException('قاعدة البيانات لا تخص Asset Flow أو أنها غير مكتملة.');
+        }
+
+        // Verify every indexed attachment before replacing any live files.
+        // This detects missing, truncated, or modified files in a backup.
+        final attachmentTable = await validationDb.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'attachments'",
+        );
+        if (attachmentTable.isNotEmpty) {
+          final attachmentRows = await validationDb.query(
+            'attachments',
+            columns: ['relative_path', 'size_bytes', 'sha256'],
+          );
+          for (final row in attachmentRows) {
+            final relative = (row['relative_path'] as String?)
+                ?.replaceAll(String.fromCharCode(92), '/');
+            if (relative == null ||
+                !relative.startsWith('attachments/') ||
+                relative.split('/').any((part) => part.isEmpty || part == '.' || part == '..')) {
+              throw const FormatException('تحتوي قاعدة البيانات على مسار مرفق غير آمن.');
+            }
+            final attachmentPath = p.normalize(p.join(staging.path, relative));
+            if (!p.isWithin(staging.path, attachmentPath)) {
+              throw const FormatException('مسار مرفق خارج مجلد الاستعادة.');
+            }
+            final attachmentFile = File(attachmentPath);
+            if (!await attachmentFile.exists()) {
+              throw const FormatException('توجد مرفقات مفقودة في النسخة الاحتياطية.');
+            }
+            final stat = await attachmentFile.stat();
+            if (stat.size != row['size_bytes']) {
+              throw const FormatException('حجم أحد المرفقات لا يطابق سجل قاعدة البيانات.');
+            }
+            final digest = sha256.convert(await attachmentFile.readAsBytes()).toString();
+            if (digest != row['sha256']) {
+              throw const FormatException('فشل التحقق من سلامة أحد المرفقات.');
+            }
+          }
         }
       } finally {
         await validationDb?.close();
