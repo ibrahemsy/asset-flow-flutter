@@ -652,3 +652,4 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     })),
   ]);
   }
+}
