@@ -35,14 +35,14 @@ void main() {
       expect(first, hasLength(64));
       expect(RegExp(r'^[0-9a-f]{64}$').hasMatch(first), isTrue);
       expect(second, first);
-      expect(await store.readKeyForOpen(), first);
+      expect(await store.readKeyCandidatesForOpen(), [first, null]);
     });
 
     test('promotes a pending key only after caller validates database', () async {
       final key = await store.stageNewKey();
       await store.promotePendingKey();
 
-      expect(await store.readKeyForOpen(), key);
+      expect(await store.readKeyCandidatesForOpen(), [key, null]);
       expect(backend.values.containsKey('asset_flow.database_key.v1'), isTrue);
       expect(backend.values.containsKey('asset_flow.database_key.pending.v1'), isFalse);
     });
@@ -64,7 +64,7 @@ void main() {
 
       expect(await store.readActiveKey(), active);
       expect(await store.readPendingKey(), pending);
-      expect(await store.readKeyForOpen(), pending);
+      expect(await store.readKeyCandidatesForOpen(), [pending, active, null]);
     });
 
     test('stages a fresh key while retaining the active key for rollback', () async {
@@ -83,8 +83,12 @@ void main() {
       backend.values['asset_flow.database_key.pending.v1'] = List.filled(32, '11').join();
       await store.replaceActiveKey(List.filled(32, 'ab').join());
 
-      expect(await store.readKeyForOpen(), List.filled(32, 'ab').join());
+      expect(await store.readKeyCandidatesForOpen(), [List.filled(32, 'ab').join(), null]);
       expect(backend.values.containsKey('asset_flow.database_key.pending.v1'), isFalse);
+    });
+
+    test('offers plaintext fallback when no key has been provisioned', () async {
+      expect(await store.readKeyCandidatesForOpen(), [null]);
     });
 
     test('cannot promote without a staged key', () async {
