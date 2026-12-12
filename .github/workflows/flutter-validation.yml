@@ -8,8 +8,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: local-validation-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  group: local-validation-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
