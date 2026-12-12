@@ -94,8 +94,9 @@ void main() {
         final wrongKey = await databaseFactory.openDatabase(
           databasePath,
           options: OpenDatabaseOptions(
+            version: 1,
             onConfigure: (db) async {
-              await db.execute("PRAGMA hexkey = '${'00' * 32}'");
+              await db.execute("PRAGMA hexkey = '${List.filled(32, '00').join()}'");
             },
           ),
         );
