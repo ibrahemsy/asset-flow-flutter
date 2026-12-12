@@ -32,7 +32,8 @@ extensions.configure<ApplicationExtension> {
 
     defaultConfig {
         applicationId = "com.ibrahemsy.asset_flow_flutter"
-        minSdk = flutter.minSdkVersion
+        // flutter_secure_storage 10.x requires Android API 23 or newer.
+        minSdk = maxOf(flutter.minSdkVersion, 23)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
