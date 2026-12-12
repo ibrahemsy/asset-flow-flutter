@@ -35,7 +35,8 @@ class LocalCustodyService {
       actorId:actorId,actorUsername:actorUsername,notes:notes);
 
   Future<String> replaceDevice({required String employee,required String oldDeviceId,
-    required String newDeviceId,required String actorId,required String actorUsername,String notes=''}) async {
+    required String newDeviceId,required String actorId,required String actorUsername,String condition='سليم',String notes=''}) async {
+    if(!{'سليم','يحتاج فحص','متضرر'}.contains(condition)) throw ArgumentError('حالة الجهاز عند الاستبدال غير صالحة.');
     if(oldDeviceId==newDeviceId) throw ArgumentError('يجب اختيار جهازين مختلفين للاستبدال.');
     final normalizedEmployee = employee.trim();
     if(normalizedEmployee.isEmpty) throw ArgumentError('اسم الموظف مطلوب لإجراء الاستبدال.');
@@ -49,11 +50,12 @@ class LocalCustodyService {
         'employee_from':normalizedEmployee,'employee_to':normalizedEmployee,'document_date':now,'status':'completed',
         'notes':notes,'issued_by':actorUsername,'received_by':normalizedEmployee,
         'data_json':jsonEncode({'operation':'replacement'}),'created_at':now});
-      await _item(txn,docId,oldD,'returned','جهاز مستبدل','',notes);
+      await _item(txn,docId,oldD,'returned',condition,'',notes);
       await _item(txn,docId,newD,'handed_over','جهاز بديل','',notes);
-      await txn.update('devices',{'assigned_employee':null,'status':'متاح','updated_at':now},where:'id=?',whereArgs:[oldDeviceId]);
+      final returnedStatus = condition == 'سليم' ? 'متاح' : condition;
+      await txn.update('devices',{'assigned_employee':null,'status':returnedStatus,'updated_at':now},where:'id=?',whereArgs:[oldDeviceId]);
       await txn.update('devices',{'assigned_employee':normalizedEmployee,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[newDeviceId]);
-      await _movement(txn,oldDeviceId,'replacement_return',now,number,actorId,actorUsername,{'employee':normalizedEmployee,'replacement_device_id':newDeviceId});
+      await _movement(txn,oldDeviceId,'replacement_return',now,number,actorId,actorUsername,{'employee':normalizedEmployee,'replacement_device_id':newDeviceId,'condition':condition});
       await _movement(txn,newDeviceId,'replacement_handover',now,number,actorId,actorUsername,{'employee':normalizedEmployee,'replaced_device_id':oldDeviceId});
       return number;
     });
