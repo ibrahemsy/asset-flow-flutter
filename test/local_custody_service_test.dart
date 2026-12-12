@@ -160,7 +160,8 @@ void main() {
       network.assignDevice(switchId:'switch-1',portNumber:2,deviceId:'available-1',actorId:director.id,username:director.username),
       throwsA(isA<StateError>()),
     );
-    expect(await network.assignments(),hasLength(1));
+    expect(await network.assignments(),hasLength(4));
+    expect((await network.assignments()).where((row)=>row['device_id']!=null),hasLength(1));
   });
 
 }
