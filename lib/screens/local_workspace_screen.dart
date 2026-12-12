@@ -44,6 +44,83 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     finally { if(mounted) setState(()=>_loading=false); }
   }
   void _msg(String s) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s))); }
+  Future<String?> _backupPasswordDialog({required bool confirm}) async {
+    final password = TextEditingController();
+    final repeated = TextEditingController();
+    String? error;
+    final result = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(confirm ? 'حماية النسخة الاحتياطية' : 'كلمة مرور النسخة الاحتياطية'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(confirm
+                    ? 'اختر كلمة مرور قوية من 12 محرفاً على الأقل. ستحتاج إليها عند استعادة النسخة، ولا يمكن استرجاعها إذا فقدتها.'
+                    : 'أدخل كلمة مرور النسخة المشفرة. إذا كنت تستعيد نسخة ZIP قديمة غير مشفرة فاترك الحقل فارغاً.'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: password,
+                  obscureText: true,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'كلمة المرور',
+                    border: OutlineInputBorder(),
+                  ),
+                  onSubmitted: (_) {
+                    if (!confirm) Navigator.pop(ctx, password.text);
+                  },
+                ),
+                if (confirm) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: repeated,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'تأكيد كلمة المرور',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+                if (error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(error!, style: const TextStyle(color: Colors.red)),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (confirm && password.text.length < 12) {
+                  setLocal(() => error = 'كلمة المرور يجب ألا تقل عن 12 محرفاً.');
+                  return;
+                }
+                if (confirm && password.text != repeated.text) {
+                  setLocal(() => error = 'كلمتا المرور غير متطابقتين.');
+                  return;
+                }
+                Navigator.pop(ctx, password.text);
+              },
+              child: Text(confirm ? 'تشفير وحفظ' : 'متابعة'),
+            ),
+          ],
+        ),
+      ),
+    );
+    password.dispose();
+    repeated.dispose();
+    return result;
+  }
+
   Future<void> _requestNewRecord() async {
     const tables=<String,String>{
       'devices':'الأصول والأجهزة',
@@ -351,20 +428,13 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         PopupMenuButton<String>(onSelected:(v)async{
           if(v=='logout')widget.onLogout();
           if(v=='backup'){
-            final confirmed=await showDialog<bool>(
-              context:context,
-              builder:(ctx)=>AlertDialog(
-                title:const Text('تنبيه حماية النسخة الاحتياطية'),
-                content:const Text('النسخة الاحتياطية الحالية تحتوي قاعدة SQLite والمرفقات داخل ZIP دون تشفير. احفظها فقط في قرص أو مجلد موثوق ومحمي، ولا ترسلها أو ترفعها إلى خدمة عامة. هل تريد المتابعة؟'),
-                actions:[
-                  TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
-                  FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('متابعة')),
-                ],
-              ),
-            );
-            if(confirmed==true){
-              try{final path=await _backup.exportDatabase();if(path!=null)_msg('تم حفظ النسخة الاحتياطية: $path');}
-              catch(e){_msg('فشل النسخ الاحتياطي: $e');}
+            final password = await _backupPasswordDialog(confirm: true);
+            if(password == null)return;
+            try {
+              final path = await _backup.exportDatabase(password: password);
+              if(path != null) _msg('تم حفظ النسخة الاحتياطية المشفرة: $path');
+            } catch(e) {
+              _msg('فشل النسخ الاحتياطي: $e');
             }
           }
           if(v=='restore'){
@@ -380,8 +450,10 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
               ),
             );
             if(confirmed!=true)return;
+            final password = await _backupPasswordDialog(confirm: false);
+            if(password == null)return;
             try{
-              final restored=await _backup.restoreDatabase();
+              final restored=await _backup.restoreDatabase(password: password);
               if(restored&&mounted){
                 await showDialog<void>(
                   context:context,
