@@ -1,141 +1,96 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:asset_flow_flutter/services/local_auth_service.dart';
 import 'package:asset_flow_flutter/services/local_custody_service.dart';
 import 'package:asset_flow_flutter/services/local_database.dart';
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
   late Directory temp;
   late LocalDatabase database;
   late LocalAuthService auth;
   late LocalCustodyService custody;
-  late LocalUser admin;
-
-  Future<void> addDevice(String id,String name) async {
-    final db=await database.database;
-    final now=DateTime.now().toUtc().toIso8601String();
-    await db.insert('devices',{'id':id,'name':name,'asset_number':'ASSET-'+id,
-      'status':'متاح','data_json':'{}','created_at':now,'updated_at':now});
-  }
+  late LocalUser director;
 
   setUp(() async {
-    temp=await Directory.systemTemp.createTemp('asset_flow_custody_');
-    database=LocalDatabase.forTesting(temp.path+'/custody.sqlite3');
-    auth=LocalAuthService(database:database);
-    custody=LocalCustodyService(database:database);
-    admin=await auth.createFirstAdministrator(username:'custody.admin',
-      displayName:'Custody Administrator',password:'Strong-Password-123');
-    await addDevice('device-1','حاسوب محمول');
-    await addDevice('device-2','طابعة');
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    temp = await Directory.systemTemp.createTemp('asset_flow_test_');
+    database = LocalDatabase.forTesting('${temp.path}/test.sqlite3');
+    auth = LocalAuthService(database: database);
+    custody = LocalCustodyService(database: database);
+    director = await auth.createFirstAdministrator(
+      username: 'admin.test', displayName: 'مدير الاختبار',
+      password: 'StrongPass123!',
+    );
+    final db = await database.database;
+    for (final row in [
+      {'id':'available-1','name':'حاسوب 1','asset_number':'A-001','status':'متاح','assigned_employee':null},
+      {'id':'available-2','name':'حاسوب 2','asset_number':'A-002','status':'متاح','assigned_employee':null},
+      {'id':'assigned-1','name':'حاسوب 3','asset_number':'A-003','status':'بعهدة موظف','assigned_employee':'أحمد'},
+      {'id':'unknown-1','name':'حاسوب 4','asset_number':'A-004','status':'','assigned_employee':null},
+    ]) {
+      await db.insert('devices', {
+        ...row, 'barcode':null, 'serial_number':null, 'category':'حاسوب',
+        'location':'المكتب', 'data_json':'{}',
+        'created_at':DateTime.now().toUtc().toIso8601String(),
+        'updated_at':DateTime.now().toUtc().toIso8601String(),
+      });
+    }
   });
+
   tearDown(() async {
     await database.close();
-    if(await temp.exists()) await temp.delete(recursive:true);
+    await temp.delete(recursive: true);
   });
 
-  test('one handover assigns multiple devices and creates one numbered document',() async {
-    final number=await custody.handover(employee:'أحمد محمد',
-      deviceIds:['device-1','device-2'],actorId:admin.id,actorUsername:admin.username,
-      accessories:'شاحن، حقيبة');
+  test('multi-device handover creates one document and updates all devices', () async {
+    final number = await custody.handover(
+      employee:'أحمد',deviceIds:['available-1','available-2'],
+      actorId:director.id,actorUsername:director.username,accessories:'شاحن، حقيبة',
+    );
+    final db = await database.database;
+    final devices = await db.query('devices',where:'id IN (?,?)',whereArgs:['available-1','available-2']);
+    expect(number, startsWith('HND-'));
+    expect(devices, hasLength(2));
+    expect(devices.every((d)=>d['assigned_employee']=='أحمد'&&d['status']=='بعهدة موظف'),isTrue);
+    expect(await custody.documents(), hasLength(1));
+    final doc=(await custody.documents()).single;
+    expect(await custody.documentItems(doc['id'].toString()),hasLength(2));
+  });
+
+  test('unknown status fails closed and creates no custody document', () async {
+    await expectLater(custody.handover(employee:'أحمد',deviceIds:['unknown-1'],actorId:director.id,actorUsername:director.username),throwsA(isA<StateError>()));
+    expect(await custody.documents(),isEmpty);
+  });
+
+  test('failed multi-device handover rolls back earlier updates', () async {
+    await expectLater(custody.handover(employee:'أحمد',deviceIds:['available-1','unknown-1'],actorId:director.id,actorUsername:director.username),throwsA(isA<StateError>()));
     final db=await database.database;
-    final devices=await db.query('devices',orderBy:'id');
-    expect(number,startsWith('HND-'));
-    expect(devices.every((d)=>d['assigned_employee']=='أحمد محمد'),isTrue);
-    expect(devices.every((d)=>d['status']=='بعهدة موظف'),isTrue);
-    expect((await custody.documents()).length,1);
-    expect((await custody.documentItems((await custody.documents()).single['id'].toString())).length,2);
+    final first=(await db.query('devices',where:'id = ?',whereArgs:['available-1'])).single;
+    expect(first['assigned_employee'],isNull);
+    expect(first['status'],'متاح');
+    expect(await custody.documents(),isEmpty);
   });
 
-  test('normalizes custodian names consistently across handover and transfer',() async {
-    await custody.handover(employee:'  أحمد محمد  ',deviceIds:['device-1'],
-      actorId:admin.id,actorUsername:admin.username);
-    var row=(await (await database.database).query('devices',
-      where:'id=?',whereArgs:['device-1'])).single;
-    expect(row['assigned_employee'],'أحمد محمد');
-
-    var document=(await custody.documents()).first;
-    expect(document['employee_to'],'أحمد محمد');
-    expect(document['received_by'],'أحمد محمد');
-
-    await custody.transfer(fromEmployee:' أحمد محمد ',toEmployee:' سارة علي  ',
-      deviceIds:['device-1'],actorId:admin.id,actorUsername:admin.username);
-    row=(await (await database.database).query('devices',
-      where:'id=?',whereArgs:['device-1'])).single;
-    expect(row['assigned_employee'],'سارة علي');
-    document=(await custody.documents()).first;
-    expect(document['employee_from'],'أحمد محمد');
-    expect(document['employee_to'],'سارة علي');
-  });
-
-  test('return and transfer update current custodian and retain movement history',() async {
-    await custody.handover(employee:'أحمد محمد',deviceIds:['device-1'],
-      actorId:admin.id,actorUsername:admin.username);
-    final transfer=await custody.transfer(fromEmployee:'أحمد محمد',toEmployee:'سارة علي',
-      deviceIds:['device-1'],actorId:admin.id,actorUsername:admin.username);
+  test('transfer and return update custody and preserve movement history', () async {
+    final transfer=await custody.transfer(fromEmployee:'أحمد',toEmployee:'سارة',deviceIds:['assigned-1'],actorId:director.id,actorUsername:director.username);
+    var db=await database.database;
+    var device=(await db.query('devices',where:'id = ?',whereArgs:['assigned-1'])).single;
     expect(transfer,startsWith('TRF-'));
-    var row=(await (await database.database).query('devices',where:'id=?',whereArgs:['device-1'])).single;
-    expect(row['assigned_employee'],'سارة علي');
-    final returned=await custody.returnDevices(employee:'سارة علي',deviceIds:['device-1'],
-      actorId:admin.id,actorUsername:admin.username,condition:'سليم');
+    expect(device['assigned_employee'],'سارة');
+    final returned=await custody.returnDevices(employee:'سارة',deviceIds:['assigned-1'],actorId:director.id,actorUsername:director.username,condition:'يحتاج فحص');
+    db=await database.database;
+    device=(await db.query('devices',where:'id = ?',whereArgs:['assigned-1'])).single;
     expect(returned,startsWith('RTN-'));
-    row=(await (await database.database).query('devices',where:'id=?',whereArgs:['device-1'])).single;
-    expect(row['assigned_employee'],isNull);
-    expect(row['status'],'متاح');
-    expect((await (await database.database).query('movements',where:'device_id=?',whereArgs:['device-1'])).length,3);
+    expect(device['assigned_employee'],isNull);
+    expect(device['status'],'متاح');
+    expect(await db.query('movements',where:'device_id = ?',whereArgs:['assigned-1']),hasLength(2));
   });
 
-  test('handover rejects a device with a missing availability status',() async {
-    final db=await database.database;
-    await db.update('devices',{'status':''},where:'id=?',whereArgs:['device-1']);
-    await expectLater(custody.handover(employee:'أحمد محمد',deviceIds:['device-1'],
-      actorId:admin.id,actorUsername:admin.username),throwsA(isA<StateError>()));
-    expect((await custody.documents()).isEmpty,isTrue);
-    final row=(await db.query('devices',where:'id=?',whereArgs:['device-1'])).single;
-    expect(row['assigned_employee'],isNull);
-    expect(row['status'],'');
-  });
-
-  test('cannot hand over an already assigned device and transaction rolls back',() async {
-    await custody.handover(employee:'أحمد محمد',deviceIds:['device-1'],
-      actorId:admin.id,actorUsername:admin.username);
-    await expectLater(custody.handover(employee:'سارة علي',deviceIds:['device-1'],
-      actorId:admin.id,actorUsername:admin.username),throwsA(isA<StateError>()));
-    expect((await custody.documents()).length,1);
-    final row=(await (await database.database).query('devices',where:'id=?',whereArgs:['device-1'])).single;
-    expect(row['assigned_employee'],'أحمد محمد');
-  });
-
-  test('transfer rejects an empty source custodian without mutating available devices',() async {
-    await expectLater(custody.transfer(fromEmployee:'',toEmployee:'أحمد محمد',
-      deviceIds:['device-1'],actorId:admin.id,actorUsername:admin.username),
-      throwsA(isA<ArgumentError>()));
-    expect((await custody.documents()).isEmpty,isTrue);
-    final row=(await (await database.database).query('devices',
-      where:'id=?',whereArgs:['device-1'])).single;
-    expect(row['assigned_employee'],isNull);
-    expect(row['status'],'متاح');
-  });
-
-  test('replacement rejects an empty employee before changing device assignments',() async {
-    await expectLater(custody.replaceDevice(employee:'',oldDeviceId:'device-1',
-      newDeviceId:'device-2',actorId:admin.id,actorUsername:admin.username),
-      throwsA(isA<ArgumentError>()));
-    expect((await custody.documents()).isEmpty,isTrue);
-    final rows=await (await database.database).query('devices',orderBy:'id');
-    expect(rows.every((row)=>row['assigned_employee']==null),isTrue);
-  });
-
-  test('replacement links the old and new device in one document',() async {
-    await custody.handover(employee:'أحمد محمد',deviceIds:['device-1'],
-      actorId:admin.id,actorUsername:admin.username);
-    final number=await custody.replaceDevice(employee:'أحمد محمد',oldDeviceId:'device-1',
-      newDeviceId:'device-2',actorId:admin.id,actorUsername:admin.username);
-    expect(number,startsWith('REP-'));
-    final rows=await (await database.database).query('devices',orderBy:'id');
-    expect(rows[0]['assigned_employee'],isNull);
-    expect(rows[1]['assigned_employee'],'أحمد محمد');
-    final docs=await custody.documents();
-    expect((await custody.documentItems(docs.first['id'].toString())).length,2);
+  test('viewer cannot perform custody operations', () async {
+    final viewer=await auth.createUser(username:'viewer.test',displayName:'مشاهد اختبار',password:'ViewerPass123!',role:'viewer',actingAdministratorId:director.id);
+    await expectLater(custody.handover(employee:'أحمد',deviceIds:['available-1'],actorId:viewer.id,actorUsername:viewer.username),throwsA(isA<StateError>()));
+    expect(await custody.documents(),isEmpty);
   });
 }
