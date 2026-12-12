@@ -33,9 +33,11 @@ jobs:
 
       - name: Set up Flutter
         timeout-minutes: 12
-        uses: flutter-actions/setup-flutter@v4
+        uses: subosito/flutter-action@v2
         with:
-          version: 3.50.3
+          channel: stable
+          flutter-version: 3.50.3
+          cache: false
 
       - name: Enable Windows desktop
         run: flutter config --enable-windows-desktop
