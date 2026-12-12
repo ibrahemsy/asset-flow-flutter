@@ -14,6 +14,7 @@ dependencies:
 
   # Local state and security
   crypto: ^3.0.6
+  cryptography: ^2.7.0
   archive: ^3.6.1
 
   # Local Windows SQLite and filesystem
