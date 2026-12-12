@@ -97,6 +97,9 @@ class LocalAuthService {
     });
   }
 
+  static const int _maximumFailedLogins = 5;
+  static const Duration _loginLockDuration = Duration(minutes: 15);
+
   Future<LocalUser?> signIn(String username, String password) async {
     final db = await _database.database;
     final rows = await db.query(
@@ -107,10 +110,54 @@ class LocalAuthService {
     );
     if (rows.isEmpty) return null;
     final row = rows.first;
+    final now = DateTime.now().toUtc();
+    final lockedUntil = DateTime.tryParse(row['locked_until']?.toString() ?? '');
+    if (lockedUntil != null && lockedUntil.isAfter(now)) return null;
+
     final salt = base64Decode(row['password_salt'] as String);
     final expected = base64Decode(row['password_hash'] as String);
-    final actual = _pbkdf2(password, salt);
-    if (!_constantTimeEquals(expected, actual)) return null;
+    final passwordMatches = _constantTimeEquals(expected, _pbkdf2(password, salt));
+
+    // Re-read and update the counters under a write transaction so concurrent
+    // login attempts cannot overwrite one another's failure count.
+    final accepted = await db.transaction((txn) async {
+      final currentRows = await txn.query(
+        'app_users',
+        columns: ['failed_login_attempts', 'locked_until', 'is_active'],
+        where: 'id = ?',
+        whereArgs: [row['id']],
+        limit: 1,
+      );
+      if (currentRows.isEmpty || currentRows.first['is_active'] != 1) return false;
+      final current = currentRows.first;
+      final currentLock = DateTime.tryParse(current['locked_until']?.toString() ?? '');
+      final transactionNow = DateTime.now().toUtc();
+      if (currentLock != null && currentLock.isAfter(transactionNow)) return false;
+
+      if (!passwordMatches) {
+        final failures = (current['failed_login_attempts'] as int? ?? 0) + 1;
+        final lock = failures >= _maximumFailedLogins
+            ? transactionNow.add(_loginLockDuration).toIso8601String()
+            : null;
+        await txn.update(
+          'app_users',
+          {'failed_login_attempts': failures, 'locked_until': lock},
+          where: 'id = ?',
+          whereArgs: [row['id']],
+        );
+        return false;
+      }
+
+      await txn.update(
+        'app_users',
+        {'failed_login_attempts': 0, 'locked_until': null},
+        where: 'id = ?',
+        whereArgs: [row['id']],
+      );
+      return true;
+    });
+
+    if (!accepted) return null;
     return LocalUser(
       id: row['id'] as String,
       username: row['username'] as String,
