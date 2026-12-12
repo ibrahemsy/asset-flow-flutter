@@ -1,0 +1,735 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:uuid/uuid.dart';
+import '../services/local_auth_service.dart';
+import '../services/local_repository.dart';
+import '../services/local_approval_service.dart';
+import '../services/local_backup_service.dart';
+import '../services/local_attachment_service.dart';
+import '../utils/local_device_scan.dart';
+import 'local_network_ports_screen.dart';
+import 'local_custody_screen.dart';
+import 'local_user_administration_screen.dart';
+import 'help_screen.dart';
+import 'local_reports_screen.dart';
+import 'local_network_map_screen.dart';
+
+class LocalWorkspaceScreen extends StatefulWidget {
+  const LocalWorkspaceScreen({super.key, required this.user, required this.onLogout});
+  final LocalUser user;
+  final VoidCallback onLogout;
+  @override
+  State<LocalWorkspaceScreen> createState() => _LocalWorkspaceScreenState();
+}
+class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
+  final _repo = LocalRepository();
+  final _approvals = LocalApprovalService();
+  final _backup = LocalBackupService();
+  final _attachments = LocalAttachmentService();
+  final _uuid = const Uuid();
+  final _deviceSearchController = TextEditingController();
+  final _deviceSearchFocus = FocusNode(debugLabel: 'USB barcode search');
+  int _tab = 0;
+  bool _loading = true;
+  String? _error;
+  List<Map<String,Object?>> _devices = [], _cards = [], _moves = [], _tickets = [], _phones = [], _networks = [], _switches = [], _requests = [], _auditLogs = [];
+  bool get _admin => widget.user.isAdministrator;
+  bool get _canWrite => widget.user.role == 'director' || widget.user.role == 'technician';
+
+  @override
+  void initState() { super.initState(); _reload(); }
+  @override
+  void dispose() {
+    _deviceSearchController.dispose();
+    _deviceSearchFocus.dispose();
+    super.dispose();
+  }
+  Future<void> _reload() async {
+    setState(() { _loading = true; _error = null; });
+    try {
+      final values = await Future.wait([_repo.all('devices'), _repo.all('custody_cards'), _repo.all('movements'), _repo.all('maintenance_tickets'), _repo.all('phone_directory'), _repo.all('telecom_networks'), _repo.all('network_switches'), _repo.all('pending_requests'), _repo.auditLogs()]);
+      if (mounted) setState(() { _devices=values[0]; _cards=values[1]; _moves=values[2]; _tickets=values[3]; _phones=values[4]; _networks=values[5]; _switches=values[6]; _requests=values[7]; _auditLogs=values[8]; });
+    } catch(e) { if(mounted) setState(()=>_error=e.toString()); }
+    finally { if(mounted) setState(()=>_loading=false); }
+  }
+  void _msg(String s) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s))); }
+  Future<String?> _backupPasswordDialog({required bool confirm}) async {
+    final password = TextEditingController();
+    final repeated = TextEditingController();
+    String? error;
+    final result = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(confirm ? 'حماية النسخة الاحتياطية' : 'كلمة مرور النسخة الاحتياطية'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(confirm
+                    ? 'اختر كلمة مرور قوية من 12 محرفاً على الأقل. ستحتاج إليها عند استعادة النسخة، ولا يمكن استرجاعها إذا فقدتها.'
+                    : 'أدخل كلمة مرور النسخة المشفرة. إذا كنت تستعيد نسخة ZIP قديمة غير مشفرة فاترك الحقل فارغاً.'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: password,
+                  obscureText: true,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'كلمة المرور',
+                    border: OutlineInputBorder(),
+                  ),
+                  onSubmitted: (_) {
+                    if (!confirm) Navigator.pop(ctx, password.text);
+                  },
+                ),
+                if (confirm) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: repeated,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'تأكيد كلمة المرور',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+                if (error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(error!, style: const TextStyle(color: Colors.red)),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (confirm && password.text.length < 12) {
+                  setLocal(() => error = 'كلمة المرور يجب ألا تقل عن 12 محرفاً.');
+                  return;
+                }
+                if (confirm && password.text != repeated.text) {
+                  setLocal(() => error = 'كلمتا المرور غير متطابقتين.');
+                  return;
+                }
+                Navigator.pop(ctx, password.text);
+              },
+              child: Text(confirm ? 'تشفير وحفظ' : 'متابعة'),
+            ),
+          ],
+        ),
+      ),
+    );
+    password.dispose();
+    repeated.dispose();
+    return result;
+  }
+
+  Future<void> _requestNewRecord() async {
+    const tables=<String,String>{
+      'devices':'الأصول والأجهزة',
+      'custody_cards':'بطاقات العهدة',
+      'movements':'الحركات',
+      'maintenance_tickets':'طلبات الصيانة',
+      'phone_directory':'دليل الهواتف',
+      'telecom_networks':'الشبكات',
+    };
+    const deviceFields=<String,String>{
+      'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود',
+      'serial_number':'الرقم التسلسلي','category':'الفئة','location':'الموقع / الطابق',
+      'assigned_employee':'الموظف المستلم','status':'الحالة',
+    };
+    Map<String,String> labelsFor(String table)=>table=='devices'?deviceFields:_fieldsFor(table);
+    String table='devices';
+    Map<String,TextEditingController> fields={
+      for(final e in labelsFor(table).entries)e.key:TextEditingController(
+        text:e.key=='status'?'متاح':'',
+      ),
+    };
+    final form=GlobalKey<FormState>();
+    void resetFields(String next){
+      for(final controller in fields.values){controller.dispose();}
+      fields={for(final e in labelsFor(next).entries)e.key:TextEditingController(
+        text:e.key=='status'?(next=='devices'?'متاح':next=='maintenance_tickets'?'مفتوح':'active'):'',
+      )};
+    }
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
+      title:const Text('طلب إضافة سجل جديد'),
+      content:SizedBox(width:540,height:560,child:Column(children:[
+        DropdownButtonFormField<String>(
+          value:table,
+          decoration:const InputDecoration(labelText:'نوع السجل',border:OutlineInputBorder()),
+          items:tables.entries.map((e)=>DropdownMenuItem(value:e.key,child:Text(e.value))).toList(),
+          onChanged:(value){if(value==null)return;setLocal(() { table=value; resetFields(value); });},
+        ),
+        const SizedBox(height:12),
+        Expanded(child:Form(key:form,child:ListView(children:fields.entries.map((e)=>Padding(
+          padding:const EdgeInsets.only(bottom:10),
+          child:e.key=='device_id'
+              ? DropdownButtonFormField<String>(
+                  decoration:InputDecoration(labelText:labelsFor(table)[e.key],border:const OutlineInputBorder()),
+                  items:_devices.map((d)=>DropdownMenuItem<String>(value:d['id'].toString(),child:Text('${d['name']??'جهاز'} • ${d['asset_number']??d['id']}'))).toList(),
+                  onChanged:(v)=>fields[e.key]!.text=v??'',
+                  validator:(v)=>(v?.isEmpty??true)?'اختر الجهاز المرتبط':null,
+                )
+              :TextFormField(
+                  controller:e.value,
+                  keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
+                  textInputAction:TextInputAction.next,
+                  decoration:InputDecoration(labelText:labelsFor(table)[e.key],border:const OutlineInputBorder()),
+                  validator:(v){
+                    const requiredFields={'name','card_number','employee_name','reference_number','type','date','ticket_number','device_id','status','report_date','phone_number'};
+                    if(requiredFields.contains(e.key)&&(v?.trim().isEmpty??true))return 'هذا الحقل مطلوب';
+                    return null;
+                  },
+                ),
+        )).toList()))),
+        const SizedBox(height:8),
+        const Text('سيُرسل الطلب إلى المدير للمراجعة، ولن تُضاف البيانات إلى السجلات قبل اعتماده.',style:TextStyle(fontSize:12)),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){
+        if(form.currentState!.validate())Navigator.pop(ctx,true);
+      },child:const Text('إرسال الطلب'))],
+    )));
+    if(ok==true){
+      try{
+        final values=<String,Object?>{
+          for(final e in fields.entries)
+            e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
+          'data_json':jsonEncode({'origin':'viewer_approval_request'}),
+        };
+        await _approvals.submit(
+          actorId:widget.user.id,
+          actorUsername:widget.user.username,
+          table:table,
+          action:'upsert',
+          entityId:_uuid.v4(),
+          values:values,
+          details:'طلب إضافة ${tables[table]}',
+        );
+        _msg('تم إرسال طلب الإضافة إلى المدير للمراجعة.');
+      }catch(e){_msg('تعذر إرسال الطلب: $e');}
+    }
+    for(final controller in fields.values){controller.dispose();}
+  }
+
+  Future<void> _requestRecordAction(
+    String table,
+    Map<String,Object?> row,
+    String action,
+  ) async {
+    final id=row['id']?.toString()??'';
+    if(id.isEmpty)return;
+    final labels=table=='devices'
+        ? const <String,String>{
+            'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود',
+            'serial_number':'الرقم التسلسلي','category':'الفئة','status':'الحالة',
+            'location':'الموقع / الطابق','assigned_employee':'الموظف المستلم',
+          }
+        : _fieldsFor(table);
+    if(action=='delete'){
+      final confirm=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        title:const Text('طلب حذف سجل'),
+        content:Text('هل تريد إرسال طلب حذف السجل "${row['name']??row['employee_name']??row['asset_number']??id}" إلى المدير؟ لن يُحذف قبل الموافقة.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('إرسال طلب الحذف'))],
+      ));
+      if(confirm!=true)return;
+      try{
+        await _approvals.submit(
+          actorId:widget.user.id,actorUsername:widget.user.username,
+          table:table,action:'delete',entityId:id,
+          details:'طلب حذف سجل من نوع $table',
+        );
+        _msg('تم إرسال طلب الحذف إلى المدير.');
+      }catch(e){_msg('تعذر إرسال الطلب: $e');}
+      return;
+    }
+    final fields=<String,TextEditingController>{
+      for(final e in labels.entries)e.key:TextEditingController(
+        text:row[e.key]?.toString()??'',
+      ),
+    };
+    final form=GlobalKey<FormState>();
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('طلب تعديل سجل'),
+      content:SizedBox(width:520,height:520,child:Form(
+        key:form,
+        child:ListView(children:fields.entries.map((e)=>Padding(
+          padding:const EdgeInsets.only(bottom:10),
+          child:TextFormField(
+            controller:e.value,
+            keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
+            decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
+            validator:(v){
+              const requiredFields={'name','card_number','employee_name','reference_number','type','date','ticket_number','status','report_date','phone_number','switch_number'};
+              if(requiredFields.contains(e.key)&&(v?.trim().isEmpty??true))return 'هذا الحقل مطلوب';
+              if(e.key=='ports_count'&&(int.tryParse(v?.trim()??'')??0)<1)return 'أدخل عدداً صحيحاً أكبر من صفر';
+              return null;
+            },
+          ),
+        )).toList()),
+      )),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('إرسال طلب التعديل'))],
+    ));
+    if(ok==true){
+      try{
+        final values=<String,Object?>{
+          for(final e in fields.entries)
+            e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
+        };
+        await _approvals.submit(
+          actorId:widget.user.id,actorUsername:widget.user.username,
+          table:table,action:'upsert',entityId:id,values:values,
+          details:'طلب تعديل سجل من نوع $table',
+        );
+        _msg('تم إرسال طلب التعديل إلى المدير.');
+      }catch(e){_msg('تعذر إرسال الطلب: $e');}
+    }
+    for(final controller in fields.values){controller.dispose();}
+  }
+
+  String _approvalPreview(Map<String,Object?> request) {
+    try {
+      final raw=jsonDecode(request['data_json']?.toString()??'{}');
+      if(raw is! Map) return 'بيانات الطلب غير قابلة للعرض.';
+      final values=raw['values'];
+      final encoded=values is Map?const JsonEncoder.withIndent('  ').convert(values):'لا توجد حقول بيانات.';
+      final details=(raw['details']??'').toString();
+      return 'العملية: ${raw['action']??request['request_type']}\nالجدول: ${request['entity_type']}\nمعرّف السجل: ${request['entity_id']??'—'}\nالتفاصيل: ${details.isEmpty?'—':details}\nالبيانات:\n$encoded';
+    } catch (_) {
+      return 'بيانات الطلب تالفة أو غير قابلة للعرض.';
+    }
+  }
+  String? _nullIfEmpty(String s) => s.trim().isEmpty ? null : s.trim();
+
+  Future<void> _editDevice([Map<String,Object?>? row]) async {
+    final fields = <String,TextEditingController>{
+      'name':TextEditingController(text:row?['name']?.toString()??''),
+      'asset_number':TextEditingController(text:row?['asset_number']?.toString()??''),
+      'barcode':TextEditingController(text:row?['barcode']?.toString()??''),
+      'serial_number':TextEditingController(text:row?['serial_number']?.toString()??''),
+      'category':TextEditingController(text:row?['category']?.toString()??''),
+      'location':TextEditingController(text:row?['location']?.toString()??''),
+      'assigned_employee':TextEditingController(text:row?['assigned_employee']?.toString()??''),
+      'status':TextEditingController(text:row?['status']?.toString()??'متاح'),
+    };
+    const labels={'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود / قارئ USB','serial_number':'الرقم التسلسلي','category':'الفئة','location':'الموقع / الطابق','assigned_employee':'المستلم','status':'الحالة'};
+    final form=GlobalKey<FormState>();
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text(row==null?'إضافة أصل':'تعديل أصل'),
+      content:SizedBox(width:460,child:SingleChildScrollView(child:Form(key:form,child:Column(mainAxisSize:MainAxisSize.min,children:fields.entries.map((e)=>Padding(
+        padding:const EdgeInsets.only(bottom:10),
+        child:TextFormField(controller:e.value, textInputAction:TextInputAction.next, decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()), validator:e.key=='name'?(v)=>(v?.trim().isEmpty??true)?'اسم الأصل مطلوب':null:null),
+      )).toList())))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('حفظ'))],
+    ));
+    if(ok==true) {
+      try {
+        await _repo.save('devices',id:row?['id']?.toString()??_uuid.v4(),actorId:widget.user.id,actorUsername:widget.user.username,values:{
+          for(final e in fields.entries)e.key:e.key=='name'?e.value.text.trim():_nullIfEmpty(e.value.text),
+          'data_json':jsonEncode({'origin':'windows_local'}),
+        });
+        _msg('تم حفظ الأصل في SQLite على هذا الجهاز.'); await _reload();
+      } catch(e) {_msg('فشل الحفظ: $e');}
+    }
+    for(final c in fields.values){c.dispose();}
+  }
+  Future<void> _editGeneric(String table, Map<String,String> labels, [Map<String,Object?>? row]) async {
+    final fields = <String,TextEditingController>{
+      for (final entry in labels.entries)
+        entry.key: TextEditingController(text: row?[entry.key]?.toString() ?? (entry.key == 'status' ? (table == 'pending_requests' ? 'pending' : 'active') : '')),
+    };
+    final form = GlobalKey<FormState>();
+    final ok = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text(row == null ? 'إضافة سجل' : 'تعديل سجل'),
+      content:SizedBox(
+        width:460,
+        child:Form(
+          key:form,
+          child:SingleChildScrollView(
+            child:Column(
+              mainAxisSize:MainAxisSize.min,
+              children:fields.entries.map((e)=>Padding(
+                padding:const EdgeInsets.only(bottom:10),
+                child:e.key=='device_id'
+                    ? DropdownButtonFormField<String>(
+                        value:_devices.any((device)=>device['id']?.toString()==e.value.text)
+                            ? e.value.text
+                            : null,
+                        decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
+                        items:_devices.map((device)=>DropdownMenuItem<String>(
+                          value:device['id'].toString(),
+                          child:Text(
+                            '${device['name'] ?? 'جهاز'} • ${device['asset_number'] ?? device['id']}',
+                            overflow:TextOverflow.ellipsis,
+                          ),
+                        )).toList(),
+                        onChanged:(value)=>e.value.text=value??'',
+                        validator:(value)=>(value?.isEmpty??true)?'يرجى اختيار الجهاز':null,
+                      )
+                    : TextFormField(
+                        controller:e.value,
+                        keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
+                        textInputAction:TextInputAction.next,
+                        decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
+                        validator:(v)=>(v?.trim().isEmpty??true)?'هذا الحقل مطلوب':null,
+                      ),
+              )).toList(),
+            ),
+          ),
+        ),
+      ),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('حفظ'))],
+    ));
+    if(ok==true){
+      try{
+        final values=<String,Object?>{for(final e in fields.entries)e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),'data_json':jsonEncode({'origin':'windows_local'})};
+        await _repo.save(table,id:row?['id']?.toString()??_uuid.v4(),actorId:widget.user.id,actorUsername:widget.user.username,values:values);
+        _msg('تم حفظ السجل محلياً.');await _reload();
+      }catch(e){_msg('تعذر الحفظ: $e');}
+    }
+    for(final controller in fields.values){controller.dispose();}
+  }
+  Future<void> _deleteGeneric(String table, Map<String,Object?> row) async {
+    final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('تأكيد الحذف'),content:const Text('هل تريد حذف هذا السجل؟'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))],
+    ));
+    if(yes!=true)return;
+    try{await _repo.delete(table,id:row['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);await _reload();_msg('تم الحذف.');}
+    catch(e){_msg('تعذر الحذف: $e');}
+  }
+
+  Future<void> _deleteDevice(Map<String,Object?> row) async {
+    final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('حذف الأصل'),content:Text('هل تريد حذف ${row['name']}؟'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
+    if(yes!=true)return;
+    try{await _repo.delete('devices',id:row['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);await _reload();_msg('تم الحذف.');}catch(e){_msg('تعذر الحذف: $e');}
+  }
+  @override
+  Widget build(BuildContext context) {
+    final tabs=<({String title,IconData icon})>[
+      (title:'الرئيسية',icon:Icons.dashboard_outlined),
+      (title:'الأصول والأجهزة',icon:Icons.devices_outlined),
+      (title:'العهد',icon:Icons.assignment_ind_outlined),
+      (title:'الحركات',icon:Icons.swap_horiz),
+      (title:'الصيانة',icon:Icons.build_outlined),
+      (title:'دليل الهواتف',icon:Icons.contact_phone_outlined),
+      (title:'الشبكات',icon:Icons.settings_input_antenna),
+      (title:'السويتشات',icon:Icons.settings_ethernet),
+      (title:'منافذ السويتشات',icon:Icons.cable_outlined),
+      (title:'إدارة العهدة',icon:Icons.assignment_turned_in_outlined),
+      (title:'التقارير',icon:Icons.assessment_outlined),
+      (title:'خريطة الشبكة',icon:Icons.account_tree_outlined),
+      if(_admin)(title:'سجل التدقيق',icon:Icons.history),
+      if(_admin)(title:'طلبات الموافقة',icon:Icons.approval_outlined),
+      if(_admin)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
+      (title:'المساعدة',icon:Icons.help_outline),
+    ];
+    return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
+      appBar:AppBar(title:const Text('نظام إدارة الأصول والعهدة'),actions:[
+        if(widget.user.role=='viewer')IconButton(onPressed:_requestNewRecord,tooltip:'طلب إضافة سجل للموافقة',icon:const Icon(Icons.post_add_outlined)),
+        IconButton(onPressed:_reload,tooltip:'تحديث',icon:const Icon(Icons.refresh)),
+        PopupMenuButton<String>(onSelected:(v)async{
+          if(v=='logout')widget.onLogout();
+          if(v=='backup'){
+            final password = await _backupPasswordDialog(confirm: true);
+            if(password == null)return;
+            try {
+              final path = await _backup.exportDatabase(password: password);
+              if(path != null) _msg('تم حفظ النسخة الاحتياطية المشفرة: $path');
+            } catch(e) {
+              _msg('فشل النسخ الاحتياطي: $e');
+            }
+          }
+          if(v=='restore'){
+            final confirmed=await showDialog<bool>(
+              context:context,
+              builder:(ctx)=>AlertDialog(
+                title:const Text('تأكيد استعادة النسخة'),
+                content:const Text('ستستبدل هذه العملية قاعدة البيانات الحالية وجميع المرفقات بالبيانات الموجودة في النسخة المختارة. أنشئ نسخة احتياطية من بياناتك الحالية أولاً إذا كنت تحتاج إليها.'),
+                actions:[
+                  TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+                  FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('متابعة الاستعادة')),
+                ],
+              ),
+            );
+            if(confirmed!=true)return;
+            final password = await _backupPasswordDialog(confirm: false);
+            if(password == null)return;
+            try{
+              final restored=await _backup.restoreDatabase(password: password);
+              if(restored&&mounted){
+                await showDialog<void>(
+                  context:context,
+                  builder:(ctx)=>AlertDialog(
+                    title:const Text('اكتملت الاستعادة'),
+                    content:const Text('تمت استعادة البيانات. سيتم تسجيل خروجك الآن؛ سجّل الدخول باستخدام حساب موجود في النسخة المستعادة.'),
+                    actions:[FilledButton(onPressed:()=>Navigator.pop(ctx),child:const Text('موافق'))],
+                  ),
+                );
+                widget.onLogout();
+              }
+            }catch(e){_msg('فشلت الاستعادة: $e');}
+          }
+        },itemBuilder:(_)=>[
+          PopupMenuItem(enabled:false,child:Text('${widget.user.displayName} — ${widget.user.username}')),
+          const PopupMenuItem(value:'backup',child:Text('نسخ احتياطي محلي')),
+          const PopupMenuItem(value:'restore',child:Text('استعادة نسخة محلية')),
+          const PopupMenuItem(value:'logout',child:Text('تسجيل الخروج')),
+        ]),
+      ]),
+      body:Row(children:[
+        NavigationRail(selectedIndex:_tab,onDestinationSelected:(i)=>setState(()=>_tab=i),labelType:NavigationRailLabelType.all,destinations:tabs.map((t)=>NavigationRailDestination(icon:Icon(t.icon),label:Text(t.title))).toList()),
+        const VerticalDivider(width:1),
+        Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_error!=null?Center(child:Text('خطأ: $_error')):_body(tabs.length)),
+      ]),
+      floatingActionButton:_canWrite&&_tab>=1&&_tab<=7?FloatingActionButton.extended(
+        onPressed:(){
+          switch(_tab){
+            case 1:_editDevice();break;
+            case 2:_editGeneric('custody_cards',_fieldsFor('custody_cards'));break;
+            case 3:_editGeneric('movements',_fieldsFor('movements'));break;
+            case 4:_editGeneric('maintenance_tickets',_fieldsFor('maintenance_tickets'));break;
+            case 5:_editGeneric('phone_directory',_fieldsFor('phone_directory'));break;
+            case 6:_editGeneric('telecom_networks',_fieldsFor('telecom_networks'));break;
+            case 7:_editGeneric('network_switches',_fieldsFor('network_switches'));break;
+          }
+        },
+        icon:const Icon(Icons.add),label:const Text('إضافة سجل')):null,
+    ));
+  }
+  Widget _body(int tabCount) {
+    if(_tab==0)return ListView(padding:const EdgeInsets.all(24),children:[
+      Text('مرحباً ${widget.user.displayName}',style:Theme.of(context).textTheme.headlineSmall),
+      const SizedBox(height:8),const Text('نسخة محلية بالكامل. البيانات تحفظ على هذا الكمبيوتر ولا يتطلب تشغيلها اتصالاً بالإنترنت.'),
+      const SizedBox(height:20),Wrap(spacing:12,runSpacing:12,children:[
+        _stat('الأصول',_devices.length,Icons.devices),_stat('العهد',_cards.length,Icons.assignment_ind),_stat('الحركات',_moves.length,Icons.swap_horiz),_stat('الصيانة',_tickets.length,Icons.build),
+      ]),
+      const SizedBox(height:24),const Card(child:Padding(padding:EdgeInsets.all(18),child:Text('حقوق النشر والنسخ © 2026 إبراهيم زينب\nوزارة الطوارئ وإدارة الكوارث — المركز الوطني للأرصاد الجوية — دائرة الاتصالات وتقانة المعلومات\nذكر الجهات للتعريف فقط ولا يعني اعتماداً رسمياً.'))),
+    ]);
+    if(_tab==1)return _list('الأصول والأجهزة',_devices,table:'devices',editable:true);
+    if(_tab==2)return _list('العهد',_cards,table:'custody_cards',editable:true);
+    if(_tab==3)return _list('الحركات',_moves,table:'movements',editable:true);
+    if(_tab==4)return _list('الصيانة',_tickets,table:'maintenance_tickets',editable:true);
+    if(_tab==5)return _list('دليل الهواتف',_phones,table:'phone_directory',editable:true);
+    if(_tab==6)return _list('الشبكات',_networks,table:'telecom_networks',editable:true);
+    if(_tab==7)return _list('السويتشات',_switches,table:'network_switches',editable:true);
+    if(_tab==8)return LocalNetworkPortsScreen(user:widget.user);
+    if(_tab==9)return LocalCustodyScreen(user:widget.user);
+    if(_tab==10)return LocalReportsScreen(user:widget.user);
+    if(_tab==11)return LocalNetworkMapScreen(user:widget.user);
+    if(_admin&&_tab==12)return _list('سجل التدقيق',_auditLogs,table:'audit_logs');
+    if(_admin&&_tab==13)return _list('طلبات الموافقة',_requests,table:'pending_requests');
+    if(_admin&&_tab==14)return LocalUserAdministrationScreen(administrator:widget.user);
+    if(_tab==tabCount-1)return const LocalHelpScreen();
+    return const Center(child:Text('القسم غير متاح'));
+  }
+  Map<String,String> _fieldsFor(String table){
+    switch(table){
+      case 'custody_cards':return {'card_number':'رقم بطاقة العهدة','employee_name':'اسم الموظف','status':'الحالة'};
+      case 'movements':return {
+        'reference_number':'رقم الحركة',
+        'type':'نوع الحركة',
+        'device_id':'معرّف الجهاز المرتبط',
+        'date':'التاريخ',
+      };
+      case 'maintenance_tickets':return {
+        'ticket_number':'رقم طلب الصيانة',
+        'device_id':'معرّف الجهاز المرتبط',
+        'status':'الحالة',
+        'report_date':'تاريخ البلاغ',
+      };
+      case 'phone_directory':return {'employee_name':'اسم الموظف','phone_number':'رقم الهاتف'};
+      case 'telecom_networks':return {'name':'اسم الشبكة','type':'نوع الاتصال'};
+      case 'network_switches':return {'switch_number':'رقم السويتش','name':'اسم السويتش','ports_count':'عدد المنافذ'};
+      default:return {'request_type':'نوع الطلب','entity_type':'نوع السجل','entity_id':'معرّف السجل','requested_by':'مقدم الطلب','status':'الحالة'};
+    }
+  }
+  Widget _stat(String label,int count,IconData icon)=>SizedBox(width:210,child:Card(child:Padding(padding:const EdgeInsets.all(18),child:Row(children:[Icon(icon,size:30),const SizedBox(width:12),Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('$count',style:Theme.of(context).textTheme.headlineMedium),Text(label)])]))));
+  void _onDeviceSearchSubmitted(String rawCode) {
+    final matches = findDeviceRowsByScannedIdentifier(_devices, rawCode);
+    if (rawCode.trim().isEmpty) return;
+
+    if (matches.length == 1) {
+      final device = matches.single;
+      _msg(
+        'تم العثور على الأصل: ${device['name'] ?? 'جهاز'}'
+        ' • رقم الأصل: ${device['asset_number'] ?? 'غير محدد'}',
+      );
+      return;
+    }
+    if (matches.length > 1) {
+      _msg('الرمز مطابق لأكثر من أصل. راجع أرقام الباركود والأصول لمنع الالتباس.');
+      return;
+    }
+    _msg('لم يُعثر على تطابق دقيق؛ تحقق من الرمز أو استخدم البحث النصي.');
+  }
+
+  Future<void> _scanWithCamera() async {
+    var detected = false;
+    final code = await showDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) => Dialog(
+        child: SizedBox(
+          width: 560,
+          height: 500,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    const Expanded(child: Text('مسح باركود الأصل بالكاميرا', style: TextStyle(fontWeight: FontWeight.bold))),
+                    IconButton(onPressed: () => Navigator.pop(dialogContext), icon: const Icon(Icons.close)),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: MobileScanner(
+                  onDetect: (capture) {
+                    if (detected) return;
+                    for (final barcode in capture.barcodes) {
+                      final value = barcode.rawValue?.trim();
+                      if (value != null && value.isNotEmpty) {
+                        detected = true;
+                        Navigator.of(dialogContext).pop(value);
+                        break;
+                      }
+                    }
+                  },
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text('وجّه الكاميرا نحو باركود أو رمز QR الخاص بالأصل.'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || code == null || code.trim().isEmpty) return;
+    _deviceSearchController.text = code.trim();
+    _deviceSearchController.selection = TextSelection.collapsed(offset: code.trim().length);
+    _onDeviceSearchSubmitted(code);
+  }
+
+  Widget _list(String title,List<Map<String,Object?>> rows,{required String table,bool editable=false}) {
+    final query = table == 'devices' ? _deviceSearchController.text.trim().toLowerCase() : '';
+    final visibleRows = query.isEmpty ? rows : rows.where((row) {
+      final fields = [
+        row['name'], row['asset_number'], row['barcode'], row['serial_number'],
+        row['category'], row['location'], row['assigned_employee'], row['status'],
+      ];
+      return fields.any((value) => value?.toString().toLowerCase().contains(query) ?? false);
+    }).toList();
+    return Column(children:[
+    Padding(padding:const EdgeInsets.fromLTRB(20,20,20,12),child:Row(children:[Expanded(child:Text(title,style:Theme.of(context).textTheme.headlineSmall)),if(editable)Text('${rows.length} سجل')])),
+    if(table=='devices')
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20,0,20,12),
+        child: Row(children:[
+          Expanded(child:TextField(
+            controller:_deviceSearchController,
+            focusNode:_deviceSearchFocus,
+            textInputAction:TextInputAction.search,
+            onChanged:(_)=>setState((){}),
+            onSubmitted:_onDeviceSearchSubmitted,
+            decoration:InputDecoration(
+              labelText:'بحث أو مسح باركود الأصل',
+              hintText:'امسح الرمز بقارئ USB أو اكتب الاسم / الرقم التسلسلي',
+              prefixIcon:const Icon(Icons.qr_code_scanner),
+              suffixIcon:IconButton(
+                tooltip:'مسح البحث',
+                onPressed:()=>setState(()=>_deviceSearchController.clear()),
+                icon:const Icon(Icons.clear),
+              ),
+              border:const OutlineInputBorder(),
+            ),
+          )),
+          const SizedBox(width:8),
+          IconButton.filledTonal(
+            tooltip:'تفعيل حقل قارئ الباركود USB',
+            onPressed:()=>_deviceSearchFocus.requestFocus(),
+            icon:const Icon(Icons.center_focus_strong),
+          ),
+          if (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS)
+            IconButton.filledTonal(
+              tooltip: 'المسح بالكاميرا',
+              onPressed: _scanWithCamera,
+              icon: const Icon(Icons.photo_camera_outlined),
+            ),
+        ]),
+      ),
+    Expanded(child:visibleRows.isEmpty?Center(child:Text(query.isEmpty?'لا توجد سجلات بعد.':'لا توجد أصول تطابق البحث أو الباركود.')):ListView.separated(itemCount:visibleRows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
+      final r=visibleRows[i];
+      final name=table=='pending_requests'?'${r['request_type']??'طلب'} — ${r['entity_type']??'سجل'}':r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??r['action']??'سجل';
+      final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
+      return ListTile(
+        leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),
+        title:Text(name.toString()),
+        subtitle:detail.isEmpty?null:Text(detail),
+        trailing:(editable&&(_canWrite||widget.user.role=='viewer'))||(table=='pending_requests'&&_admin&&r['status']=='pending')?PopupMenuButton<String>(onSelected:(v)async{
+          if(v=='edit_request')_requestRecordAction(table,r,'upsert');
+          if(v=='delete_request')_requestRecordAction(table,r,'delete');
+          if(v=='edit'){if(table=='devices')_editDevice(r);else _editGeneric(table,_fieldsFor(table),r);}
+          if(v=='delete'){if(table=='devices')_deleteDevice(r);else _deleteGeneric(table,r);}
+          if(v=='attach'&&table=='devices'){
+            try{final added=await _attachments.addFiles(entityType:'device',entityId:r['id'].toString());_msg('تمت إضافة ${added.length} مرفق.');}
+            catch(e){_msg('تعذرت إضافة المرفق: $e');}
+          }
+          if((v=='approve'||v=='reject')&&table=='pending_requests'){
+            var reason='';
+            if(v=='approve'){
+              final accepted=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+                title:const Text('مراجعة وتنفيذ طلب التعديل'),
+                content:SizedBox(width:520,child:SingleChildScrollView(child:SelectableText(_approvalPreview(r)))),
+                actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('اعتماد وتنفيذ'))],
+              ));
+              if(accepted!=true)return;
+            } else {
+              final controller=TextEditingController();
+              final accepted=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+                title:const Text('رفض طلب الموافقة'),
+                content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                  SelectableText(_approvalPreview(r)),
+                  const SizedBox(height:12),
+                  TextField(controller:controller,maxLines:3,decoration:const InputDecoration(labelText:'سبب الرفض',border:OutlineInputBorder())),
+                ]),
+                actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('تأكيد الرفض'))],
+              ));
+              reason=controller.text.trim();controller.dispose();if(accepted!=true)return;
+            }
+            try{
+              await _approvals.review(requestId:r['id'].toString(),administratorId:widget.user.id,administratorUsername:widget.user.username,approve:v=='approve',reason:reason);
+              _msg(v=='approve'?'تم اعتماد الطلب وتنفيذ التعديل محلياً.':'تم رفض الطلب.');await _reload();
+            }catch(e){_msg('تعذرت مراجعة الطلب: $e');}
+          }
+          if(v=='view_attach'&&table=='devices'){
+            try{final items=await _attachments.list(entityType:'device',entityId:r['id'].toString());if(!mounted)return;showDialog(context:context,builder:(ctx)=>AlertDialog(title:const Text('مرفقات الأصل'),content:SizedBox(width:420,child:items.isEmpty?const Text('لا توجد مرفقات'):Column(mainAxisSize:MainAxisSize.min,children:items.map((a)=>ListTile(title:Text(a.originalName),subtitle:Text('${a.sizeBytes} bytes'),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()async{await _attachments.delete(a.id);if(ctx.mounted)Navigator.pop(ctx);_msg('تم حذف المرفق.');}))).toList())),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]));}
+            catch(e){_msg('تعذر عرض المرفقات: $e');}
+          }
+        },itemBuilder:(_)=>[
+          if(table=='pending_requests'&&_admin&&r['status']=='pending')const PopupMenuItem(value:'approve',child:Text('اعتماد وتنفيذ')),
+          if(table=='pending_requests'&&_admin&&r['status']=='pending')const PopupMenuItem(value:'reject',child:Text('رفض الطلب')),
+          if(table!='pending_requests'&&widget.user.role=='viewer')const PopupMenuItem(value:'edit_request',child:Text('طلب تعديل')),
+          if(table!='pending_requests'&&widget.user.role=='viewer')const PopupMenuItem(value:'delete_request',child:Text('طلب حذف')),
+          if(table=='devices')const PopupMenuItem(value:'attach',child:Text('إضافة مرفق')),
+          if(table=='devices')const PopupMenuItem(value:'view_attach',child:Text('عرض المرفقات')),
+          if(table!='pending_requests')const PopupMenuItem(value:'edit',child:Text('تعديل')),
+          if(table!='pending_requests')const PopupMenuItem(value:'delete',child:Text('حذف')),
+        ]):null,
+      );
+    })),
+  ]);
+  }
+}

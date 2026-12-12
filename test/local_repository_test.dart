@@ -1,0 +1,135 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:asset_flow_flutter/services/local_auth_service.dart';
+import 'package:asset_flow_flutter/services/local_database.dart';
+import 'package:asset_flow_flutter/services/local_repository.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory temp;
+  late LocalDatabase database;
+  late LocalAuthService auth;
+  late LocalRepository repository;
+  late LocalUser admin;
+  late LocalUser technician;
+  late LocalUser viewer;
+
+  setUp(() async {
+    temp = await Directory.systemTemp.createTemp('asset_flow_repository_');
+    database = LocalDatabase.forTesting('${temp.path}/repository.sqlite3');
+    auth = LocalAuthService(database: database);
+    repository = LocalRepository(database: database);
+    admin = await auth.createFirstAdministrator(
+      username: 'repository.admin',
+      displayName: 'Repository Admin',
+      password: 'Admin-Password-123',
+    );
+    technician = await auth.createUser(
+      username: 'repository.tech',
+      displayName: 'Repository Technician',
+      password: 'Tech-Password-1234',
+      role: 'technician',
+      actingAdministratorId: admin.id,
+    );
+    viewer = await auth.createUser(
+      username: 'repository.viewer',
+      displayName: 'Repository Viewer',
+      password: 'Viewer-Password-123',
+      role: 'viewer',
+      actingAdministratorId: admin.id,
+    );
+  });
+
+  tearDown(() async {
+    await database.close();
+    if (await temp.exists()) await temp.delete(recursive: true);
+  });
+
+  test('technician can save operational records', () async {
+    await repository.save(
+      'devices',
+      id: 'device-1',
+      values: {'name': 'Laptop', 'status': 'متاح', 'data_json': '{}'},
+      actorId: technician.id,
+      actorUsername: technician.username,
+    );
+    expect(await repository.byId('devices', 'device-1'), isNotNull);
+  });
+
+  test('viewer cannot create or delete records', () async {
+    await expectLater(
+      repository.save(
+        'devices',
+        id: 'blocked-device',
+        values: {'name': 'Blocked', 'status': 'متاح', 'data_json': '{}'},
+        actorId: viewer.id,
+        actorUsername: viewer.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    await repository.save(
+      'devices',
+      id: 'owned-device',
+      values: {'name': 'Owned', 'status': 'متاح', 'data_json': '{}'},
+      actorId: technician.id,
+      actorUsername: technician.username,
+    );
+    await expectLater(
+      repository.delete(
+        'devices',
+        id: 'owned-device',
+        actorId: viewer.id,
+        actorUsername: viewer.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(await repository.byId('devices', 'owned-device'), isNotNull);
+  });
+
+  test('only a director can create or review approval requests', () async {
+    final request = {
+      'request_type': 'update',
+      'entity_type': 'devices',
+      'requested_by': technician.id,
+      'status': 'pending',
+      'data_json': '{}',
+    };
+    await expectLater(
+      repository.save(
+        'pending_requests',
+        id: 'request-blocked',
+        values: request,
+        actorId: technician.id,
+        actorUsername: technician.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    await repository.save(
+      'pending_requests',
+      id: 'request-1',
+      values: request,
+      actorId: admin.id,
+      actorUsername: admin.username,
+    );
+    expect(await repository.byId('pending_requests', 'request-1'), isNotNull);
+  });
+
+  test('inactive accounts cannot mutate local data', () async {
+    await auth.setUserActive(
+      actingAdministratorId: admin.id,
+      targetUserId: technician.id,
+      active: false,
+    );
+    await expectLater(
+      repository.save(
+        'devices',
+        id: 'inactive-device',
+        values: {'name': 'Inactive', 'status': 'متاح', 'data_json': '{}'},
+        actorId: technician.id,
+        actorUsername: technician.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+  });
+}
