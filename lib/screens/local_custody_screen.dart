@@ -125,14 +125,9 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
       fileName:doc['document_number'].toString()+'.html',
       type:FileType.custom,
       allowedExtensions:['html'],
-      bytes:html.codeUnits,
     );
     if(path==null)return;
-    // Some desktop platforms return a path without writing the supplied bytes.
-    final output=File(path);
-    if(!await output.exists()||await output.length()==0){
-      await output.writeAsString(html,flush:true);
-    }
+    await File(path).writeAsString(html,flush:true);
     _message('تم حفظ المحضر. افتح ملف HTML ثم اختر طباعة أو حفظ PDF.');
   }
 
