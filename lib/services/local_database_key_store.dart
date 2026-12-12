@@ -57,6 +57,16 @@ class LocalDatabaseKeyStore {
     return candidates;
   }
 
+  /// Compatibility helper for callers that only need the preferred key.
+  /// Database recovery code must use [readKeyCandidatesForOpen] instead.
+  Future<String?> readKeyForOpen() async {
+    final candidates = await readKeyCandidatesForOpen();
+    for (final candidate in candidates) {
+      if (candidate != null) return candidate;
+    }
+    return null;
+  }
+
   Future<String> stageNewKey() async {
     final existing = await _readValidated(_pendingKeyName);
     if (existing != null) return existing;
