@@ -7,14 +7,15 @@
 ## آخر بناء آلي ناجح ومتحقق منه
 
 - الفرع: `feature/local-only-sqlite`
-- commit: `3fe3fa8e1beb9b9c7cafad7502322001a45ec2b9`.
-- التشغيل: [GitHub Actions 49001059561](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49001059561).
-- النتيجة: نجاح إعداد Flutter، وحل الاعتماديات، والتحليل الثابت، واختبارات الوحدة والواجهات، وبناء Windows Release مع obfuscation، وإزالة ملفات الرموز، والتغليف والرفع.
-- artifact: `asset-flow-windows-desktop-x64`، ID `16628038224`.
-- SHA-256 لأرشيف GitHub الخارجي: `26e49f32b5e21bef9fda2fcc81f42352dfd6428647482f3d120de7fa3645a293`.
-- SHA-256 لحزمة Windows الداخلية بعد تنزيلها وفحصها: `026c4796a9fd915577184b8a8aed173120e800c9056e03dd9027101f85753e50`.
-
-تم اختبار سلامة ZIP الخارجي والداخلي دون أخطاء. يضيف هذا البناء مطابقة باركود USB الدقيقة عند Enter، مع اختبارات منفصلة للباركود ورقم الأصل والرقم التسلسلي والرموز المكررة والمدخلات الفارغة والمطابقة الجزئية. تحتوي الحزمة الداخلية `asset_flow_flutter.exe` و`flutter_windows.dll` و`sqlite3.dll` وملفات Flutter المطلوبة. هذا يثبت نجاح البناء والتغليف وسلامة الأرشيف، ولا يثبت وحده قبول التشغيل والطباعة والماسح على كل جهاز Windows فعلي.
+- commit التطبيق: `b9baf322a69bf6c8261c8357186a71a8bab9dc82`.
+- التشغيل: [GitHub Actions 947](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49014938561).
+- النتيجة: نجاح كامل لمهمتي Windows وAndroid، بما يشمل التحليل الثابت واختبارات الوحدة والواجهات وبناء Release ورفع الملفات.
+- Windows artifact: `asset-flow-windows-desktop-x64`، SHA-256 للأرشيف الذي نزّلناه: `01021ed4337a43e3732a57959748a66f8a20ea42fd7f58d474da29f329ed5f01`.
+- Android artifact: `asset-flow-android-local-apk`، SHA-256 للأرشيف الذي نزّلناه: `a254a199c66daaf0dadc6608524ba4b056e4018297e771617bab5e7b7d71e358`.
+- الحزمة الموحدة التي جُمعت وفُحصت محلياً: `Asset-Flow-Local-Release-947.zip`، SHA-256: `434c65609aae34969574645399ab47dfe915e1cd251109ed2c77aa59c170693b`.
+- فحص ZIP الخارجي والداخلي لكل منصة نجح دون أخطاء. يتضمن Windows ملف التطبيق وجميع المكتبات اللازمة، ويتضمن Android ملف `app-release.apk`.
+- الإصدار 947 يتضمن تقرير عهدة HTML للطباعة مع حقول الجهاز والملحقات والملاحظات والتوقيعات، واختبارات التحقق من تهريب HTML.
+- نجاح CI وفحص الأرشيف لا يثبت وحده قبول التشغيل والطباعة والماسح والكاميرا على أجهزة فعلية.
 
 ## الوظائف المحلية المنفذة
 
