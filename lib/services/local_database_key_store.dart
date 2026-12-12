@@ -44,23 +44,19 @@ class LocalDatabaseKeyStore {
   final SecureKeyValueStore _storage;
 
   Future<String?> readKeyForOpen() async {
-    final active = await _readValidated(_activeKeyName);
+    // During an interrupted rekey, the pending key is the candidate for the
+    // newly encrypted database. The migration coordinator must validate the
+    // database before promoting it; never silently discard either key here.
     final pending = await _readValidated(_pendingKeyName);
-    if (active != null && pending != null && active != pending) {
-      throw StateError(
-        'تعارض مفاتيح قاعدة البيانات الآمنة؛ أوقفنا الفتح لحماية البيانات.',
-      );
-    }
-    return pending ?? active;
+    return pending ?? _readValidated(_activeKeyName);
   }
 
   Future<String> stageNewKey() async {
     final existing = await _readValidated(_pendingKeyName);
     if (existing != null) return existing;
 
-    final active = await _readValidated(_activeKeyName);
-    if (active != null) return active;
-
+    // A migration may need a fresh key even when an active key already
+    // exists. Keep both slots until the caller validates and promotes.
     final random = Random.secure();
     final key = List<int>.generate(keyBytes, (_) => random.nextInt(256))
         .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
@@ -85,6 +81,10 @@ class LocalDatabaseKeyStore {
     }
     await _storage.delete(_pendingKeyName);
   }
+
+  Future<String?> readActiveKey() => _readValidated(_activeKeyName);
+
+  Future<String?> readPendingKey() => _readValidated(_pendingKeyName);
 
   Future<void> clearPendingKey() => _storage.delete(_pendingKeyName);
 
