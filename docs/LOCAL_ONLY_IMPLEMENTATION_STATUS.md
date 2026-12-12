@@ -7,14 +7,17 @@
 ## آخر بناء آلي ناجح ومتحقق منه
 
 - الفرع: `feature/local-only-sqlite`
-- commit التطبيق: `b9baf322a69bf6c8261c8357186a71a8bab9dc82`.
-- التشغيل: [GitHub Actions 947](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49014938561).
+- commit التطبيق الوظيفي: `b9baf322a69bf6c8261c8357186a71a8bab9dc82`.
+- commit التوثيق الذي بُني: `0e4374836d121a09162c4b1d29ed939be54a9001`.
+- التشغيل: [GitHub Actions 950](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49015897704).
 - النتيجة: نجاح كامل لمهمتي Windows وAndroid، بما يشمل التحليل الثابت واختبارات الوحدة والواجهات وبناء Release ورفع الملفات.
-- Windows artifact: `asset-flow-windows-desktop-x64`، SHA-256 للأرشيف الذي نزّلناه: `01021ed4337a43e3732a57959748a66f8a20ea42fd7f58d474da29f329ed5f01`.
-- Android artifact: `asset-flow-android-local-apk`، SHA-256 للأرشيف الذي نزّلناه: `a254a199c66daaf0dadc6608524ba4b056e4018297e771617bab5e7b7d71e358`.
-- الحزمة الموحدة التي جُمعت وفُحصت محلياً: `Asset-Flow-Local-Release-947.zip`، SHA-256: `434c65609aae34969574645399ab47dfe915e1cd251109ed2c77aa59c170693b`.
-- فحص ZIP الخارجي والداخلي لكل منصة نجح دون أخطاء. يتضمن Windows ملف التطبيق وجميع المكتبات اللازمة، ويتضمن Android ملف `app-release.apk`.
-- الإصدار 947 يتضمن تقرير عهدة HTML للطباعة مع حقول الجهاز والملحقات والملاحظات والتوقيعات، واختبارات التحقق من تهريب HTML.
+- Windows artifact: `asset-flow-windows-desktop-x64`، SHA-256: `b3bb3632931628fc61727c90e2f6c14a5879b4bb16dffcb12b5c4bbab396f280`.
+- Android artifact: `asset-flow-android-local-apk`، SHA-256: `673f0e61dd0e9f3fae4096167f9e3b21a753e1a0d4bdf3b51806341991fbb137`.
+- حزمة Windows الداخلية: SHA-256 `d7ed7c48c4e02c1bc5917a2e41de698fe1a4c5271e2620205224ab986130dedd`.
+- ملف Android APK: SHA-256 `67fb07312660c7a0e455bf37e528b3b35392521a1c557ceaf6fcc5d774ba9797`.
+- الحزمة الموحدة التي جُمعت وفُحصت محلياً: `Asset-Flow-Local-Release-950.zip`، SHA-256: `80a6661f44e01bae0463d5eda874c131a99117f62246beb7267d00b4efe6bb3a`.
+- فُحصت سلامة ZIP للأرشيفين الأصليين، وحزمة Windows الداخلية، وملف APK، والحزمة الموحدة.
+- الإصدار 950 يتضمن تقرير عهدة HTML للطباعة مع حقول الجهاز والملحقات والملاحظات والتوقيعات، واختبارات التحقق من تهريب HTML.
 - نجاح CI وفحص الأرشيف لا يثبت وحده قبول التشغيل والطباعة والماسح والكاميرا على أجهزة فعلية.
 
 ## الوظائف المحلية المنفذة
