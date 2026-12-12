@@ -30,7 +30,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
     final all=await _service.devices();
     final from=TextEditingController(),to=TextEditingController(),accessories=TextEditingController(),notes=TextEditingController();
     final selected=<String>{};var condition='سليم';
-    final options=type=='handover'?all.where((d)=>(d['assigned_employee']?.toString().trim().isEmpty??true)&&(d['status']==null||d['status']=='متاح')).toList():all;
+    final options=type=='handover'?all.where((d)=>(d['assigned_employee']?.toString().trim().isEmpty??true)&&(d['status']=='متاح')).toList():all;
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
       title:Text(_type(type)),
       content:SizedBox(width:590,height:550,child:Column(children:[
@@ -70,7 +70,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   Future<void> _replace() async {
     final all=await _service.devices();
     final oldDevices=all.where((d)=>(d['assigned_employee']?.toString().trim().isNotEmpty??false)).toList();
-    final newDevices=all.where((d)=>(d['assigned_employee']?.toString().trim().isEmpty??true)&&(d['status']==null||d['status']=='متاح')).toList();
+    final newDevices=all.where((d)=>(d['assigned_employee']?.toString().trim().isEmpty??true)&&(d['status']=='متاح')).toList();
     String? oldId,newId;final notes=TextEditingController();
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
       title:const Text('استبدال جهاز بعهدة موظف'),
