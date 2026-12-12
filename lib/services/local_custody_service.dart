@@ -67,6 +67,9 @@ class LocalCustodyService {
     final employee = type == 'return' ? (normalizedFrom ?? '') : (normalizedTo ?? '');
     if(employee.isEmpty) throw ArgumentError('اسم الموظف مطلوب.');
     if(deviceIds.isEmpty) throw ArgumentError('اختر جهازاً واحداً على الأقل.');
+    if(type=='return'&&!{'سليم','يحتاج فحص','متضرر'}.contains(condition)) {
+      throw ArgumentError('حالة الجهاز عند الإرجاع غير صالحة.');
+    }
     if(deviceIds.toSet().length!=deviceIds.length) throw ArgumentError('توجد أجهزة مكررة في الاختيار.');
     if(type=='transfer'&&(normalizedFrom==null||normalizedTo==null||normalizedFrom.isEmpty||
       normalizedTo.isEmpty||normalizedFrom==normalizedTo)) {
@@ -90,7 +93,8 @@ class LocalCustodyService {
           await _movement(txn,id,'handover',now,number,actorId,actorUsername,{'employee':normalizedTo,'accessories':accessories});
         } else if(type=='return') {
           _requireAssigned(d,normalizedFrom!);
-          await txn.update('devices',{'assigned_employee':null,'status':'متاح','updated_at':now},where:'id=?',whereArgs:[id]);
+          final returnedStatus = condition == 'سليم' ? 'متاح' : condition;
+          await txn.update('devices',{'assigned_employee':null,'status':returnedStatus,'updated_at':now},where:'id=?',whereArgs:[id]);
           await _item(txn,docId,d,'returned',condition,accessories,notes);
           await _movement(txn,id,'return',now,number,actorId,actorUsername,{'employee':normalizedFrom,'condition':condition});
         } else {
