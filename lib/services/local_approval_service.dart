@@ -141,6 +141,14 @@ class LocalApprovalService {
       }
       if (approve) {
         if (action == 'delete') {
+          if (table == 'devices') {
+            final devices = await txn.query('devices', columns: ['assigned_employee'],
+                where: 'id = ?', whereArgs: [entityId], limit: 1);
+            if (devices.isNotEmpty &&
+                (devices.first['assigned_employee']?.toString().trim().isNotEmpty ?? false)) {
+              throw StateError('لا يمكن حذف جهاز ما زال بعهدة موظف؛ سجّل إرجاعه أولاً.');
+            }
+          }
           await txn.delete(table, where: 'id = ?', whereArgs: [entityId]);
         } else if (action == 'upsert') {
           final rawValues = payload['values'];
@@ -148,7 +156,31 @@ class LocalApprovalService {
             throw StateError('حقول الطلب غير صالحة.');
           }
           final values = Map<String, Object?>.from(rawValues);
-          final exists = await txn.query(table, columns: ['id'], where: 'id = ?', whereArgs: [entityId], limit: 1);
+          final exists = await txn.query(
+            table,
+            columns: table == 'devices' ? ['id', 'assigned_employee', 'status'] : ['id'],
+            where: 'id = ?',
+            whereArgs: [entityId],
+            limit: 1,
+          );
+          if (table == 'devices') {
+            final requestedEmployee = values.containsKey('assigned_employee')
+                ? values['assigned_employee']?.toString().trim()
+                : exists.isEmpty ? null : exists.first['assigned_employee']?.toString().trim();
+            final requestedStatus = values.containsKey('status')
+                ? values['status']?.toString().trim()
+                : exists.isEmpty ? null : exists.first['status']?.toString().trim();
+            if (exists.isEmpty) {
+              if ((requestedEmployee?.isNotEmpty ?? false) || requestedStatus != 'متاح') {
+                throw StateError('لا يمكن إنشاء جهاز بعهدة مسبقة أو بحالة غير متاح عبر طلب الموافقة.');
+              }
+            } else if ((values.containsKey('assigned_employee') &&
+                    requestedEmployee != exists.first['assigned_employee']?.toString().trim()) ||
+                (values.containsKey('status') &&
+                    requestedStatus != exists.first['status']?.toString().trim())) {
+              throw StateError('تغيير الحيازة أو حالة الأصل يتطلب محضر عهدة معتمداً.');
+            }
+          }
           final row = <String, Object?>{...values, 'id': entityId};
           if (table == 'devices' || table == 'custody_cards' || table == 'phone_directory' ||
               table == 'telecom_networks' || table == 'network_switches') {

@@ -4,6 +4,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:asset_flow_flutter/services/local_auth_service.dart';
 import 'package:asset_flow_flutter/services/local_custody_service.dart';
 import 'package:asset_flow_flutter/services/local_database.dart';
+import 'package:asset_flow_flutter/services/local_repository.dart';
 
 void main() {
   late Directory temp;
@@ -93,4 +94,30 @@ void main() {
     await expectLater(custody.handover(employee:'أحمد',deviceIds:['available-1'],actorId:viewer.id,actorUsername:viewer.username),throwsA(isA<StateError>()));
     expect(await custody.documents(),isEmpty);
   });
+  test('general asset editing cannot bypass custody ownership controls', () async {
+    final repository = LocalRepository(database: database);
+    await expectLater(
+      repository.save(
+        'devices',
+        id: 'assigned-1',
+        actorId: director.id,
+        actorUsername: director.username,
+        values: {'assigned_employee': 'سارة'},
+      ),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(
+      repository.delete(
+        'devices',
+        id: 'assigned-1',
+        actorId: director.id,
+        actorUsername: director.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    final db = await database.database;
+    final device = (await db.query('devices', where: 'id = ?', whereArgs: ['assigned-1'])).single;
+    expect(device['assigned_employee'], 'أحمد');
+  });
+
 }

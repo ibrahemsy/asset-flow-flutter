@@ -70,7 +70,31 @@ class LocalRepository {
     final now = DateTime.now().toUtc().toIso8601String();
     await db.transaction((txn) async {
       await _requireOperator(txn, actorId: actorId, actorUsername: actorUsername, table: table);
-      final existing = await txn.query(table, columns: ['id'], where: 'id = ?', whereArgs: [id], limit: 1);
+      final existing = await txn.query(
+        table,
+        columns: table == 'devices' ? ['id', 'assigned_employee', 'status'] : ['id'],
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (table == 'devices') {
+        final requestedEmployee = values.containsKey('assigned_employee')
+            ? values['assigned_employee']?.toString().trim()
+            : existing.isEmpty ? null : existing.first['assigned_employee']?.toString().trim();
+        final requestedStatus = values.containsKey('status')
+            ? values['status']?.toString().trim()
+            : existing.isEmpty ? null : existing.first['status']?.toString().trim();
+        if (existing.isEmpty) {
+          if ((requestedEmployee?.isNotEmpty ?? false) || requestedStatus != 'متاح') {
+            throw StateError('يجب إنشاء الأصل بحالة متاح ودون مستلم؛ استخدم محضر العهدة لتغيير الحيازة.');
+          }
+        } else if ((values.containsKey('assigned_employee') &&
+                requestedEmployee != existing.first['assigned_employee']?.toString().trim()) ||
+            (values.containsKey('status') &&
+                requestedStatus != existing.first['status']?.toString().trim())) {
+          throw StateError('لا يمكن تعديل المستلم أو حالة الحيازة من شاشة بيانات الأصل؛ استخدم عمليات العهدة والصيانة المخصصة.');
+        }
+      }
       final row = <String, Object?>{...values, 'id': id};
       if (table == 'devices' || table == 'custody_cards' ||
           table == 'phone_directory' || table == 'telecom_networks' ||
@@ -98,6 +122,14 @@ class LocalRepository {
     final db = await _database.database;
     await db.transaction((txn) async {
       await _requireOperator(txn, actorId: actorId, actorUsername: actorUsername, table: table);
+      if (table == 'devices') {
+        final rows = await txn.query('devices', columns: ['assigned_employee'],
+            where: 'id = ?', whereArgs: [id], limit: 1);
+        if (rows.isNotEmpty &&
+            (rows.first['assigned_employee']?.toString().trim().isNotEmpty ?? false)) {
+          throw StateError('لا يمكن حذف جهاز ما زال بعهدة موظف؛ سجّل إرجاعه أولاً.');
+        }
+      }
       final count = await txn.delete(table, where: 'id = ?', whereArgs: [id]);
       if (count > 0) await _audit(txn, actorId, actorUsername, 'delete', table, id, {});
     });
