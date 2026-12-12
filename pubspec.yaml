@@ -39,3 +39,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+# Experimental encrypted SQLite backend. Runtime activation is gated on
+# migration, secure-key storage, backup/restore and platform tests.
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc
