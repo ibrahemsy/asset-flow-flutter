@@ -31,7 +31,8 @@ class LocalDatabase {
   }
 
   Future<Database> _open() async {
-    if (defaultTargetPlatform == TargetPlatform.windows ||
+    if (_databasePathOverride != null ||
+        defaultTargetPlatform == TargetPlatform.windows ||
         defaultTargetPlatform == TargetPlatform.linux) {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
