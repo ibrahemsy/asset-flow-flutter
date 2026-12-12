@@ -1,0 +1,84 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:asset_flow_flutter/services/local_database_key_store.dart';
+
+class _MemorySecureStore implements SecureKeyValueStore {
+  final values = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    values.remove(key);
+  }
+}
+
+void main() {
+  group('LocalDatabaseKeyStore', () {
+    late _MemorySecureStore backend;
+    late LocalDatabaseKeyStore store;
+
+    setUp(() {
+      backend = _MemorySecureStore();
+      store = LocalDatabaseKeyStore(storage: backend);
+    });
+
+    test('stages one random 256-bit key and reuses it after restart', () async {
+      final first = await store.stageNewKey();
+      final second = await store.stageNewKey();
+
+      expect(first, hasLength(64));
+      expect(RegExp(r'^[0-9a-f]{64}$').hasMatch(first), isTrue);
+      expect(second, first);
+      expect(await store.readKeyForOpen(), first);
+    });
+
+    test('promotes a pending key only after caller validates database', () async {
+      final key = await store.stageNewKey();
+      await store.promotePendingKey();
+
+      expect(await store.readKeyForOpen(), key);
+      expect(backend.values.containsKey('asset_flow.database_key.v1'), isTrue);
+      expect(backend.values.containsKey('asset_flow.database_key.pending.v1'), isFalse);
+    });
+
+    test('fails closed when stored key is malformed', () async {
+      backend.values['asset_flow.database_key.v1'] = 'not-a-key';
+
+      await expectLater(
+        store.readKeyForOpen(),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('fails closed when active and pending keys conflict', () async {
+      backend.values['asset_flow.database_key.v1'] = '11' * 32;
+      backend.values['asset_flow.database_key.pending.v1'] = '22' * 32;
+
+      await expectLater(
+        store.readKeyForOpen(),
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test('restored key replaces local key and clears migration marker', () async {
+      backend.values['asset_flow.database_key.pending.v1'] = '11' * 32;
+      await store.replaceActiveKey('ab' * 32);
+
+      expect(await store.readKeyForOpen(), 'ab' * 32);
+      expect(backend.values.containsKey('asset_flow.database_key.pending.v1'), isFalse);
+    });
+
+    test('cannot promote without a staged key', () async {
+      await expectLater(
+        store.promotePendingKey(),
+        throwsA(isA<StateError>()),
+      );
+    });
+  });
+}
