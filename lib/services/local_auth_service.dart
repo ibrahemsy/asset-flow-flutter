@@ -254,6 +254,8 @@ class LocalAuthService {
         'password_salt': base64Encode(salt),
         'password_hash': base64Encode(_pbkdf2(newPassword, salt)),
         'must_change_password': 1,
+        'failed_login_attempts': 0,
+        'locked_until': null,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       }, where: 'id = ?', whereArgs: [targetUserId]);
       await _auditAdminAction(txn, actingAdministratorId, 'reset_user_password', targetUserId, {});
@@ -319,6 +321,8 @@ class LocalAuthService {
           'password_salt': base64Encode(newSalt),
           'password_hash': base64Encode(_pbkdf2(newPassword, newSalt)),
           'must_change_password': 0,
+          'failed_login_attempts': 0,
+          'locked_until': null,
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         },
         where: 'id = ?',
