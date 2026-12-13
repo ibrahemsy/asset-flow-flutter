@@ -225,6 +225,13 @@ class LocalBackupService {
       await currentDb.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
       await _database.close();
 
+      // Stage only after the current database is closed. Otherwise a lazy
+      // open could reject the imported key against the old database and clear
+      // the pending marker before the restore swap begins.
+      if (restoredDatabaseKey != null) {
+        await _database.stageRestoredEncryptionKey(restoredDatabaseKey);
+      }
+
       await rollbackDirectory.create(recursive: true);
       final hadDatabase = await liveDatabase.exists();
       var databaseMoved = false;
