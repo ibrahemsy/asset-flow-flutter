@@ -45,6 +45,18 @@ void main() {
       expect(backend.values.containsKey(LocalDatabaseKeyStore.pendingKeyName), isFalse);
     });
 
+    test('stages a restored backup key without replacing the active key', () async {
+      final active = List.filled(32, '11').join();
+      final restored = List.filled(32, 'ab').join();
+      backend.values[LocalDatabaseKeyStore.activeKeyName] = active;
+
+      await store.stageRestoredKey(restored);
+
+      expect(await store.readActiveKey(), active);
+      expect(await store.readPendingKey(), restored);
+      expect(await store.readKeyCandidatesForOpen(), [restored, active, null]);
+    });
+
     test('rejects malformed stored key', () async {
       backend.values[LocalDatabaseKeyStore.activeKeyName] = 'not-a-key';
       await expectLater(store.readKeyCandidatesForOpen(), throwsA(isA<FormatException>()));
