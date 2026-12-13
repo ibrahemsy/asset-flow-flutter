@@ -168,19 +168,47 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
 
   Future<void> _resetPassword(LocalUser user) async {
     final password = TextEditingController();
+    final formKey = GlobalKey<FormState>();
     final accepted = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: Text('إعادة تعيين كلمة مرور ' + user.username),
-        content: TextField(
-          controller: password,
-          obscureText: true,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة (10 محارف على الأقل)'),
+        content: SizedBox(
+          width: 420,
+          child: Form(
+            key: formKey,
+            child: TextFormField(
+              controller: password,
+              obscureText: true,
+              autofocus: true,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) {
+                if (formKey.currentState?.validate() ?? false) {
+                  Navigator.pop(dialogContext, true);
+                }
+              },
+              decoration: const InputDecoration(
+                labelText: 'كلمة المرور الجديدة (10 محارف على الأقل)',
+              ),
+              validator: (value) => (value?.length ?? 0) < 10
+                  ? 'كلمة المرور يجب ألا تقل عن 10 محارف.'
+                  : null,
+            ),
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('تعيين')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState?.validate() ?? false) {
+                Navigator.pop(dialogContext, true);
+              }
+            },
+            child: const Text('تعيين'),
+          ),
         ],
       ),
     );
@@ -192,6 +220,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
           newPassword: password.text,
         );
         _message('تم تغيير كلمة المرور.');
+        await _reload();
       } catch (error) {
         _message('تعذر تغيير كلمة المرور: ' + error.toString());
       }
