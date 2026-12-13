@@ -62,45 +62,91 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     final current = TextEditingController();
     final next = TextEditingController();
     final confirmation = TextEditingController();
+    final formKey = GlobalKey<FormState>();
     final accepted = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('تغيير كلمة المرور'),
         content: SizedBox(
           width: 420,
           child: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(controller: current, obscureText: true, autofocus: true,
-                decoration: const InputDecoration(labelText: 'كلمة المرور الحالية', border: OutlineInputBorder())),
-              const SizedBox(height: 10),
-              TextField(controller: next, obscureText: true,
-                decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة (10 محارف على الأقل)', border: OutlineInputBorder())),
-              const SizedBox(height: 10),
-              TextField(controller: confirmation, obscureText: true,
-                decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور الجديدة', border: OutlineInputBorder())),
-            ]),
+            child: Form(
+              key: formKey,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextFormField(
+                  controller: current,
+                  obscureText: true,
+                  autofocus: true,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'كلمة المرور الحالية',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) => (value?.isEmpty ?? true)
+                      ? 'أدخل كلمة المرور الحالية.'
+                      : null,
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: next,
+                  obscureText: true,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'كلمة المرور الجديدة (10 محارف على الأقل)',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) => (value?.length ?? 0) < 10
+                      ? 'كلمة المرور الجديدة يجب ألا تقل عن 10 محارف.'
+                      : null,
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: confirmation,
+                  obscureText: true,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) {
+                    if (formKey.currentState?.validate() ?? false) {
+                      Navigator.pop(dialogContext, true);
+                    }
+                  },
+                  decoration: const InputDecoration(
+                    labelText: 'تأكيد كلمة المرور الجديدة',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) => value != next.text
+                      ? 'تأكيد كلمة المرور غير مطابق.'
+                      : null,
+                ),
+              ]),
+            ),
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تغيير كلمة المرور')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState?.validate() ?? false) {
+                Navigator.pop(dialogContext, true);
+              }
+            },
+            child: const Text('تغيير كلمة المرور'),
+          ),
         ],
       ),
     );
     if (accepted == true) {
-      if (current.text.isEmpty || next.text.length < 10 || next.text != confirmation.text) {
-        _msg('تحقق من كلمة المرور الحالية، وأن الجديدة لا تقل عن 10 محارف وأن التأكيد مطابق.');
-      } else {
-        try {
-          await _auth.changePassword(
-            userId: widget.user.id,
-            currentPassword: current.text,
-            newPassword: next.text,
-          );
-          _msg('تم تغيير كلمة المرور وتحديث سجل التدقيق المحلي.');
-        } catch (error) {
-          _msg('تعذر تغيير كلمة المرور: $error');
-        }
+      try {
+        await _auth.changePassword(
+          userId: widget.user.id,
+          currentPassword: current.text,
+          newPassword: next.text,
+        );
+        _msg('تم تغيير كلمة المرور وتحديث سجل التدقيق المحلي.');
+      } catch (error) {
+        _msg('تعذر تغيير كلمة المرور: $error');
       }
     }
     current.dispose();
