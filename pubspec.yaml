@@ -42,8 +42,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
-# Experimental native SQLite3MC build. Database encryption remains disabled
-# until the crash-safe migration and backup/restore integration is complete.
+# Native SQLite3MC build used by the Windows encrypted local database.
 hooks:
   user_defines:
     sqlite3:
