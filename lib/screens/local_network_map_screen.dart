@@ -42,6 +42,7 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
   List<Map<String,Object?>> _assigned(String id)=>_assignments.where((p)=>p['switch_id']==id&&p['device_id']!=null).toList();
 
   Future<void> _editMetadata(Map<String,Object?> sw)async{
+    if (!_canEdit) { _message('تعديل مواقع السويتشات يتطلب صلاحية مدير أو فني.'); return; }
     final meta=_meta(sw);
     String? networkId=_networks.any((n)=>n['id']==meta['network_id'])?meta['network_id']?.toString():null;
     final floor=TextEditingController(text:meta['floor']?.toString()??'');
@@ -75,6 +76,7 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
   }
 
   Future<void> _initializePorts(Map<String,Object?> sw) async {
+    if (!_canEdit) { _message('إنشاء سجل المنافذ يتطلب صلاحية مدير أو فني.'); return; }
     try {
       final created = await _service.ensurePortsForSwitch(
         switchId: sw['id'].toString(),
@@ -99,6 +101,7 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
   }
 
   Future<void> _managePorts(Map<String,Object?> sw) async {
+    if (!_canEdit) { _message('إدارة المنافذ تتطلب صلاحية مدير أو فني.'); return; }
     try {
       await _service.ensurePortsForSwitch(switchId: sw['id'].toString(), actorId: widget.user.id, username: widget.user.username);
       final devices = await _service.unassignedDevices();
