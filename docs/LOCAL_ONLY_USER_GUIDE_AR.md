@@ -1,8 +1,10 @@
 # دليل استخدام Asset Flow — نسخة Windows المحلية
 
-> **حزمة Windows الأحدث:** تم بناء نسخة Windows x64 بنجاح في [GitHub Actions #1040](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49092618429) على commit `3bd814a3f94ced260ce3b16a53ab862f5339bfad`. Artifact باسم `asset-flow-windows-desktop-x64` ويحتوي الحزمة الداخلية `asset-flow-windows-x64.zip`، حجمها 12,992,620 بايت. SHA-256: `730052c4aeb242c961c1e4bc7dd6e1a70ecb96c682ef527113788a23fc073791`. تم تنزيل الأرشيفين وفحص سلامتهما. نجاح البناء لا يغني عن اختبار Windows 11 فعلي.
+> **حزمة Windows الأحدث:** بُنيت نسخة Windows x64 بنجاح في [GitHub Actions #1073](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49098865541) على commit `559364788eb9531a11c02d6943f566523e879aa4`. Artifact باسم `asset-flow-windows-desktop-x64`، ويتضمن `asset-flow-windows-x64.zip` بحجم 13,350,397 بايت. SHA-256 للحزمة الداخلية: `085879acc9f857ea9fee1b8e59eba0c788da26f71a9806bc24ea305d9a046e8f`. تم فحص سلامة الأرشيف والتأكد من وجود `asset_flow_flutter.exe` و`sqlite3mc.dll`. نجاح البناء والاختبارات الآلية لا يغني عن اختبار Windows 11 فعلي.
 
-> هذا الدليل يخص فرع `feature/local-only-sqlite` ونسخة Windows المبنية من آخر commit ناجح موضح في سجل GitHub Actions للفرع.
+> هذا الدليل يخص فرع `feature/local-sqlite-encryption-integration` ونسخة Windows المبنية من commit الموضح أعلاه.
+>
+> التطبيق يعمل محلياً على الكمبيوتر باستخدام Flutter وSQLite. لا يحتاج إلى Firebase أو Supabase أو اتصال بخادم سحابي.
 >
 > التطبيق يعمل محلياً على الكمبيوتر باستخدام Flutter وSQLite. لا يحتاج إلى Firebase أو Supabase أو اتصال بخادم سحابي.
 
@@ -15,7 +17,7 @@
 
 ## 2. التثبيت والتشغيل
 
-1. نزّل ملف `asset-flow-windows-x64.zip` من Artifacts في تشغيل GitHub Actions الناجح على الفرع `feature/local-only-sqlite`.
+1. نزّل ملف `asset-flow-windows-x64.zip` من Artifact المرفق بتشغيل GitHub Actions #1073 على الفرع `feature/local-sqlite-encryption-integration`.
 2. انقر بزر الفأرة الأيمن واختر استخراج الكل.
 3. افتح المجلد الناتج.
 4. شغّل `asset_flow_flutter.exe`.
