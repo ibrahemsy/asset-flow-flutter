@@ -265,11 +265,9 @@ class LocalBackupService {
         await File(candidatePath).rename(liveDatabase.path);
 
         // A pending imported key remains pending until LocalDatabase opens
-        // and authenticates the installed file. For legacy plaintext backups,
-        // remove old device-bound keys only after the file swap has succeeded.
-        if (restoredDatabaseKey == null) {
-          await _database.clearEncryptionKeys();
-        }
+        // and authenticates the installed file. A legacy plaintext backup is
+        // migrated on the next open; retaining the old key lets that open
+        // fail over safely to plaintext and then rotate to a fresh key.
       } catch (restoreError) {
         Object? rollbackError;
         Future<void> attemptRollback(Future<void> Function() action) async {
