@@ -422,7 +422,28 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       'category':TextEditingController(text:row?['category']?.toString()??''),
       'location':TextEditingController(text:row?['location']?.toString()??''),
     };
-    const labels={'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود / قارئ USB','serial_number':'الرقم التسلسلي','category':'الفئة','location':'الموقع / الطابق'};
+    Map<String,dynamic> oldMetadata={};
+    try {
+      final decoded=jsonDecode(row?['data_json']?.toString()??'{}');
+      if(decoded is Map) oldMetadata=Map<String,dynamic>.from(decoded);
+    } catch (_) {}
+    const metadataFields=<String,String>{
+      'manufacturer':'الشركة المصنعة',
+      'model':'الطراز / الموديل',
+      'processor':'المعالج',
+      'ram':'الذاكرة RAM',
+      'storage':'سعة التخزين',
+      'operating_system':'نظام التشغيل',
+      'ip_address':'عنوان IP',
+      'mac_address':'عنوان MAC',
+      'purchase_date':'تاريخ الشراء',
+      'warranty_end':'انتهاء الضمان',
+      'notes':'ملاحظات فنية',
+    };
+    for(final entry in metadataFields.entries) {
+      fields[entry.key]=TextEditingController(text:oldMetadata[entry.key]?.toString()??'');
+    }
+    const labels={'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود / قارئ USB','serial_number':'الرقم التسلسلي','category':'الفئة','location':'الموقع / الطابق',...metadataFields};
     final form=GlobalKey<FormState>();
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:Text(row==null?'إضافة أصل':'تعديل أصل'),
@@ -437,13 +458,65 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         await _repo.save('devices',id:row?['id']?.toString()??_uuid.v4(),actorId:widget.user.id,actorUsername:widget.user.username,values:{
           for(final e in fields.entries)e.key:e.key=='name'?e.value.text.trim():_nullIfEmpty(e.value.text),
           'status':row==null?'متاح':row['status'],
-          'data_json':jsonEncode({'origin':'windows_local'}),
+          'data_json':jsonEncode({
+            ...oldMetadata,
+            for(final entry in metadataFields.entries)
+              entry.key:_nullIfEmpty(fields[entry.key]!.text),
+            'origin':oldMetadata['origin']??'windows_local',
+          }),
         });
         _msg('تم حفظ الأصل في SQLite على هذا الجهاز.'); await _reload();
       } catch(e) {_msg('فشل الحفظ: $e');}
     }
     for(final c in fields.values){c.dispose();}
   }
+  Future<void> _showDeviceDetails(Map<String,Object?> row) async {
+    Map<String,dynamic> meta={};
+    try {
+      final decoded=jsonDecode(row['data_json']?.toString()??'{}');
+      if(decoded is Map) meta=Map<String,dynamic>.from(decoded);
+    } catch (_) {}
+    const fields=<String,String>{
+      'manufacturer':'الشركة المصنعة',
+      'model':'الطراز / الموديل',
+      'processor':'المعالج',
+      'ram':'الذاكرة RAM',
+      'storage':'سعة التخزين',
+      'operating_system':'نظام التشغيل',
+      'ip_address':'عنوان IP',
+      'mac_address':'عنوان MAC',
+      'purchase_date':'تاريخ الشراء',
+      'warranty_end':'انتهاء الضمان',
+      'notes':'ملاحظات فنية',
+    };
+    String value(Object? v)=>v?.toString().trim().isNotEmpty==true?v.toString():'—';
+    await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text('بطاقة الأصل — ${row['name']??''}'),
+      content:SizedBox(width:560,child:SingleChildScrollView(child:Column(
+        crossAxisAlignment:CrossAxisAlignment.stretch,
+        mainAxisSize:MainAxisSize.min,
+        children:[
+          Text('البيانات الأساسية',style:Theme.of(context).textTheme.titleMedium),
+          for(final entry in <String,String>{
+            'رقم الأصل':value(row['asset_number']),
+            'الباركود':value(row['barcode']),
+            'الرقم التسلسلي':value(row['serial_number']),
+            'الفئة':value(row['category']),
+            'الموقع / الطابق':value(row['location']),
+            'الحالة':value(row['status']),
+            'المستلم':value(row['assigned_employee']),
+          }.entries)
+            ListTile(dense:true,title:Text(entry.key),subtitle:SelectableText(entry.value)),
+          const Divider(),
+          Text('المواصفات الفنية',style:Theme.of(context).textTheme.titleMedium),
+          for(final entry in fields.entries)
+            ListTile(dense:true,title:Text(entry.value),subtitle:SelectableText(value(meta[entry.key]))),
+        ],
+      ))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))],
+    ));
+  }
+
   Future<void> _editGeneric(String table, Map<String,String> labels, [Map<String,Object?>? row]) async {
     if (table == 'movements') { _msg('سجل الحركات للقراءة فقط ويُنشأ من عمليات العهدة.'); return; }
     if (!_canWrite) { _msg('لا تملك صلاحية تعديل السجلات.'); return; }
@@ -809,6 +882,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       final name=table=='pending_requests'?'${r['request_type']??'طلب'} — ${r['entity_type']??'سجل'}':r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??r['action']??'سجل';
       final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:table=='employees'?[r['employee_number'],r['department'],r['job_title'],r['phone'],r['status']]:table=='movements'?[r['type'],_deviceDisplay(r['device_id']),r['date']]:table=='maintenance_tickets'?[r['ticket_number'],r['status'],_deviceDisplay(r['device_id']),r['report_date']]:table=='phone_directory'?[r['phone_number']]:table=='telecom_networks'?[r['type']]:table=='network_switches'?[r['switch_number'],'${r['ports_count']??0} منفذ']:table=='custody_cards'?[r['card_number'],r['status']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
       return ListTile(
+        onTap:table=='devices'?()=>_showDeviceDetails(r):null,
         leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),
         title:Text(name.toString()),
         subtitle:detail.isEmpty?null:Text(detail),

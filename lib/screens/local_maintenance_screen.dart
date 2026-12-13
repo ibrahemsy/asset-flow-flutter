@@ -155,8 +155,9 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
     String? deviceId = _devices.any((d) => d['id']?.toString() == row?['device_id']?.toString())
         ? row?['device_id']?.toString()
         : null;
-    String status = _statuses.contains(row?['status']?.toString())
-        ? row!['status'].toString()
+    final existingStatus = row?['status']?.toString();
+    String status = _statuses.contains(existingStatus)
+        ? existingStatus!
         : _statuses.first;
 
     final accepted = await showDialog<bool>(
