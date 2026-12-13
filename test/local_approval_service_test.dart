@@ -175,6 +175,20 @@ void main() {
     expect(await db.query('devices', where: 'id = ?', whereArgs: ['delete-me']), isEmpty);
   });
 
+  test('manual movement history requests are rejected', () async {
+    await expectLater(
+      approvals.submit(
+        actorId: technician.id,
+        actorUsername: technician.username,
+        table: 'movements',
+        action: 'upsert',
+        entityId: 'forged-movement',
+        values: {'type': 'handover', 'date': DateTime.now().toUtc().toIso8601String()},
+      ),
+      throwsArgumentError,
+    );
+  });
+
   test('unsafe table and columns are rejected', () async {
     await expectLater(
       approvals.submit(

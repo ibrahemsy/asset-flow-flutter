@@ -17,7 +17,6 @@ class LocalApprovalService {
   static const Map<String, Set<String>> _columns = {
     'devices': {'asset_number','barcode','serial_number','name','category','status','location','assigned_employee','data_json'},
     'custody_cards': {'card_number','employee_name','status','data_json'},
-    'movements': {'reference_number','type','device_id','date','data_json'},
     'maintenance_tickets': {'ticket_number','device_id','status','report_date','data_json'},
     'phone_directory': {'phone_number','employee_name','data_json'},
     'telecom_networks': {'name','type','data_json'},
@@ -27,7 +26,6 @@ class LocalApprovalService {
   static const Map<String, Set<String>> _requiredColumns = {
     'devices': {'name'},
     'custody_cards': {'card_number','employee_name','status'},
-    'movements': {'type','date'},
     'maintenance_tickets': {'status','report_date'},
     'phone_directory': {'phone_number','employee_name'},
     'telecom_networks': {'name'},

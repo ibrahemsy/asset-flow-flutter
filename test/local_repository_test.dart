@@ -133,6 +133,41 @@ void main() {
     );
   });
 
+  test('movement history remains readable but cannot be changed through generic repository actions', () async {
+    final db = await database.database;
+    await db.insert('movements', {
+      'id': 'immutable-movement',
+      'reference_number': 'HND-TEST-0001',
+      'type': 'handover',
+      'device_id': null,
+      'date': DateTime.now().toUtc().toIso8601String(),
+      'data_json': '{}',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+    });
+
+    expect(await repository.all('movements'), hasLength(1));
+    await expectLater(
+      repository.save(
+        'movements',
+        id: 'immutable-movement',
+        values: {'type': 'forged'},
+        actorId: technician.id,
+        actorUsername: technician.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(
+      repository.delete(
+        'movements',
+        id: 'immutable-movement',
+        actorId: technician.id,
+        actorUsername: technician.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(await repository.all('movements'), hasLength(1));
+  });
+
   test('generic deletion fails closed for a device with a non-available status even when assignee is blank', () async {
     final db = await database.database;
     await db.insert('devices', {

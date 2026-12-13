@@ -63,6 +63,7 @@ class LocalRepository {
     required String actorUsername,
   }) async {
     final columns = _checkTable(table);
+    if (table == 'movements') throw StateError('سجل الحركات لا يقبل الكتابة العامة؛ تُنشأ الحركات حصراً من خدمة العهدة.');
     if (values.keys.any((key) => !columns.contains(key))) {
       throw ArgumentError('تحتوي البيانات على حقول غير مسموح بها.');
     }
@@ -119,6 +120,7 @@ class LocalRepository {
     required String actorUsername,
   }) async {
     _checkTable(table);
+    if (table == 'movements') throw StateError('سجل الحركات محفوظ للتدقيق ولا يمكن حذفه من المستودع العام.');
     final db = await _database.database;
     await db.transaction((txn) async {
       await _requireOperator(txn, actorId: actorId, actorUsername: actorUsername, table: table);

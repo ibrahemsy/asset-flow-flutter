@@ -136,7 +136,6 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     const tables=<String,String>{
       'devices':'الأصول والأجهزة',
       'custody_cards':'بطاقات العهدة',
-      'movements':'الحركات',
       'maintenance_tickets':'طلبات الصيانة',
       'phone_directory':'دليل الهواتف',
       'telecom_networks':'الشبكات',
@@ -225,6 +224,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     Map<String,Object?> row,
     String action,
   ) async {
+    if (table == 'movements') { _msg('سجل الحركات محفوظ تلقائياً من عمليات العهدة ولا يقبل التعديل اليدوي.'); return; }
     final id=row['id']?.toString()??'';
     if(id.isEmpty)return;
     final labels=table=='devices'
@@ -344,6 +344,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     for(final c in fields.values){c.dispose();}
   }
   Future<void> _editGeneric(String table, Map<String,String> labels, [Map<String,Object?>? row]) async {
+    if (table == 'movements') { _msg('سجل الحركات للقراءة فقط ويُنشأ من عمليات العهدة.'); return; }
     if (!_canWrite) { _msg('لا تملك صلاحية تعديل السجلات.'); return; }
     final fields = <String,TextEditingController>{
       for (final entry in labels.entries)
@@ -401,6 +402,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     for(final controller in fields.values){controller.dispose();}
   }
   Future<void> _deleteGeneric(String table, Map<String,Object?> row) async {
+    if (table == 'movements') { _msg('لا يمكن حذف سجل حركة مرتبط بتاريخ العهدة.'); return; }
     if (!_canWrite) { _msg('لا تملك صلاحية حذف السجلات.'); return; }
     final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:const Text('تأكيد الحذف'),content:const Text('هل تريد حذف هذا السجل؟'),
@@ -495,12 +497,11 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         const VerticalDivider(width:1),
         Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_error!=null?Center(child:Text('خطأ: $_error')):_body(tabs.length)),
       ]),
-      floatingActionButton:_canWrite&&_tab>=1&&_tab<=7?FloatingActionButton.extended(
+      floatingActionButton:_canWrite&&_tab>=1&&_tab<=7&&_tab!=3?FloatingActionButton.extended(
         onPressed:(){
           switch(_tab){
             case 1:_editDevice();break;
             case 2:_editGeneric('custody_cards',_fieldsFor('custody_cards'));break;
-            case 3:_editGeneric('movements',_fieldsFor('movements'));break;
             case 4:_editGeneric('maintenance_tickets',_fieldsFor('maintenance_tickets'));break;
             case 5:_editGeneric('phone_directory',_fieldsFor('phone_directory'));break;
             case 6:_editGeneric('telecom_networks',_fieldsFor('telecom_networks'));break;
@@ -521,7 +522,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     ]);
     if(_tab==1)return _list('الأصول والأجهزة',_devices,table:'devices',editable:true);
     if(_tab==2)return _list('العهد',_cards,table:'custody_cards',editable:true);
-    if(_tab==3)return _list('الحركات',_moves,table:'movements',editable:true);
+    if(_tab==3)return _list('الحركات',_moves,table:'movements',editable:false);
     if(_tab==4)return _list('الصيانة',_tickets,table:'maintenance_tickets',editable:true);
     if(_tab==5)return _list('دليل الهواتف',_phones,table:'phone_directory',editable:true);
     if(_tab==6)return _list('الشبكات',_networks,table:'telecom_networks',editable:true);
@@ -627,6 +628,17 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     _onDeviceSearchSubmitted(code);
   }
 
+  String _deviceDisplay(Object? id) {
+    for (final device in _devices) {
+      if (device['id']?.toString() == id?.toString()) {
+        final name = device['name']?.toString() ?? 'جهاز';
+        final number = device['asset_number']?.toString().trim() ?? '';
+        return number.isEmpty ? name : '$name — $number';
+      }
+    }
+    return id == null ? 'جهاز غير محدد' : 'جهاز غير موجود ($id)';
+  }
+
   Widget _list(String title,List<Map<String,Object?>> rows,{required String table,bool editable=false}) {
     final query = table == 'devices' ? _deviceSearchController.text.trim().toLowerCase() : '';
     final visibleRows = query.isEmpty ? rows : rows.where((row) {
@@ -678,7 +690,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     Expanded(child:visibleRows.isEmpty?Center(child:Text(query.isEmpty?'لا توجد سجلات بعد.':'لا توجد أصول تطابق البحث أو الباركود.')):ListView.separated(itemCount:visibleRows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
       final r=visibleRows[i];
       final name=table=='pending_requests'?'${r['request_type']??'طلب'} — ${r['entity_type']??'سجل'}':r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??r['action']??'سجل';
-      final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
+      final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:table=='movements'?[r['type'],_deviceDisplay(r['device_id']),r['date']]:table=='maintenance_tickets'?[r['status'],_deviceDisplay(r['device_id']),r['report_date']]:table=='phone_directory'?[r['phone_number']]:table=='telecom_networks'?[r['type']]:table=='network_switches'?[r['switch_number'],'${r['ports_count']??0} منفذ']:table=='custody_cards'?[r['card_number'],r['status']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
       return ListTile(
         leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),
         title:Text(name.toString()),
