@@ -356,9 +356,16 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       }catch(e){_msg('تعذر إرسال الطلب: $e');}
       return;
     }
+    Map<String,dynamic> existingMetadata={};
+    if(table=='phone_directory'){
+      try{
+        final decoded=jsonDecode(row['data_json']?.toString()??'{}');
+        if(decoded is Map)existingMetadata=Map<String,dynamic>.from(decoded);
+      }catch(_){}
+    }
     final fields=<String,TextEditingController>{
       for(final e in labels.entries)e.key:TextEditingController(
-        text:row[e.key]?.toString()??'',
+        text:row[e.key]?.toString()??existingMetadata[e.key]?.toString()??'',
       ),
     };
     final form=GlobalKey<FormState>();
@@ -385,10 +392,21 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     ));
     if(ok==true){
       try{
-        final values=<String,Object?>{
-          for(final e in fields.entries)
-            e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
-        };
+        final Map<String,Object?> values=table=='phone_directory'
+            ? <String,Object?>{
+                'employee_name':fields['employee_name']!.text.trim(),
+                'phone_number':fields['phone_number']!.text.trim(),
+                'data_json':jsonEncode({
+                  ...existingMetadata,
+                  for(final key in ['department','job_title','notes'])
+                    key:(fields[key]?.text.trim().isEmpty??true)?null:fields[key]!.text.trim(),
+                  'origin':existingMetadata['origin']??'windows_local',
+                }),
+              }
+            : <String,Object?>{
+                for(final e in fields.entries)
+                  e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
+              };
         await _approvals.submit(
           actorId:widget.user.id,actorUsername:widget.user.username,
           table:table,action:'upsert',entityId:id,values:values,
@@ -1053,9 +1071,14 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           row['job_title'], row['phone'], row['email'], row['status'],
         ];
       } else if (table == 'phone_directory') {
+        Map<String,dynamic> metadata={};
+        try{
+          final decoded=jsonDecode(row['data_json']?.toString()??'{}');
+          if(decoded is Map)metadata=Map<String,dynamic>.from(decoded);
+        }catch(_){}
         fields = [
-          row['employee_name'], row['phone_number'], row['department'],
-          row['job_title'], row['notes'],
+          row['employee_name'], row['phone_number'], metadata['department'],
+          metadata['job_title'], metadata['notes'],
         ];
       } else {
         fields = [
@@ -1129,7 +1152,19 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     Expanded(child:visibleRows.isEmpty?Center(child:Text(query.isEmpty?'لا توجد سجلات بعد.':table=='devices'?'لا توجد أصول تطابق البحث أو الباركود.':'لا توجد سجلات تطابق البحث.')):ListView.separated(itemCount:visibleRows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
       final r=visibleRows[i];
       final name=table=='pending_requests'?'${r['request_type']??'طلب'} — ${r['entity_type']??'سجل'}':r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??r['action']??'سجل';
-      final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:table=='employees'?[r['employee_number'],r['department'],r['job_title'],r['phone'],r['status']]:table=='movements'?[r['type'],_deviceDisplay(r['device_id']),r['date']]:table=='maintenance_tickets'?[r['ticket_number'],r['status'],_deviceDisplay(r['device_id']),r['report_date']]:table=='phone_directory'?[r['phone_number']]:table=='telecom_networks'?[r['type']]:table=='network_switches'?[r['switch_number'],'${r['ports_count']??0} منفذ']:table=='custody_cards'?[r['card_number'],r['status']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
+      final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:table=='employees'?[r['employee_number'],r['department'],r['job_title'],r['phone'],r['status']]:table=='movements'?[r['type'],_deviceDisplay(r['device_id']),r['date']]:table=='maintenance_tickets'?[r['ticket_number'],r['status'],_deviceDisplay(r['device_id']),r['report_date']]:table=='phone_directory'?[
+        r['phone_number'],
+        (() {
+          try {
+            final decoded=jsonDecode(r['data_json']?.toString()??'{}');
+            if(decoded is Map){
+              final metadata=Map<String,dynamic>.from(decoded);
+              return [metadata['department'],metadata['job_title']].where((v)=>v!=null&&v.toString().trim().isNotEmpty).join(' • ');
+            }
+          } catch (_) {}
+          return '';
+        })(),
+      ]:table=='telecom_networks'?[r['type']]:table=='network_switches'?[r['switch_number'],'${r['ports_count']??0} منفذ']:table=='custody_cards'?[r['card_number'],r['status']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
       return ListTile(
         onTap:table=='devices'?()=>_showDeviceDetails(r):table=='employees'?()=>_showEmployeeDetails(r):table=='phone_directory'?()=>_showPhoneDirectoryDetails(r):null,
         leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),
