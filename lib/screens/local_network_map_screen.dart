@@ -1,0 +1,228 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import '../services/local_auth_service.dart';
+import '../services/local_network_service.dart';
+import '../services/local_repository.dart';
+
+/// Offline topology view derived only from local SQLite network records.
+class LocalNetworkMapScreen extends StatefulWidget {
+  const LocalNetworkMapScreen({super.key,required this.user});
+  final LocalUser user;
+  @override
+  State<LocalNetworkMapScreen> createState()=>_LocalNetworkMapScreenState();
+}
+class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
+  final _repo=LocalRepository();
+  final _service=LocalNetworkService();
+  List<Map<String,Object?>> _networks=[],_switches=[],_assignments=[];
+  bool _loading=true;
+  bool get _canEdit=>widget.user.isAdministrator||widget.user.role=='technician';
+  @override
+  void initState(){super.initState();_load();}
+  Future<void> _load()async{
+    setState(()=>_loading=true);
+    try{
+      final v=await Future.wait([_repo.all('telecom_networks'),_service.switches(),_service.assignments()]);
+      if(mounted)setState((){_networks=v[0];_switches=v[1];_assignments=v[2];});
+    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر إنشاء خريطة الشبكة: '+e.toString())));}
+    finally{if(mounted)setState(()=>_loading=false);}
+  }
+  Map<String,dynamic> _meta(Map<String,Object?> row){
+    try{final x=jsonDecode(row['data_json']?.toString()??'{}');return x is Map<String,dynamic>?x:Map<String,dynamic>.from(x as Map);}
+    catch(_){return <String,dynamic>{};}
+  }
+  String _networkLabel(Map<String,Object?> n){
+    final type=n['type']?.toString().trim()??'';
+    if(RegExp(r'internal|داخلي',caseSensitive:false).hasMatch(type))return 'شبكة داخلية';
+    if(RegExp(r'external|internet|إنترنت|خارجي',caseSensitive:false).hasMatch(type))return 'إنترنت خارجي';
+    return type.isEmpty?'نوع اتصال غير محدد':type;
+  }
+  List<Map<String,Object?>> _forNetwork(String id)=>_switches.where((s)=>_meta(s)['network_id']==id).toList();
+  List<Map<String,Object?>> _unlinked()=>_switches.where((s)=>!_networks.any((n)=>n['id']==_meta(s)['network_id'])).toList();
+  List<Map<String,Object?>> _assigned(String id)=>_assignments.where((p)=>p['switch_id']==id&&p['device_id']!=null).toList();
+
+  Future<void> _editMetadata(Map<String,Object?> sw)async{
+    final meta=_meta(sw);
+    String? networkId=_networks.any((n)=>n['id']==meta['network_id'])?meta['network_id']?.toString():null;
+    final floor=TextEditingController(text:meta['floor']?.toString()??'');
+    final number=TextEditingController(text:meta['network_number']?.toString()??'');
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
+      title:Text('معلومات موقع السويتش '+sw['switch_number'].toString()),
+      content:SizedBox(width:430,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        DropdownButtonFormField<String>(
+          initialValue:networkId,
+          decoration:const InputDecoration(labelText:'شبكة الاتصال',border:OutlineInputBorder()),
+          items:_networks.map((n)=>DropdownMenuItem(value:n['id'].toString(),child:Text(n['name'].toString()+' — '+_networkLabel(n)))).toList(),
+          onChanged:(v)=>setLocal(()=>networkId=v),
+        ),
+        const SizedBox(height:12),
+        TextField(controller:number,decoration:const InputDecoration(labelText:'رقم الشبكة / المعرّف',border:OutlineInputBorder())),
+        const SizedBox(height:12),
+        TextField(controller:floor,decoration:const InputDecoration(labelText:'الطابق / الموقع',border:OutlineInputBorder())),
+      ]))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حفظ الموقع'))],
+    )));
+    if(ok==true){
+      try{
+        final updated={...meta,'network_id':networkId,'network_number':number.text.trim(),'floor':floor.text.trim()};
+        await _repo.save('network_switches',id:sw['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username,values:{
+          'switch_number':sw['switch_number'],'name':sw['name'],'ports_count':sw['ports_count'],'data_json':jsonEncode(updated),
+        });
+        await _load();
+      }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر حفظ موقع السويتش: '+e.toString())));}
+    }
+    floor.dispose();number.dispose();
+  }
+
+  Future<void> _initializePorts(Map<String,Object?> sw) async {
+    try {
+      final created = await _service.ensurePortsForSwitch(
+        switchId: sw['id'].toString(),
+        actorId: widget.user.id,
+        username: widget.user.username,
+      );
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(created == 0
+              ? 'سجل المنافذ موجود مسبقاً دون تغيير.'
+              : 'تم إنشاء $created منفذاً في سجل السويتش.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر إنشاء سجل المنافذ: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _managePorts(Map<String,Object?> sw) async {
+    try {
+      await _service.ensurePortsForSwitch(switchId: sw['id'].toString(), actorId: widget.user.id, username: widget.user.username);
+      final devices = await _service.unassignedDevices();
+      final ports = await _service.assignments();
+      if (!mounted) return;
+      await showDialog<void>(context: context, builder: (dialogContext) {
+        String? selectedDevice = devices.isEmpty ? null : devices.first['id']?.toString();
+        final used = ports.where((p) => p['switch_id'] == sw['id'] && p['device_id'] != null).toList();
+        final usedNumbers = used.map((p) => (p['port_number'] as num).toInt()).toSet();
+        final maxPorts = (sw['ports_count'] as num?)?.toInt() ?? 0;
+        final freeNumbers = List<int>.generate(maxPorts, (i) => i + 1).where((n) => !usedNumbers.contains(n)).toList();
+        int? selectedPort = freeNumbers.isEmpty ? null : freeNumbers.first;
+        return StatefulBuilder(builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('إدارة منافذ ${sw['switch_number']}'),
+          content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('إسناد جهاز إلى منفذ شاغر', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: selectedDevice, isExpanded: true,
+                decoration: const InputDecoration(labelText: 'الجهاز غير المرتبط', border: OutlineInputBorder()),
+                items: devices.map((d) => DropdownMenuItem<String>(value: d['id'].toString(), child: Text('${d['name']} — ${d['asset_number'] ?? ''}', overflow: TextOverflow.ellipsis))).toList(),
+                onChanged: (v) => setDialogState(() => selectedDevice = v),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<int>(
+                initialValue: selectedPort,
+                decoration: const InputDecoration(labelText: 'رقم المنفذ الشاغر', border: OutlineInputBorder()),
+                items: freeNumbers.map((n) => DropdownMenuItem<int>(value: n, child: Text('منفذ $n'))).toList(),
+                onChanged: (v) => setDialogState(() => selectedPort = v),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: selectedDevice == null || selectedPort == null ? null : () async {
+                  try {
+                    await _service.assignDevice(switchId: sw['id'].toString(), portNumber: selectedPort!, deviceId: selectedDevice!, actorId: widget.user.id, username: widget.user.username);
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    await _load();
+                  } catch (e) {
+                    if (ctx.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر إسناد الجهاز: $e')));
+                  }
+                },
+                icon: const Icon(Icons.cable), label: const Text('إسناد الجهاز'),
+              ),
+              const Divider(height: 28),
+              const Text('الأجهزة المرتبطة حالياً', style: TextStyle(fontWeight: FontWeight.bold)),
+              if (used.isEmpty) const Padding(padding: EdgeInsets.all(8), child: Text('لا توجد أجهزة مرتبطة بهذا السويتش.')),
+              for (final p in used) ListTile(
+                dense: true, leading: const Icon(Icons.computer),
+                title: Text('منفذ ${p['port_number']} — ${p['device_name'] ?? 'جهاز'}'),
+                subtitle: Text(p['asset_number']?.toString() ?? ''),
+                trailing: IconButton(tooltip: 'إلغاء ربط المنفذ', icon: const Icon(Icons.link_off),
+                  onPressed: () async {
+                    try {
+                      await _service.unassign(p['id'].toString(), actorId: widget.user.id, username: widget.user.username);
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      await _load();
+                    } catch (e) {
+                      if (ctx.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر إلغاء الربط: $e')));
+                    }
+                  }),
+              ),
+            ],
+          ))),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق'))],
+        ));
+      });
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر فتح إدارة المنافذ: $e')));
+    }
+  }
+
+  Widget _switchCard(Map<String,Object?> sw){
+    final meta=_meta(sw),assigned=_assigned(sw['id'].toString());
+    final count=(sw['ports_count'] as num?)?.toInt()??0;
+    final byPort={for(final p in assigned)(p['port_number'] as num).toInt():p};
+    final floor=meta['floor']?.toString().trim()??'';
+    final networkNumber=meta['network_number']?.toString().trim()??'';
+    return Card(margin:const EdgeInsets.only(bottom:12),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Row(children:[
+        const Icon(Icons.settings_ethernet,size:26),const SizedBox(width:10),
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(sw['switch_number'].toString()+' — '+sw['name'].toString(),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16)),
+          Text('الطابق: '+(floor.isEmpty?'غير محدد':floor)+' • رقم الشبكة: '+(networkNumber.isEmpty?'—':networkNumber)),
+        ])),
+        if(_canEdit)IconButton(tooltip:'إنشاء سجل المنافذ',onPressed:()=>_initializePorts(sw),icon:const Icon(Icons.grid_4x4)),
+        if(_canEdit)IconButton(tooltip:'إسناد الأجهزة وإدارة المنافذ',onPressed:()=>_managePorts(sw),icon:const Icon(Icons.cable)),
+        if(_canEdit)IconButton(tooltip:'تحديد الشبكة والطابق',onPressed:()=>_editMetadata(sw),icon:const Icon(Icons.edit_location_alt_outlined)),
+      ]),
+      const Divider(),
+      Wrap(spacing:8,runSpacing:8,children:List.generate(count,(i){
+        final n=i+1,p=byPort[n],used=p!=null;
+        final label=used?'منفذ '+n.toString()+': '+(p['device_name']?.toString()??'جهاز'):'منفذ '+n.toString()+': فارغ';
+        return Chip(avatar:Icon(used?Icons.computer:Icons.portable_wifi_off,size:16),label:Text(label));
+      })),
+      Align(alignment:Alignment.centerLeft,child:Text('منافذ مستخدمة '+assigned.length.toString()+' من '+count.toString(),style:Theme.of(context).textTheme.bodySmall)),
+    ])));
+  }
+
+  Widget _networkGroup(Map<String,Object?> network){
+    final switches=_forNetwork(network['id'].toString());
+    return Card(margin:const EdgeInsets.only(bottom:16),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Row(children:[const Icon(Icons.hub_outlined,size:28),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(network['name']?.toString()??'شبكة',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:18)),
+        Text(_networkLabel(network)),
+      ])),Chip(label:Text(switches.length.toString()+' سويتش'))]),
+      const Divider(),
+      if(switches.isEmpty)const Text('لم يتم ربط سويتش بهذه الشبكة بعد.')
+      else for(final sw in switches)_switchCard(sw),
+    ])));
+  }
+
+  @override
+  Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Padding(padding:const EdgeInsets.all(20),child:_loading?const Center(child:CircularProgressIndicator()):ListView(children:[
+    Row(children:[Expanded(child:Text('خريطة الشبكة المحلية',style:Theme.of(context).textTheme.headlineSmall)),IconButton(onPressed:_load,tooltip:'تحديث',icon:const Icon(Icons.refresh))]),
+    const Text('مخطط محلي مشتق من نوع الاتصال والسويتشات والطوابق وسجل المنافذ. لا يجري اكتشاف الشبكة تلقائياً ولا يرسل بيانات إلى الخارج.'),
+    const SizedBox(height:16),
+    if(_networks.isEmpty)const Card(child:Padding(padding:EdgeInsets.all(16),child:Text('أضف أنواع الشبكات أولاً من قسم الشبكات.'))),
+    for(final n in _networks)_networkGroup(n),
+    if(_unlinked().isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      const Text('سويتشات غير مرتبطة بشبكة',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
+      const SizedBox(height:8),
+      for(final sw in _unlinked())_switchCard(sw),
+    ]))),
+  ])));
+}
