@@ -310,6 +310,9 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   String? _nullIfEmpty(String s) => s.trim().isEmpty ? null : s.trim();
 
   Future<void> _editDevice([Map<String,Object?>? row]) async {
+    if (!_canWrite) { _msg('لا تملك صلاحية تعديل بيانات الأصول.'); return; }
+    // Custody and lifecycle status are controlled exclusively by custody and
+    // maintenance workflows, never by the generic asset editor.
     final fields = <String,TextEditingController>{
       'name':TextEditingController(text:row?['name']?.toString()??''),
       'asset_number':TextEditingController(text:row?['asset_number']?.toString()??''),
@@ -317,10 +320,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       'serial_number':TextEditingController(text:row?['serial_number']?.toString()??''),
       'category':TextEditingController(text:row?['category']?.toString()??''),
       'location':TextEditingController(text:row?['location']?.toString()??''),
-      'assigned_employee':TextEditingController(text:row?['assigned_employee']?.toString()??''),
-      'status':TextEditingController(text:row?['status']?.toString()??'متاح'),
     };
-    const labels={'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود / قارئ USB','serial_number':'الرقم التسلسلي','category':'الفئة','location':'الموقع / الطابق','assigned_employee':'المستلم','status':'الحالة'};
+    const labels={'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود / قارئ USB','serial_number':'الرقم التسلسلي','category':'الفئة','location':'الموقع / الطابق'};
     final form=GlobalKey<FormState>();
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:Text(row==null?'إضافة أصل':'تعديل أصل'),
@@ -334,6 +335,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       try {
         await _repo.save('devices',id:row?['id']?.toString()??_uuid.v4(),actorId:widget.user.id,actorUsername:widget.user.username,values:{
           for(final e in fields.entries)e.key:e.key=='name'?e.value.text.trim():_nullIfEmpty(e.value.text),
+          'status':row==null?'متاح':row['status'],
           'data_json':jsonEncode({'origin':'windows_local'}),
         });
         _msg('تم حفظ الأصل في SQLite على هذا الجهاز.'); await _reload();
@@ -342,6 +344,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     for(final c in fields.values){c.dispose();}
   }
   Future<void> _editGeneric(String table, Map<String,String> labels, [Map<String,Object?>? row]) async {
+    if (!_canWrite) { _msg('لا تملك صلاحية تعديل السجلات.'); return; }
     final fields = <String,TextEditingController>{
       for (final entry in labels.entries)
         entry.key: TextEditingController(text: row?[entry.key]?.toString() ?? (entry.key == 'status' ? (table == 'pending_requests' ? 'pending' : 'active') : '')),
@@ -398,6 +401,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     for(final controller in fields.values){controller.dispose();}
   }
   Future<void> _deleteGeneric(String table, Map<String,Object?> row) async {
+    if (!_canWrite) { _msg('لا تملك صلاحية حذف السجلات.'); return; }
     final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:const Text('تأكيد الحذف'),content:const Text('هل تريد حذف هذا السجل؟'),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))],
@@ -408,6 +412,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   }
 
   Future<void> _deleteDevice(Map<String,Object?> row) async {
+    if (!_canWrite) { _msg('لا تملك صلاحية حذف الأصول.'); return; }
     final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('حذف الأصل'),content:Text('هل تريد حذف ${row['name']}؟'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
     if(yes!=true)return;
     try{await _repo.delete('devices',id:row['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);await _reload();_msg('تم الحذف.');}catch(e){_msg('تعذر الحذف: $e');}
