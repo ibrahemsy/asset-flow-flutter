@@ -169,7 +169,17 @@ class LocalBackupService {
       try {
         validationDb = await databaseFactory.openDatabase(
           candidatePath,
-          options: OpenDatabaseOptions(readOnly: true),
+          options: OpenDatabaseOptions(
+            readOnly: true,
+            onConfigure: (connection) async {
+              // Encrypted Windows backups must be authenticated with the
+              // imported database key before any schema or attachment reads.
+              if (restoredDatabaseKey != null) {
+                await connection.execute("PRAGMA hexkey = '$restoredDatabaseKey'");
+              }
+              await connection.execute('PRAGMA busy_timeout = 5000');
+            },
+          ),
         );
         final integrity = await validationDb.rawQuery('PRAGMA integrity_check');
         if (integrity.isEmpty || integrity.first.values.first != 'ok') {
