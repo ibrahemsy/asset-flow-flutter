@@ -115,7 +115,7 @@
 - [x] نجح تضمين تراخيص SQLite3MC وتجميع حزمة ZIP ورفعها.
 - [x] نجح GitHub Actions [#1116](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49112405954) على commit `fa81d964871368145b69fd9756b15bee6cffb7bd`.
 - [x] تم تنزيل الحزمة وفحص ZIP: لا توجد أخطاء CRC، وتحتوي على `asset_flow_flutter.exe` و`sqlite3mc.dll` وملفات تراخيص SQLite3MC.
-- [x] الحزمة الداخلية `asset-flow-windows-x64.zip`، الحجم 13,3xx,xxx بايت؛ SHA-256: `7a55bab4517b3c6f3da3f6fb52ff73643bf6a9c7a8386be85d4a19f8fc4e92d8`.
+- [x] الحزمة الداخلية `asset-flow-windows-x64.zip`، الحجم 13,387,929 بايت؛ SHA-256: `7a55bab4517b3c6f3da3f6fb52ff73643bf6a9c7a8386be85d4a19f8fc4e92d8`.
 - [x] Artifact الخارجي `asset-flow-windows-desktop-x64`، الحجم 13,375,445 بايت، صالح للتنزيل حتى 2027-03-13.
 - [ ] لم يتم بعد اختبار التشغيل على Windows 10/11 فعلياً؛ نجاح CI وفحص ZIP لا يثبتان سلامة التفاعل مع لوحة المفاتيح والطابعة والماسح على جهاز المستخدم.
 - [ ] تبقى اختبارات القبول الميداني المذكورة أعلاه، وبالأخص إنشاء المدير وتسجيل الدخول والباركود والطباعة واستعادة النسخ الاحتياطية.
