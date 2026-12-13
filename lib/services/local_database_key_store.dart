@@ -67,6 +67,16 @@ class LocalDatabaseKeyStore {
     return key;
   }
 
+  /// Stage a key imported from an authenticated portable backup. The
+  /// caller must validate the backup database with this key before promotion.
+  Future<void> stageRestoredKey(String key) async {
+    _validateKey(key);
+    await _storage.write(pendingKeyName, key.toLowerCase());
+    if (await _readValidated(pendingKeyName) != key.toLowerCase()) {
+      throw StateError('تعذر حفظ مفتاح النسخة المستعادة في المخزن الآمن.');
+    }
+  }
+
   Future<void> promotePendingKey() async {
     final pending = await _readValidated(pendingKeyName);
     if (pending == null) {
