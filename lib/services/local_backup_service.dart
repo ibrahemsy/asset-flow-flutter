@@ -89,7 +89,8 @@ class LocalBackupService {
     final bytes = selection.files.single.bytes;
     if (bytes == null) throw StateError('تعذر قراءة ملف النسخة الاحتياطية.');
 
-    final archiveBytes = LocalBackupCrypto.isEncrypted(bytes)
+    final backupEnvelopeEncrypted = LocalBackupCrypto.isEncrypted(bytes);
+    final archiveBytes = backupEnvelopeEncrypted
         ? await LocalBackupCrypto.decrypt(bytes, password: password ?? '')
         : bytes;
     final decoded = ZipDecoder().decodeBytes(archiveBytes);
