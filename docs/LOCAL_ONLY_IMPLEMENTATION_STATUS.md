@@ -95,14 +95,14 @@
 - لا تزال نتائج CI على هذا التغيير مطلوبة قبل اعتباره معتمداً.
 
 
-## أحدث بناء Windows — CI #1036 (2026-12-13)
+## أحدث بناء Windows — CI #1040 (2026-12-13)
 - الفرع: `feature/local-only-sqlite`.
-- رأس الفرع/commit: `e4d6bf466e8845a48485764d9c31bafe6c2ec74d`.
-- [GitHub Actions #1036](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49053295831) اكتمل بنتيجة `success`.
+- commit: `3bd814a3f94ced260ce3b16a53ab862f5339bfad`.
+- [GitHub Actions #1040](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49092618429) اكتمل بنتيجة `success`.
 - نجحت جميع خطوات Windows: إعداد Flutter، إنشاء Windows scaffolding، تنزيل الاعتماديات، التحليل الساكن، اختبارات الوحدة والواجهات، بناء Windows Release obfuscated، إزالة ملفات الرموز، إنشاء ZIP ورفع Artifact.
-- Artifact: `asset-flow-windows-desktop-x64`، الحجم 12,982,132 بايت، وينتهي في 2027-03-13.
-- تم تنزيل الأرشيف وفحصه: ZIP الخارجي سليم، والحزمة الداخلية `asset-flow-windows-x64.zip` سليمة أيضاً ولا توجد أخطاء CRC.
-- حجم الحزمة الداخلية 12,992,620 بايت، SHA-256: `54f3e2da96c68e3b6d435cb2464fce8caf31b5f1ec8bb3191392ed3ca29a8323`.
-- تحتوي الحزمة الداخلية على `asset_flow_flutter.exe` و`flutter_windows.dll` و`sqlite3.dll` وملفات Flutter المطلوبة.
-- نجاح هذا البناء يثبت صلاحية البناء الآلي والاختبارات المضمنة فقط، ولا يثبت اختبار تشغيل Windows 11 فعلياً.
-- ما زال تشفير قاعدة SQLite والمرفقات التشغيلية غير مفعّل؛ تجربة SQLite3MC على الفرع التجريبي ليست تشفيراً تشغيلياً ولا يجوز دمجها دون منسق ترحيل crash-safe وتوافق النسخ الاحتياطي والاستعادة.
+- Artifact: `asset-flow-windows-desktop-x64`، الحجم 12,982,145 بايت، وينتهي في 2027-03-13.
+- تم تنزيل الأرشيف وفحصه: ZIP الخارجي والداخلي سليمان ولا توجد أخطاء CRC.
+- الحزمة الداخلية `asset-flow-windows-x64.zip`: الحجم 12,992,620 بايت، SHA-256: `730052c4aeb242c961c1e4bc7dd6e1a70ecb96c682ef527113788a23fc073791`.
+- تحتوي الحزمة على `asset_flow_flutter.exe` و`flutter_windows.dll` و`sqlite3.dll` وملفات Flutter المطلوبة.
+- نجاح البناء يثبت الاختبارات الآلية وسلامة الحزمة فقط، ولا يثبت اختبار تشغيل Windows 11 فعلياً.
+- تشفير قاعدة SQLite والمرفقات التشغيلية غير مفعّل بعد؛ لا تدمج تجربة SQLite3MC قبل تنفيذ منسق ترحيل crash-safe وربط المفتاح بالنسخ الاحتياطي والاستعادة.
