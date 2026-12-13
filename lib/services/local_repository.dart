@@ -73,11 +73,31 @@ class LocalRepository {
       await _requireOperator(txn, actorId: actorId, actorUsername: actorUsername, table: table);
       final existing = await txn.query(
         table,
-        columns: table == 'devices' ? ['id', 'assigned_employee', 'status'] : ['id'],
+        columns: table == 'devices' ? ['id', 'assigned_employee', 'status'] : table == 'network_switches' ? ['id', 'ports_count'] : ['id'],
         where: 'id = ?',
         whereArgs: [id],
         limit: 1,
       );
+      if (table == 'network_switches') {
+        final rawCount = values['ports_count'] ?? (existing.isEmpty ? null : existing.first['ports_count']);
+        if (rawCount is! int || rawCount < 1 || rawCount > 4096) {
+          throw ArgumentError('عدد منافذ السويتش يجب أن يكون بين 1 و4096.');
+        }
+        if (existing.isNotEmpty) {
+          final registeredPorts = await txn.query(
+            'network_switch_ports',
+            columns: ['port_number'],
+            where: 'switch_id = ?',
+            whereArgs: [id],
+            orderBy: 'port_number DESC',
+            limit: 1,
+          );
+          if (registeredPorts.isNotEmpty &&
+              (registeredPorts.first['port_number'] as num).toInt() > rawCount) {
+            throw StateError('لا يمكن تقليل عدد المنافذ إلى أقل من أعلى منفذ مسجل؛ احذف سجل المنافذ الفارغة أولاً.');
+          }
+        }
+      }
       if (table == 'devices') {
         final requestedEmployee = values.containsKey('assigned_employee')
             ? values['assigned_employee']?.toString().trim()

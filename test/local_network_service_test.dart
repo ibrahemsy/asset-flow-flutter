@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:asset_flow_flutter/services/local_auth_service.dart';
 import 'package:asset_flow_flutter/services/local_database.dart';
 import 'package:asset_flow_flutter/services/local_network_service.dart';
+import 'package:asset_flow_flutter/services/local_repository.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -111,6 +112,90 @@ void main() {
     expect(rows.single['port_number'], 3);
     expect(rows.single['device_id'], 'device-1');
     expect(await network.unassignedDevices(), hasLength(1));
+  });
+
+  test('switch capacity cannot be reduced below its registered ports', () async {
+    await network.ensurePortsForSwitch(
+      switchId: 'switch-1',
+      actorId: admin.id,
+      username: admin.username,
+    );
+    final repository = LocalRepository(database: database);
+    await expectLater(
+      repository.save(
+        'network_switches',
+        id: 'switch-1',
+        values: {
+          'switch_number': 'SW-01',
+          'name': 'Main floor switch',
+          'ports_count': 4,
+          'data_json': '{}',
+        },
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect((await network.switches()).single['ports_count'], 8);
+  });
+
+  test('switch port registry enforces a safe maximum capacity', () async {
+    final db = await database.database;
+    await db.insert('network_switches', {
+      'id': 'oversized-switch',
+      'switch_number': 'SW-OVERSIZED',
+      'name': 'Oversized switch',
+      'ports_count': 4097,
+      'data_json': '{}',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    await expectLater(
+      network.ensurePortsForSwitch(
+        switchId: 'oversized-switch',
+        actorId: admin.id,
+        username: admin.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(await network.assignments(), isEmpty);
+  });
+
+  test('switch deletion removes only empty port registers and preserves linked switches', () async {
+    await network.ensurePortsForSwitch(
+      switchId: 'switch-1',
+      actorId: admin.id,
+      username: admin.username,
+    );
+    await network.assignDevice(
+      switchId: 'switch-1',
+      portNumber: 2,
+      deviceId: 'device-1',
+      actorId: admin.id,
+      username: admin.username,
+    );
+    await expectLater(
+      network.deleteSwitch(
+        switchId: 'switch-1',
+        actorId: admin.id,
+        username: admin.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(await network.switches(), hasLength(1));
+
+    await network.unassign(
+      (await network.assignments()).singleWhere((p) => p['device_id'] == 'device-1')['id'].toString(),
+      actorId: admin.id,
+      username: admin.username,
+    );
+    await network.deleteSwitch(
+      switchId: 'switch-1',
+      actorId: admin.id,
+      username: admin.username,
+    );
+    expect(await network.switches(), isEmpty);
+    expect(await network.assignments(), isEmpty);
   });
 
   test('rejects out-of-range and already occupied ports', () async {

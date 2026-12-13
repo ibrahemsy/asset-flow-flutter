@@ -8,6 +8,7 @@ import '../services/local_repository.dart';
 import '../services/local_approval_service.dart';
 import '../services/local_backup_service.dart';
 import '../services/local_attachment_service.dart';
+import '../services/local_network_service.dart';
 import '../utils/local_device_scan.dart';
 import 'local_network_ports_screen.dart';
 import 'local_custody_screen.dart';
@@ -29,6 +30,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   final _approvals = LocalApprovalService();
   final _backup = LocalBackupService();
   final _attachments = LocalAttachmentService();
+  final _network = LocalNetworkService();
   final _uuid = const Uuid();
   final _deviceSearchController = TextEditingController();
   final _deviceSearchFocus = FocusNode(debugLabel: 'USB barcode search');
@@ -456,11 +458,18 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if (table == 'movements') { _msg('لا يمكن حذف سجل حركة مرتبط بتاريخ العهدة.'); return; }
     if (!_canWrite) { _msg('لا تملك صلاحية حذف السجلات.'); return; }
     final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-      title:const Text('تأكيد الحذف'),content:const Text('هل تريد حذف هذا السجل؟'),
+      title:const Text('تأكيد الحذف'),content:Text(table == 'network_switches' ? 'سيُحذف السويتش وسجل منافذه الفارغة. يجب إلغاء ربط جميع الأجهزة أولاً.' : 'هل تريد حذف هذا السجل؟'),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))],
     ));
     if(yes!=true)return;
-    try{await _repo.delete(table,id:row['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);await _reload();_msg('تم الحذف.');}
+    try{
+      if(table=='network_switches') {
+        await _network.deleteSwitch(switchId:row['id'].toString(),actorId:widget.user.id,username:widget.user.username);
+      } else {
+        await _repo.delete(table,id:row['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);
+      }
+      await _reload();_msg('تم الحذف.');
+    }
     catch(e){_msg('تعذر الحذف: $e');}
   }
 
