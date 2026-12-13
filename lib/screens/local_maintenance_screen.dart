@@ -153,9 +153,12 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
     };
     final formKey = GlobalKey<FormState>();
     final existingDeviceId = row == null ? null : row['device_id']?.toString();
-    String? deviceId = _devices.any((d) => d['id']?.toString() == existingDeviceId)
-        ? existingDeviceId
-        : null;
+    final hasExistingDevice = existingDeviceId != null &&
+        _devices.any((device) => device['id']?.toString() == existingDeviceId);
+    String? deviceId;
+    if (hasExistingDevice) {
+      deviceId = existingDeviceId;
+    }
     final existingStatus = row?['status']?.toString();
     String status = _statuses.contains(existingStatus)
         ? existingStatus!
