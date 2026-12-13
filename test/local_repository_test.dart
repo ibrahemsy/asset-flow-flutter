@@ -134,19 +134,16 @@ void main() {
   });
 
   test('employee records cannot be deleted while assigned assets still reference them', () async {
-    await repository.save(
-      'employees',
-      id: 'employee-1',
-      values: {
-        'employee_number': 'EMP-0001',
-        'full_name': 'موظف اختبار',
-        'status': 'active',
-        'data_json': '{}',
-      },
-      actorId: admin.id,
-      actorUsername: admin.username,
-    );
     final db = await database.database;
+    await db.insert('employees', {
+      'id': 'employee-1',
+      'employee_number': 'EMP-0001',
+      'full_name': 'موظف اختبار',
+      'status': 'active',
+      'data_json': '{}',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
     await db.insert('devices', {
       'id': 'employee-device',
       'name': 'Assigned laptop',
