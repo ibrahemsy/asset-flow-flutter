@@ -28,6 +28,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   String _type(String? type)=>switch(type){'handover'=>'تسليم عهدة','return'=>'إرجاع عهدة','transfer'=>'نقل عهدة','replacement'=>'استبدال جهاز',_=>'عملية عهدة'};
 
   Future<void> _newOperation(String type) async {
+    if (!_canOperate) { _message('هذه العملية تتطلب صلاحية مدير أو فني.'); return; }
     late final List<Map<String,Object?>> all;
     try{all=await _service.devices();}catch(e){_message('تعذر تحميل قائمة الأجهزة: '+e.toString());return;}
     if(!mounted)return;
@@ -71,6 +72,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   }
 
   Future<void> _replace() async {
+    if (!_canOperate) { _message('استبدال الأجهزة يتطلب صلاحية مدير أو فني.'); return; }
     late final List<Map<String,Object?>> all;
     try{all=await _service.devices();}catch(e){_message('تعذر تحميل الأجهزة للاستبدال: '+e.toString());return;}
     if(!mounted)return;
