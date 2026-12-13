@@ -200,6 +200,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
                                 ],
                               )),
                               Chip(label: Text(user.isActive ? 'نشط' : 'موقوف')),
+                              if (user.mustChangePassword) const Padding(padding: EdgeInsets.only(right: 6), child: Chip(label: Text('يتطلب تغيير كلمة المرور'))),
                             ]),
                             const SizedBox(height: 8),
                             Row(children: [

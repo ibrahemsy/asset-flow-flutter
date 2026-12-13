@@ -138,6 +138,40 @@ void main() {
     expect(await auth.signIn('lockout.admin', 'Recovered-Password-456'), isNotNull);
   });
 
+  test('administrator password reset requires a change at next login', () async {
+    final admin = await auth.createFirstAdministrator(
+      username: 'reset.admin',
+      displayName: 'Reset Administrator',
+      password: 'Original-Password-123',
+    );
+    final user = await auth.createUser(
+      username: 'reset.target',
+      displayName: 'Reset Target',
+      password: 'Initial-Password-123',
+      role: 'technician',
+      actingAdministratorId: admin.id,
+    );
+
+    await auth.resetUserPassword(
+      actingAdministratorId: admin.id,
+      targetUserId: user.id,
+      newPassword: 'Temporary-Password-456',
+    );
+    final signedIn = await auth.signIn('reset.target', 'Temporary-Password-456');
+    expect(signedIn, isNotNull);
+    expect(signedIn!.mustChangePassword, isTrue);
+    expect((await auth.listUsers()).singleWhere((u) => u.id == user.id).mustChangePassword, isTrue);
+
+    await auth.changePassword(
+      userId: user.id,
+      currentPassword: 'Temporary-Password-456',
+      newPassword: 'Permanent-Password-789',
+    );
+    final changed = await auth.signIn('reset.target', 'Permanent-Password-789');
+    expect(changed, isNotNull);
+    expect(changed!.mustChangePassword, isFalse);
+  });
+
   test('successful sign-in clears earlier failed attempts', () async {
     await auth.createFirstAdministrator(
       username: 'reset.failures',

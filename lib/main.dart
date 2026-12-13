@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'screens/local_first_admin_screen.dart';
 import 'screens/local_login_screen.dart';
+import 'screens/local_password_change_screen.dart';
 import 'screens/local_workspace_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'services/local_auth_service.dart';
@@ -100,7 +101,15 @@ class _LocalOnlyRootState extends State<LocalOnlyRoot> {
   Widget build(BuildContext context) {
     if (_error != null) return Scaffold(body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('تعذر فتح قاعدة البيانات المحلية:\n$_error', textAlign: TextAlign.center))));
     if (_hasUsers == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    if (_user != null) return LocalWorkspaceScreen(user: _user!, onLogout: () => setState(() => _user = null));
+    if (_user != null) {
+      if (_user!.mustChangePassword) {
+        return LocalPasswordChangeScreen(
+          user: _user!,
+          onCompleted: (updated) => setState(() => _user = updated),
+        );
+      }
+      return LocalWorkspaceScreen(user: _user!, onLogout: () => setState(() => _user = null));
+    }
     if (!_hasUsers!) return LocalFirstAdminScreen(onCreated: (u) => setState(() { _user = u; _hasUsers = true; }));
     return LocalLoginScreen(onAuthenticated: (u) => setState(() => _user = u));
   }

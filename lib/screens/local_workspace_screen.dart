@@ -25,6 +25,7 @@ class LocalWorkspaceScreen extends StatefulWidget {
 }
 class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   final _repo = LocalRepository();
+  final _auth = LocalAuthService();
   final _approvals = LocalApprovalService();
   final _backup = LocalBackupService();
   final _attachments = LocalAttachmentService();
@@ -55,6 +56,56 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     finally { if(mounted) setState(()=>_loading=false); }
   }
   void _msg(String s) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s))); }
+  Future<void> _changePassword() async {
+    final current = TextEditingController();
+    final next = TextEditingController();
+    final confirmation = TextEditingController();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تغيير كلمة المرور'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(controller: current, obscureText: true, autofocus: true,
+                decoration: const InputDecoration(labelText: 'كلمة المرور الحالية', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              TextField(controller: next, obscureText: true,
+                decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة (10 محارف على الأقل)', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              TextField(controller: confirmation, obscureText: true,
+                decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور الجديدة', border: OutlineInputBorder())),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تغيير كلمة المرور')),
+        ],
+      ),
+    );
+    if (accepted == true) {
+      if (current.text.isEmpty || next.text.length < 10 || next.text != confirmation.text) {
+        _msg('تحقق من كلمة المرور الحالية، وأن الجديدة لا تقل عن 10 محارف وأن التأكيد مطابق.');
+      } else {
+        try {
+          await _auth.changePassword(
+            userId: widget.user.id,
+            currentPassword: current.text,
+            newPassword: next.text,
+          );
+          _msg('تم تغيير كلمة المرور وتحديث سجل التدقيق المحلي.');
+        } catch (error) {
+          _msg('تعذر تغيير كلمة المرور: $error');
+        }
+      }
+    }
+    current.dispose();
+    next.dispose();
+    confirmation.dispose();
+  }
+
   Future<String?> _backupPasswordDialog({required bool confirm}) async {
     final password = TextEditingController();
     final repeated = TextEditingController();
@@ -445,6 +496,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         IconButton(onPressed:_reload,tooltip:'تحديث',icon:const Icon(Icons.refresh)),
         PopupMenuButton<String>(onSelected:(v)async{
           if(v=='logout')widget.onLogout();
+          if(v=='password')await _changePassword();
           if(v=='backup'){
             final password = await _backupPasswordDialog(confirm: true);
             if(password == null)return;
@@ -487,6 +539,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           }
         },itemBuilder:(_)=>[
           PopupMenuItem(enabled:false,child:Text('${widget.user.displayName} — ${widget.user.username}')),
+          const PopupMenuItem(value:'password',child:Text('تغيير كلمة المرور')),
           if(_admin)const PopupMenuItem(value:'backup',child:Text('نسخ احتياطي محلي')),
           if(_admin)const PopupMenuItem(value:'restore',child:Text('استعادة نسخة محلية')),
           const PopupMenuItem(value:'logout',child:Text('تسجيل الخروج')),

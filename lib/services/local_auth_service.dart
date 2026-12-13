@@ -17,6 +17,7 @@ class LocalUser {
     required this.displayName,
     required this.role,
     this.isActive = true,
+    this.mustChangePassword = false,
   });
 
   final String id;
@@ -24,6 +25,7 @@ class LocalUser {
   final String displayName;
   final String role;
   final bool isActive;
+  final bool mustChangePassword;
 
   bool get isAdministrator => role == 'director';
 }
@@ -142,6 +144,7 @@ class LocalAuthService {
           'failed_login_attempts',
           'locked_until',
           'is_active',
+          'must_change_password',
         ],
         where: 'id = ?',
         whereArgs: [row['id']],
@@ -202,6 +205,7 @@ class LocalAuthService {
       displayName: authenticatedRow['display_name'] as String,
       role: authenticatedRow['role'] as String,
       isActive: authenticatedRow['is_active'] == 1,
+      mustChangePassword: authenticatedRow['must_change_password'] == 1,
     );
   }
 
@@ -214,6 +218,7 @@ class LocalAuthService {
       displayName: row['display_name'] as String,
       role: row['role'] as String,
       isActive: row['is_active'] == 1,
+      mustChangePassword: row['must_change_password'] == 1,
     )).toList();
   }
 
