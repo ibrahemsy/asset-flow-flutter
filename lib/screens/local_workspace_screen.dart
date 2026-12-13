@@ -15,6 +15,7 @@ import 'local_custody_screen.dart';
 import 'local_user_administration_screen.dart';
 import 'help_screen.dart';
 import 'local_reports_screen.dart';
+import 'local_maintenance_screen.dart';
 import 'local_network_map_screen.dart';
 
 class LocalWorkspaceScreen extends StatefulWidget {
@@ -607,7 +608,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         const VerticalDivider(width:1),
         Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_error!=null?Center(child:Text('خطأ: $_error')):_body(tabs.length)),
       ]),
-      floatingActionButton:_canWrite&&((_tab>=1&&_tab<=7&&_tab!=3)||_tab==tabs.length-2)?FloatingActionButton.extended(
+      floatingActionButton:_canWrite&&((_tab>=1&&_tab<=7&&_tab!=3&&_tab!=4)||_tab==tabs.length-2)?FloatingActionButton.extended(
         onPressed:(){
           if(_tab==tabs.length-2){
             _editGeneric('employees',_fieldsFor('employees'));
@@ -637,7 +638,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_tab==1)return _list('الأصول والأجهزة',_devices,table:'devices',editable:true);
     if(_tab==2)return _list('العهد',_cards,table:'custody_cards',editable:true);
     if(_tab==3)return _list('الحركات',_moves,table:'movements',editable:false);
-    if(_tab==4)return _list('الصيانة',_tickets,table:'maintenance_tickets',editable:true);
+    if(_tab==4)return LocalMaintenanceScreen(user:widget.user);
     if(_tab==5)return _list('دليل الهواتف',_phones,table:'phone_directory',editable:true);
     if(_tab==6)return _list('الشبكات',_networks,table:'telecom_networks',editable:true);
     if(_tab==7)return _list('السويتشات',_switches,table:'network_switches',editable:true);
@@ -806,7 +807,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     Expanded(child:visibleRows.isEmpty?Center(child:Text(query.isEmpty?'لا توجد سجلات بعد.':'لا توجد أصول تطابق البحث أو الباركود.')):ListView.separated(itemCount:visibleRows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
       final r=visibleRows[i];
       final name=table=='pending_requests'?'${r['request_type']??'طلب'} — ${r['entity_type']??'سجل'}':r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??r['action']??'سجل';
-      final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:table=='employees'?[r['employee_number'],r['department'],r['job_title'],r['phone'],r['status']]:table=='movements'?[r['type'],_deviceDisplay(r['device_id']),r['date']]:table=='maintenance_tickets'?[r['status'],_deviceDisplay(r['device_id']),r['report_date']]:table=='phone_directory'?[r['phone_number']]:table=='telecom_networks'?[r['type']]:table=='network_switches'?[r['switch_number'],'${r['ports_count']??0} منفذ']:table=='custody_cards'?[r['card_number'],r['status']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
+      final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:table=='employees'?[r['employee_number'],r['department'],r['job_title'],r['phone'],r['status']]:table=='movements'?[r['type'],_deviceDisplay(r['device_id']),r['date']]:table=='maintenance_tickets'?[r['ticket_number'],r['status'],_deviceDisplay(r['device_id']),r['report_date']]:table=='phone_directory'?[r['phone_number']]:table=='telecom_networks'?[r['type']]:table=='network_switches'?[r['switch_number'],'${r['ports_count']??0} منفذ']:table=='custody_cards'?[r['card_number'],r['status']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
       return ListTile(
         leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),
         title:Text(name.toString()),
