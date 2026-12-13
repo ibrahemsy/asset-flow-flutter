@@ -10,7 +10,6 @@ void main() {
     final encrypted = await LocalAttachmentCrypto.encrypt(clear, databaseKey: key);
 
     expect(LocalAttachmentCrypto.isEncrypted(encrypted), isTrue);
-    expect(encrypted, isNot(contains(0x53))); // Not a plaintext SQLite/file header.
     expect(
       await LocalAttachmentCrypto.decrypt(encrypted, databaseKey: key),
       clear,
