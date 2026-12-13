@@ -148,7 +148,6 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
       'diagnosis': TextEditingController(text: oldMeta['diagnosis']?.toString() ?? ''),
       'work_done': TextEditingController(text: oldMeta['work_done']?.toString() ?? ''),
       'parts_used': TextEditingController(text: oldMeta['parts_used']?.toString() ?? ''),
-      'cost': TextEditingController(text: oldMeta['cost']?.toString() ?? ''),
       'completion_date': TextEditingController(text: oldMeta['completion_date']?.toString() ?? ''),
       'notes': TextEditingController(text: oldMeta['notes']?.toString() ?? ''),
     };
@@ -220,18 +219,6 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
                   _field(controllers['diagnosis']!, 'التشخيص / العطل', maxLines: 3),
                   _field(controllers['work_done']!, 'الإجراء المنفذ / الإصلاح', maxLines: 3),
                   _field(controllers['parts_used']!, 'قطع التبديل والملحقات', maxLines: 2),
-                  _field(
-                    controllers['cost']!,
-                    'التكلفة',
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    validator: (value) {
-                      final raw = value?.trim() ?? '';
-                      if (raw.isNotEmpty && double.tryParse(raw) == null) {
-                        return 'أدخل تكلفة رقمية صحيحة';
-                      }
-                      return null;
-                    },
-                  ),
                   _field(controllers['completion_date']!, 'تاريخ الإنجاز YYYY-MM-DD'),
                   _field(controllers['notes']!, 'ملاحظات إضافية', maxLines: 3),
                 ],
@@ -265,11 +252,11 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
           'diagnosis': controllers['diagnosis']!.text.trim(),
           'work_done': controllers['work_done']!.text.trim(),
           'parts_used': controllers['parts_used']!.text.trim(),
-          'cost': controllers['cost']!.text.trim(),
           'completion_date': controllers['completion_date']!.text.trim(),
           'notes': controllers['notes']!.text.trim(),
           'origin': 'local_maintenance_workflow',
         };
+        meta.remove('cost');
         await _repo.save(
           'maintenance_tickets',
           id: row?['id']?.toString() ?? const Uuid().v4(),
@@ -334,8 +321,6 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
         'الإجراء: ${meta['work_done']}',
       if ((meta['parts_used']?.toString().trim().isNotEmpty ?? false))
         'قطع التبديل: ${meta['parts_used']}',
-      if ((meta['cost']?.toString().trim().isNotEmpty ?? false))
-        'التكلفة: ${meta['cost']}',
       if ((meta['completion_date']?.toString().trim().isNotEmpty ?? false))
         'تاريخ الإنجاز: ${meta['completion_date']}',
       if ((meta['notes']?.toString().trim().isNotEmpty ?? false))
