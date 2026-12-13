@@ -173,7 +173,7 @@ void main() {
     final previousKey = await keyStore.readActiveKey();
     expect(previousKey, isNotNull);
 
-    const restoredKey = 'ab'.padRight(64, 'c');
+    final restoredKey = 'ab'.padRight(64, 'c');
     final restoredPath = '${directory.path}/restored.sqlite3';
     final restored = await databaseFactory.openDatabase(
       restoredPath,
@@ -206,7 +206,7 @@ void main() {
     final activeKey = await keyStore.readActiveKey();
     expect(activeKey, isNotNull);
 
-    const wrongPendingKey = 'de'.padRight(64, 'f');
+    final wrongPendingKey = 'de'.padRight(64, 'f');
     await keyStore.stageRestoredKey(wrongPendingKey);
 
     final reopened = await coordinator().open(livePath);
