@@ -35,6 +35,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   final _uuid = const Uuid();
   final _deviceSearchController = TextEditingController();
   final _deviceSearchFocus = FocusNode(debugLabel: 'USB barcode search');
+  final _employeeSearchController = TextEditingController();
+  final _phoneSearchController = TextEditingController();
   int _tab = 0;
   bool _loading = true;
   String? _error;
@@ -48,6 +50,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   void dispose() {
     _deviceSearchController.dispose();
     _deviceSearchFocus.dispose();
+    _employeeSearchController.dispose();
+    _phoneSearchController.dispose();
     super.dispose();
   }
   Future<void> _reload() async {
@@ -955,16 +959,58 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   }
 
   Widget _list(String title,List<Map<String,Object?>> rows,{required String table,bool editable=false}) {
-    final query = table == 'devices' ? _deviceSearchController.text.trim().toLowerCase() : '';
+    final searchController = table == 'devices'
+        ? _deviceSearchController
+        : table == 'employees'
+            ? _employeeSearchController
+            : table == 'phone_directory'
+                ? _phoneSearchController
+                : null;
+    final query = searchController?.text.trim().toLowerCase() ?? '';
     final visibleRows = query.isEmpty ? rows : rows.where((row) {
-      final fields = [
-        row['name'], row['asset_number'], row['barcode'], row['serial_number'],
-        row['category'], row['location'], row['assigned_employee'], row['status'],
-      ];
-      return fields.any((value) => value?.toString().toLowerCase().contains(query) ?? false);
+      final List<Object?> fields;
+      if (table == 'employees') {
+        fields = [
+          row['employee_number'], row['full_name'], row['department'],
+          row['job_title'], row['phone'], row['email'], row['status'],
+        ];
+      } else if (table == 'phone_directory') {
+        fields = [
+          row['employee_name'], row['phone_number'], row['department'],
+          row['job_title'], row['notes'],
+        ];
+      } else {
+        fields = [
+          row['name'], row['asset_number'], row['barcode'], row['serial_number'],
+          row['category'], row['location'], row['assigned_employee'], row['status'],
+        ];
+      }
+      return fields.any((value) =>
+          value?.toString().toLowerCase().contains(query) ?? false);
     }).toList();
     return Column(children:[
     Padding(padding:const EdgeInsets.fromLTRB(20,20,20,12),child:Row(children:[Expanded(child:Text(title,style:Theme.of(context).textTheme.headlineSmall)),if(editable)Text('${rows.length} سجل')])),
+    if (table == 'employees' || table == 'phone_directory')
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+        child: TextField(
+          controller: searchController,
+          textInputAction: TextInputAction.search,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: table == 'employees'
+                ? 'بحث بالاسم أو الرقم الوظيفي أو القسم أو الهاتف'
+                : 'بحث بالاسم أو رقم الهاتف أو القسم',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: IconButton(
+              tooltip: 'مسح البحث',
+              onPressed: () => setState(() => searchController?.clear()),
+              icon: const Icon(Icons.clear),
+            ),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+      ),
     if(table=='devices')
       Padding(
         padding: const EdgeInsets.fromLTRB(20,0,20,12),
@@ -1002,7 +1048,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             ),
         ]),
       ),
-    Expanded(child:visibleRows.isEmpty?Center(child:Text(query.isEmpty?'لا توجد سجلات بعد.':'لا توجد أصول تطابق البحث أو الباركود.')):ListView.separated(itemCount:visibleRows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
+    Expanded(child:visibleRows.isEmpty?Center(child:Text(query.isEmpty?'لا توجد سجلات بعد.':table=='devices'?'لا توجد أصول تطابق البحث أو الباركود.':'لا توجد سجلات تطابق البحث.')):ListView.separated(itemCount:visibleRows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
       final r=visibleRows[i];
       final name=table=='pending_requests'?'${r['request_type']??'طلب'} — ${r['entity_type']??'سجل'}':r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??r['action']??'سجل';
       final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:table=='employees'?[r['employee_number'],r['department'],r['job_title'],r['phone'],r['status']]:table=='movements'?[r['type'],_deviceDisplay(r['device_id']),r['date']]:table=='maintenance_tickets'?[r['ticket_number'],r['status'],_deviceDisplay(r['device_id']),r['report_date']]:table=='phone_directory'?[r['phone_number']]:table=='telecom_networks'?[r['type']]:table=='network_switches'?[r['switch_number'],'${r['ports_count']??0} منفذ']:table=='custody_cards'?[r['card_number'],r['status']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
