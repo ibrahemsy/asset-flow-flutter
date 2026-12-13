@@ -19,6 +19,7 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
   bool get _canEdit=>widget.user.isAdministrator||widget.user.role=='technician';
   @override
   void initState(){super.initState();_load();}
+  void _message(String value){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));}
   Future<void> _load()async{
     setState(()=>_loading=true);
     try{
