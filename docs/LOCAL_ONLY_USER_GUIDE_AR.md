@@ -1,6 +1,6 @@
 # دليل استخدام Asset Flow — نسخة Windows المحلية
 
-> **حزمة Windows الأحدث:** تم بناء نسخة Windows x64 بنجاح في [GitHub Actions #1036](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49053295831) على commit `e4d6bf466e8845a48485764d9c31bafe6c2ec74d`. Artifact باسم `asset-flow-windows-desktop-x64` ويحتوي الحزمة الداخلية `asset-flow-windows-x64.zip`، حجمها 12,992,620 بايت. SHA-256: `54f3e2da96c68e3b6d435cb2464fce8caf31b5f1ec8bb3191392ed3ca29a8323`. تم تنزيل الأرشيفين وفحص سلامتهما ومحتويات الحزمة. نجاح البناء لا يغني عن اختبار Windows 11 فعلي.
+> **حزمة Windows الأحدث:** تم بناء نسخة Windows x64 بنجاح في [GitHub Actions #1040](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49092618429) على commit `3bd814a3f94ced260ce3b16a53ab862f5339bfad`. Artifact باسم `asset-flow-windows-desktop-x64` ويحتوي الحزمة الداخلية `asset-flow-windows-x64.zip`، حجمها 12,992,620 بايت. SHA-256: `730052c4aeb242c961c1e4bc7dd6e1a70ecb96c682ef527113788a23fc073791`. تم تنزيل الأرشيفين وفحص سلامتهما. نجاح البناء لا يغني عن اختبار Windows 11 فعلي.
 
 > هذا الدليل يخص فرع `feature/local-only-sqlite` ونسخة Windows المبنية من آخر commit ناجح موضح في سجل GitHub Actions للفرع.
 >
