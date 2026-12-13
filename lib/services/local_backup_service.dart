@@ -30,6 +30,13 @@ class LocalBackupService {
   Future<String?> exportDatabase({required String password}) async {
     final db = await _database.database;
     await LocalAttachmentService(database: _database).migrateLegacyAttachments();
+    // Snapshot only files referenced by the attachment index. Never include
+    // orphaned plaintext recovery files or interrupted staging sidecars.
+    final attachmentRows = await db.query(
+      'attachments',
+      columns: ['relative_path', 'size_bytes', 'sha256'],
+      orderBy: 'relative_path',
+    );
     final checkpoint = await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
     if (checkpoint.isNotEmpty && checkpoint.first['busy'] is num &&
         (checkpoint.first['busy'] as num) != 0) {
@@ -52,14 +59,36 @@ class LocalBackupService {
       archive.addFile(ArchiveFile(_databaseKeyEntry, keyBytes.length, keyBytes));
     }
 
-    final attachments = Directory(p.join(root.path, 'attachments'));
-    if (await attachments.exists()) {
-      await for (final entity in attachments.list(recursive: true, followLinks: false)) {
-        if (entity is! File) continue;
-        final relative = p.relative(entity.path, from: root.path).replaceAll('\\', '/');
-        final bytes = await entity.readAsBytes();
-        archive.addFile(ArchiveFile(relative, bytes.length, bytes));
+    for (final row in attachmentRows) {
+      final relative = (row['relative_path'] as String).replaceAll('\\', '/');
+      if (!relative.startsWith('attachments/') ||
+          relative.split('/').any((part) => part.isEmpty || part == '.' || part == '..')) {
+        throw const FormatException('يوجد مسار مرفق غير آمن؛ أُوقف إنشاء النسخة الاحتياطية.');
       }
+      final absolute = p.normalize(p.join(root.path, relative));
+      if (!p.isWithin(root.path, absolute)) {
+        throw const FormatException('مسار مرفق خارج مجلد البيانات المحلي.');
+      }
+      final file = File(absolute);
+      if (!await file.exists()) {
+        throw const FileSystemException('يوجد مرفق مسجل لكنه مفقود؛ لم تُنشأ نسخة ناقصة.');
+      }
+      final storedBytes = await file.readAsBytes();
+      final clearBytes = LocalAttachmentCrypto.isEncrypted(storedBytes)
+          ? await LocalAttachmentCrypto.decrypt(
+              storedBytes,
+              databaseKey: databaseKey ?? '',
+            )
+          : storedBytes;
+      if (clearBytes.length != row['size_bytes'] ||
+          sha256.convert(clearBytes).toString() != row['sha256']) {
+        throw const FormatException('فشل التحقق من أحد المرفقات؛ أُوقف إنشاء النسخة الاحتياطية.');
+      }
+      if (_database.encryptionEnabled &&
+          !LocalAttachmentCrypto.isEncrypted(storedBytes)) {
+        throw const FormatException('يوجد مرفق غير مشفر على Windows؛ أُوقف إنشاء النسخة الاحتياطية.');
+      }
+      archive.addFile(ArchiveFile(relative, storedBytes.length, storedBytes));
     }
 
     final zipped = ZipEncoder().encode(archive);
