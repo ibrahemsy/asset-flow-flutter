@@ -174,6 +174,16 @@ void main() {
       actorId: admin.id,
       username: admin.username,
     );
+    final repository = LocalRepository(database: database);
+    await expectLater(
+      repository.delete(
+        'network_switches',
+        id: 'switch-1',
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
     await expectLater(
       network.deleteSwitch(
         switchId: 'switch-1',

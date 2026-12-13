@@ -79,7 +79,7 @@ class LocalRepository {
         limit: 1,
       );
       if (table == 'network_switches') {
-        final rawCount = values['ports_count'] ?? (existing.isEmpty ? null : existing.first['ports_count']);
+        final rawCount = values.containsKey('ports_count') ? values['ports_count'] : (existing.isEmpty ? null : existing.first['ports_count']);
         if (rawCount is! int || rawCount < 1 || rawCount > 4096) {
           throw ArgumentError('عدد منافذ السويتش يجب أن يكون بين 1 و4096.');
         }
@@ -141,6 +141,7 @@ class LocalRepository {
   }) async {
     _checkTable(table);
     if (table == 'movements') throw StateError('سجل الحركات محفوظ للتدقيق ولا يمكن حذفه من المستودع العام.');
+    if (table == 'network_switches') throw StateError('حذف السويتشات يجب أن يمر عبر خدمة الشبكة للتحقق من المنافذ المرتبطة.');
     final db = await _database.database;
     await db.transaction((txn) async {
       await _requireOperator(txn, actorId: actorId, actorUsername: actorUsername, table: table);

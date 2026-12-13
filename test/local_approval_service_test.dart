@@ -175,6 +175,65 @@ void main() {
     expect(await db.query('devices', where: 'id = ?', whereArgs: ['delete-me']), isEmpty);
   });
 
+  test('approved switch deletion is blocked while devices remain linked', () async {
+    final db = await database.database;
+    await db.insert('devices', {
+      'id': 'approval-switch-device', 'name': 'Switch device', 'status': 'متاح', 'data_json': '{}',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    await db.insert('network_switches', {
+      'id': 'approval-switch', 'switch_number': 'SW-APPROVAL', 'name': 'Approval switch',
+      'ports_count': 8, 'data_json': '{}',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    await db.insert('network_switch_ports', {
+      'id': 'approval-port', 'switch_id': 'approval-switch', 'port_number': 1,
+      'device_id': 'approval-switch-device', 'data_json': '{}',
+    });
+    final requestId = await approvals.submit(
+      actorId: technician.id, actorUsername: technician.username,
+      table: 'network_switches', action: 'delete', entityId: 'approval-switch',
+    );
+    await expectLater(
+      approvals.review(requestId: requestId, administratorId: admin.id,
+        administratorUsername: admin.username, approve: true),
+      throwsA(isA<StateError>()),
+    );
+    expect(await db.query('network_switches', where: 'id = ?', whereArgs: ['approval-switch']), isNotEmpty);
+    expect((await db.query('pending_requests', where: 'id = ?', whereArgs: [requestId])).single['status'], 'pending');
+    await db.update('network_switch_ports', {'device_id': null}, where: 'id = ?', whereArgs: ['approval-port']);
+    await approvals.review(requestId: requestId, administratorId: admin.id,
+      administratorUsername: admin.username, approve: true);
+    expect(await db.query('network_switches', where: 'id = ?', whereArgs: ['approval-switch']), isEmpty);
+  });
+
+  test('approved switch updates cannot shrink below registered port numbers', () async {
+    final db = await database.database;
+    await db.insert('network_switches', {
+      'id': 'approval-capacity-switch', 'switch_number': 'SW-CAPACITY', 'name': 'Capacity switch',
+      'ports_count': 8, 'data_json': '{}',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    await db.insert('network_switch_ports', {
+      'id': 'approval-capacity-port', 'switch_id': 'approval-capacity-switch',
+      'port_number': 8, 'device_id': null, 'data_json': '{}',
+    });
+    final requestId = await approvals.submit(
+      actorId: technician.id, actorUsername: technician.username,
+      table: 'network_switches', action: 'upsert', entityId: 'approval-capacity-switch',
+      values: {'switch_number': 'SW-CAPACITY', 'name': 'Capacity switch', 'ports_count': 4, 'data_json': '{}'},
+    );
+    await expectLater(
+      approvals.review(requestId: requestId, administratorId: admin.id,
+        administratorUsername: admin.username, approve: true),
+      throwsA(isA<StateError>()),
+    );
+    expect((await db.query('network_switches', where: 'id = ?', whereArgs: ['approval-capacity-switch'])).single['ports_count'], 8);
+  });
+
   test('manual movement history requests are rejected', () async {
     await expectLater(
       approvals.submit(

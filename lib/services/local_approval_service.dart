@@ -44,8 +44,8 @@ class LocalApprovalService {
       }
     }
     if (table == 'network_switches' &&
-        (values['ports_count'] is! int || (values['ports_count'] as int) < 1)) {
-      throw ArgumentError('عدد منافذ السويتش يجب أن يكون عدداً صحيحاً موجباً.');
+        (values['ports_count'] is! int || (values['ports_count'] as int) < 1 || (values['ports_count'] as int) > 4096)) {
+      throw ArgumentError('عدد منافذ السويتش يجب أن يكون بين 1 و4096.');
     }
   }
 
@@ -139,6 +139,18 @@ class LocalApprovalService {
       }
       if (approve) {
         if (action == 'delete') {
+          if (table == 'network_switches') {
+            final linkedPorts = await txn.query(
+              'network_switch_ports',
+              columns: ['id'],
+              where: 'switch_id = ? AND device_id IS NOT NULL',
+              whereArgs: [entityId],
+              limit: 1,
+            );
+            if (linkedPorts.isNotEmpty) {
+              throw StateError('لا يمكن اعتماد حذف السويتش قبل إلغاء ربط الأجهزة من منافذه.');
+            }
+          }
           if (table == 'devices') {
             final devices = await txn.query('devices',
                 columns: ['assigned_employee', 'status'],
@@ -162,11 +174,33 @@ class LocalApprovalService {
           final values = Map<String, Object?>.from(rawValues);
           final exists = await txn.query(
             table,
-            columns: table == 'devices' ? ['id', 'assigned_employee', 'status'] : ['id'],
+            columns: table == 'devices' ? ['id', 'assigned_employee', 'status'] : table == 'network_switches' ? ['id', 'ports_count'] : ['id'],
             where: 'id = ?',
             whereArgs: [entityId],
             limit: 1,
           );
+          if (table == 'network_switches') {
+            final requestedCount = values.containsKey('ports_count')
+                ? values['ports_count']
+                : exists.isEmpty ? null : exists.first['ports_count'];
+            if (requestedCount is! int || requestedCount < 1 || requestedCount > 4096) {
+              throw StateError('عدد منافذ السويتش يجب أن يكون بين 1 و4096.');
+            }
+            if (exists.isNotEmpty) {
+              final registeredPorts = await txn.query(
+                'network_switch_ports',
+                columns: ['port_number'],
+                where: 'switch_id = ?',
+                whereArgs: [entityId],
+                orderBy: 'port_number DESC',
+                limit: 1,
+              );
+              if (registeredPorts.isNotEmpty &&
+                  (registeredPorts.first['port_number'] as num).toInt() > requestedCount) {
+                throw StateError('لا يمكن تقليل عدد المنافذ إلى أقل من أعلى منفذ مسجل.');
+              }
+            }
+          }
           if (table == 'devices') {
             final requestedEmployee = values.containsKey('assigned_employee')
                 ? values['assigned_employee']?.toString().trim()

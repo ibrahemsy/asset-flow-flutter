@@ -82,7 +82,19 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
       username.dispose(); name.dispose(); password.dispose(); confirmation.dispose();
       return;
     }
-    if (!RegExp(r'^[a-zA-Z0-9_.-]{3,40}
+    final normalizedUsername = username.text.trim();
+    if (normalizedUsername.length < 3 || normalizedUsername.length > 40 ||
+        RegExp(r'[^a-zA-Z0-9_.-]').hasMatch(normalizedUsername)) {
+      _message('اسم المستخدم يجب أن يتكون من 3 إلى 40 حرفاً إنجليزياً أو رقماً أو . _ -');
+      username.dispose(); name.dispose(); password.dispose(); confirmation.dispose();
+      return;
+    }
+    if (password.text.length < 10) {
+      _message('كلمة المرور يجب ألا تقل عن 10 محارف.');
+      username.dispose(); name.dispose(); password.dispose(); confirmation.dispose();
+      return;
+    }
+    if (password.text != confirmation.text) {
       _message('تأكيد كلمة المرور غير مطابق.');
       username.dispose(); name.dispose(); password.dispose(); confirmation.dispose();
       return;
