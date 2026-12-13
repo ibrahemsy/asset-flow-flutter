@@ -1,7 +1,8 @@
 /// Performs a bounded ZIP central-directory inspection before inflation.
 ///
-/// This prevents a crafted archive from declaring enormous uncompressed
-/// payloads and exhausting memory before the restore flow can enforce limits.
+/// The validator accepts only single-disk ZIP archives using stored/deflate
+/// entries. It checks both header copies, data descriptors and entry ranges
+/// before the archive decoder is allowed to allocate expanded payloads.
 class LocalBackupArchiveValidator {
   LocalBackupArchiveValidator._();
 
@@ -11,6 +12,8 @@ class LocalBackupArchiveValidator {
   static const int _endOfCentralDirectorySignature = 0x06054b50;
   static const int _centralDirectorySignature = 0x02014b50;
   static const int _localFileHeaderSignature = 0x04034b50;
+  static const int _dataDescriptorSignature = 0x08074b50;
+  static const int _supportedFlags = 0x080e; // deflate options, descriptor, UTF-8.
 
   static void validate(List<int> bytes) {
     if (bytes.length < 22 || bytes.length > maximumArchiveBytes) {
@@ -53,6 +56,7 @@ class LocalBackupArchiveValidator {
     var cursor = centralOffset;
     var expandedBytes = 0;
     final centralEnd = centralOffset + centralSize;
+    final localRanges = <({int start, int end})>[];
 
     for (var index = 0; index < entryCount; index++) {
       if (cursor + 46 > centralEnd ||
@@ -62,6 +66,7 @@ class LocalBackupArchiveValidator {
 
       final flags = _u16(bytes, cursor + 8);
       final compression = _u16(bytes, cursor + 10);
+      final crc = _u32(bytes, cursor + 16);
       final compressedSize = _u32(bytes, cursor + 20);
       final uncompressedSize = _u32(bytes, cursor + 24);
       final nameLength = _u16(bytes, cursor + 28);
@@ -71,14 +76,17 @@ class LocalBackupArchiveValidator {
       final localOffset = _u32(bytes, cursor + 42);
       final recordEnd = cursor + 46 + nameLength + extraLength + commentLength;
 
+      final unsupportedFlags = flags & ~_supportedFlags;
+      final invalidDeflateFlags = compression != 8 && (flags & 0x0006) != 0;
       if (recordEnd > centralEnd ||
           diskStart != 0 ||
           compressedSize == 0xffffffff ||
           uncompressedSize == 0xffffffff ||
           localOffset == 0xffffffff ||
-          (flags & 0x0001) != 0 ||
+          unsupportedFlags != 0 ||
+          invalidDeflateFlags ||
           (compression != 0 && compression != 8)) {
-        throw const FormatException('تحتوي النسخة على ملف مضغوط أو مشفر أو امتداد غير مدعوم.');
+        throw const FormatException('تحتوي النسخة على امتداد ZIP أو طريقة ضغط غير مدعومة أو غير آمنة.');
       }
 
       expandedBytes += uncompressedSize;
@@ -86,21 +94,35 @@ class LocalBackupArchiveValidator {
         throw const FormatException('الحجم المتوقع بعد فك الضغط يتجاوز الحد المسموح.');
       }
 
-      // Validate the corresponding local header and ensure its compressed
-      // payload stays before the central directory.
       if (localOffset + 30 > centralOffset ||
           _u32(bytes, localOffset) != _localFileHeaderSignature) {
         throw const FormatException('ترويسة أحد ملفات النسخة الاحتياطية غير صالحة.');
       }
+
       final localFlags = _u16(bytes, localOffset + 6);
       final localCompression = _u16(bytes, localOffset + 8);
+      final localCrc = _u32(bytes, localOffset + 14);
+      final localCompressedSize = _u32(bytes, localOffset + 18);
+      final localUncompressedSize = _u32(bytes, localOffset + 22);
       final localNameLength = _u16(bytes, localOffset + 26);
       final localExtraLength = _u16(bytes, localOffset + 28);
       final dataOffset = localOffset + 30 + localNameLength + localExtraLength;
-      if ((localFlags & 0x0001) != 0 ||
+      final dataEnd = dataOffset + compressedSize;
+      final hasDescriptor = (flags & 0x0008) != 0;
+
+      if (localFlags != flags ||
           localCompression != compression ||
           localNameLength != nameLength ||
-          dataOffset + compressedSize > centralOffset) {
+          dataOffset > centralOffset ||
+          dataEnd > centralOffset ||
+          (!hasDescriptor &&
+              (localCrc != crc ||
+                  localCompressedSize != compressedSize ||
+                  localUncompressedSize != uncompressedSize)) ||
+          (hasDescriptor &&
+              !(_isZeroOrEqual(localCrc, crc) &&
+                  _isZeroOrEqual(localCompressedSize, compressedSize) &&
+                  _isZeroOrEqual(localUncompressedSize, uncompressedSize)))) {
         throw const FormatException('بيانات أحد ملفات النسخة الاحتياطية غير متطابقة أو خارج حدود الأرشيف.');
       }
 
@@ -111,13 +133,39 @@ class LocalBackupArchiveValidator {
         }
       }
 
+      var entryEnd = dataEnd;
+      if (hasDescriptor) {
+        var descriptorOffset = dataEnd;
+        if (_u32(bytes, descriptorOffset) == _dataDescriptorSignature) {
+          descriptorOffset += 4;
+        }
+        if (descriptorOffset + 12 > centralOffset ||
+            _u32(bytes, descriptorOffset) != crc ||
+            _u32(bytes, descriptorOffset + 4) != compressedSize ||
+            _u32(bytes, descriptorOffset + 8) != uncompressedSize) {
+          throw const FormatException('واصف بيانات أحد ملفات النسخة الاحتياطية غير صالح.');
+        }
+        entryEnd = descriptorOffset + 12;
+      }
+
+      localRanges.add((start: localOffset, end: entryEnd));
       cursor = recordEnd;
     }
 
     if (cursor != centralEnd) {
       throw const FormatException('توجد بيانات غير متوقعة في فهرس النسخة الاحتياطية.');
     }
+
+    localRanges.sort((a, b) => a.start.compareTo(b.start));
+    for (var index = 1; index < localRanges.length; index++) {
+      if (localRanges[index].start < localRanges[index - 1].end) {
+        throw const FormatException('تتداخل ملفات النسخة الاحتياطية داخل أرشيف ZIP.');
+      }
+    }
   }
+
+  static bool _isZeroOrEqual(int local, int central) =>
+      local == 0 || local == central;
 
   static int _u16(List<int> bytes, int offset) {
     if (offset < 0 || offset + 2 > bytes.length) {
