@@ -7,11 +7,13 @@ import 'screens/local_workspace_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'services/local_auth_service.dart';
 import 'services/local_database.dart';
+import 'services/local_attachment_service.dart';
 import 'utils/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await LocalDatabase.instance.database;
+  await LocalAttachmentService().migrateLegacyAttachments();
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light));
   runApp(const AssetFlowApp());
 }
