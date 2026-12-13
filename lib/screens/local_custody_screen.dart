@@ -21,13 +21,17 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   Future<void> _reload() async {
     setState(()=>_loading=true);
     try{final rows=await _service.documents();if(mounted)setState(()=>_documents=rows);}
+    catch(e){_message('تعذر تحميل محاضر العهدة: '+e.toString());}
     finally{if(mounted)setState(()=>_loading=false);}
   }
   void _message(String value){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));}
   String _type(String? type)=>switch(type){'handover'=>'تسليم عهدة','return'=>'إرجاع عهدة','transfer'=>'نقل عهدة','replacement'=>'استبدال جهاز',_=>'عملية عهدة'};
 
   Future<void> _newOperation(String type) async {
-    final all=await _service.devices();
+    if (!_canOperate) { _message('هذه العملية تتطلب صلاحية مدير أو فني.'); return; }
+    late final List<Map<String,Object?>> all;
+    try{all=await _service.devices();}catch(e){_message('تعذر تحميل قائمة الأجهزة: '+e.toString());return;}
+    if(!mounted)return;
     final from=TextEditingController(),to=TextEditingController(),accessories=TextEditingController(),notes=TextEditingController();
     final selected=<String>{};var condition='سليم';
     final options=type=='handover'?all.where((d)=>(d['assigned_employee']?.toString().trim().isEmpty??true)&&(d['status']=='متاح')).toList():all;
@@ -36,7 +40,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
       content:SizedBox(width:590,height:550,child:Column(children:[
         if(type=='return'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:from,onChanged:(_)=>setLocal(()=>{}),decoration:const InputDecoration(labelText:'اسم الموظف الحالي',border:OutlineInputBorder()))),
         if(type=='handover'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:to,decoration:const InputDecoration(labelText:'اسم الموظف المستلم',border:OutlineInputBorder()))),
-        if(type=='handover'||type=='return')Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:accessories,decoration:InputDecoration(labelText:type=='handover'?'الملحقات المسلّمة':'الملحقات المُعادة',border:const OutlineInputBorder()))),
+        if(type=='handover'||type=='return'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:accessories,decoration:InputDecoration(labelText:type=='handover'?'الملحقات المسلّمة':type=='return'?'الملحقات المُعادة':'الملحقات المنقولة مع العهدة',border:const OutlineInputBorder()))),
         if(type=='return')Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButtonFormField<String>(value:condition,decoration:const InputDecoration(labelText:'حالة الجهاز عند الإرجاع',border:OutlineInputBorder()),items:['سليم','يحتاج فحص','متضرر'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??'سليم'))),
         Align(alignment:Alignment.centerRight,child:Text('الأجهزة المختارة: '+selected.length.toString())),
         Expanded(child:options.isEmpty?const Center(child:Text('لا توجد أجهزة متاحة.')):ListView.builder(itemCount:options.length,itemBuilder:(_,i){
@@ -60,7 +64,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
         String number;
         if(type=='handover')number=await _service.handover(employee:to.text.trim(),deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,accessories:accessories.text.trim(),notes:notes.text.trim());
         else if(type=='return')number=await _service.returnDevices(employee:from.text.trim(),deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,condition:condition,accessories:accessories.text.trim(),notes:notes.text.trim());
-        else number=await _service.transfer(fromEmployee:from.text.trim(),toEmployee:to.text.trim(),deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,notes:notes.text.trim());
+        else number=await _service.transfer(fromEmployee:from.text.trim(),toEmployee:to.text.trim(),deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,accessories:accessories.text.trim(),notes:notes.text.trim());
         _message('تم تنفيذ العملية وإنشاء المحضر '+number);await _reload();
       }catch(e){_message('لم تتم العملية: '+e.toString());}
     }
@@ -68,10 +72,13 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   }
 
   Future<void> _replace() async {
-    final all=await _service.devices();
+    if (!_canOperate) { _message('استبدال الأجهزة يتطلب صلاحية مدير أو فني.'); return; }
+    late final List<Map<String,Object?>> all;
+    try{all=await _service.devices();}catch(e){_message('تعذر تحميل الأجهزة للاستبدال: '+e.toString());return;}
+    if(!mounted)return;
     final oldDevices=all.where((d)=>(d['assigned_employee']?.toString().trim().isNotEmpty??false)).toList();
     final newDevices=all.where((d)=>(d['assigned_employee']?.toString().trim().isEmpty??true)&&(d['status']=='متاح')).toList();
-    String? oldId,newId;var condition='سليم';final notes=TextEditingController();
+    String? oldId,newId;var condition='سليم';final oldAccessories=TextEditingController(),newAccessories=TextEditingController(),notes=TextEditingController();
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
       title:const Text('استبدال جهاز بعهدة موظف'),
       content:SizedBox(width:480,child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -79,6 +86,8 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
         const SizedBox(height:12),
         DropdownButtonFormField<String>(value:newId,decoration:const InputDecoration(labelText:'الجهاز البديل المتاح',border:OutlineInputBorder()),items:newDevices.map((d)=>DropdownMenuItem(value:d['id'].toString(),child:Text(d['name'].toString()+' — '+(d['asset_number']??'').toString()))).toList(),onChanged:(v)=>setLocal(()=>newId=v)),
         const SizedBox(height:12),DropdownButtonFormField<String>(value:condition,decoration:const InputDecoration(labelText:'حالة الجهاز القديم عند الاستبدال',border:OutlineInputBorder()),items:['سليم','يحتاج فحص','متضرر'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??'سليم')),
+        const SizedBox(height:12),TextField(controller:oldAccessories,decoration:const InputDecoration(labelText:'ملحقات الجهاز القديم المُعادة',border:OutlineInputBorder())),
+        const SizedBox(height:12),TextField(controller:newAccessories,decoration:const InputDecoration(labelText:'ملحقات الجهاز البديل المُسلّمة',border:OutlineInputBorder())),
         const SizedBox(height:12),TextField(controller:notes,decoration:const InputDecoration(labelText:'ملاحظات',border:OutlineInputBorder())),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:oldId!=null&&newId!=null?()=>Navigator.pop(ctx,true):null,child:const Text('تنفيذ الاستبدال'))],
@@ -86,15 +95,18 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
     if(ok==true){
       try{
         final old=oldDevices.firstWhere((d)=>d['id']==oldId);
-        final number=await _service.replaceDevice(employee:old['assigned_employee'].toString(),oldDeviceId:oldId!,newDeviceId:newId!,actorId:widget.user.id,actorUsername:widget.user.username,condition:condition,notes:notes.text.trim());
+        final number=await _service.replaceDevice(employee:old['assigned_employee'].toString(),oldDeviceId:oldId!,newDeviceId:newId!,actorId:widget.user.id,actorUsername:widget.user.username,condition:condition,oldAccessories:oldAccessories.text.trim(),newAccessories:newAccessories.text.trim(),notes:notes.text.trim());
         _message('تم الاستبدال وإنشاء المحضر '+number);await _reload();
       }catch(e){_message('تعذر الاستبدال: '+e.toString());}
     }
-    notes.dispose();
+    oldAccessories.dispose();newAccessories.dispose();notes.dispose();
   }
 
   Future<void> _viewDocument(Map<String,Object?> doc) async {
-    final rows=await _service.documentItems(doc['id'].toString());
+    late final List<Map<String,Object?>> rows;
+    try{rows=await _service.documentItems(doc['id'].toString());}
+    catch(e){_message('تعذر فتح المحضر: '+e.toString());return;}
+    if(!mounted)return;
     final b=StringBuffer()
       ..writeln('وزارة الطوارئ وإدارة الكوارث')
       ..writeln('المركز الوطني للأرصاد الجوية — دائرة الاتصالات وتقانة المعلومات')
@@ -120,15 +132,17 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
       items:rows,
       documentTypeLabel:_type(doc['document_type']?.toString()),
     );
-    final path=await FilePicker.saveFile(
-      dialogTitle:'حفظ محضر العهدة للطباعة',
-      fileName:doc['document_number'].toString()+'.html',
-      type:FileType.custom,
-      allowedExtensions:['html'],
-    );
-    if(path==null)return;
-    await File(path).writeAsString(html,flush:true);
-    _message('تم حفظ المحضر. افتح ملف HTML ثم اختر طباعة أو حفظ PDF.');
+    try{
+      final path=await FilePicker.saveFile(
+        dialogTitle:'حفظ محضر العهدة للطباعة',
+        fileName:doc['document_number'].toString()+'.html',
+        type:FileType.custom,
+        allowedExtensions:['html'],
+      );
+      if(path==null)return;
+      await File(path).writeAsString(html,flush:true);
+      _message('تم حفظ المحضر. افتح ملف HTML ثم اختر طباعة أو حفظ PDF.');
+    }catch(e){_message('تعذر حفظ المحضر للطباعة: '+e.toString());}
   }
 
   @override

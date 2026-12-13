@@ -2,7 +2,7 @@ name: Local Windows validation
 
 on:
   push:
-    branches: [feature/local-only-sqlite]
+    branches: [feature/local-only-sqlite, feature/local-sqlite-encryption-integration]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -37,7 +37,7 @@ jobs:
         with:
           channel: stable
           flutter-version: 3.50.3
-          cache: false
+          cache: true
 
       - name: Enable Windows desktop
         run: flutter config --enable-windows-desktop
@@ -67,6 +67,19 @@ jobs:
         run: |
           $source = "build/windows/x64/runner/Release"
           Get-ChildItem -Path $source -Recurse -File -Include *.pdb,*.ilk,*.map | Remove-Item -Force
+
+      - name: Include SQLite3MC license notices
+        shell: pwsh
+        run: |
+          $source = "build/windows/x64/runner/Release"
+          $licenseSource = "third_party/sqlite3mc"
+          $licenseDestination = Join-Path $source "licenses/sqlite3mc"
+          New-Item -ItemType Directory -Force -Path $licenseDestination | Out-Null
+          Copy-Item "$licenseSource/LICENSE" -Destination $licenseDestination -Force
+          Copy-Item "$licenseSource/LICENSE.spdx" -Destination $licenseDestination -Force
+          Copy-Item "$licenseSource/THIRD_PARTY_NOTICES.md" -Destination $licenseDestination -Force
+          Copy-Item "$licenseSource/UPSTREAM_VERSION.md" -Destination $licenseDestination -Force
+          Copy-Item "$licenseSource/licenses" -Destination $licenseDestination -Recurse -Force
 
       - name: Package Windows application
         shell: pwsh

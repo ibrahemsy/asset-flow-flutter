@@ -14,6 +14,7 @@ class _LocalNetworkPortsScreenState extends State<LocalNetworkPortsScreen>{
   String? _switchId,_deviceId;
   final _port=TextEditingController();
   bool _loading=true,_saving=false;
+  bool get _canOperate => widget.user.isAdministrator || widget.user.role == 'technician';
   @override
   void initState(){super.initState();_load();}
   @override
@@ -33,6 +34,7 @@ class _LocalNetworkPortsScreenState extends State<LocalNetworkPortsScreen>{
   }
   void _message(String value){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));}
   Future<void> _assign()async{
+    if(!_canOperate){_message('صلاحية المشاهدة لا تسمح بتعديل توصيلات الشبكة.');return;}
     final number=int.tryParse(_port.text.trim());
     if(_switchId==null||_deviceId==null||number==null){_message('اختر السويتش والجهاز وأدخل رقم منفذ صحيحاً.');return;}
     setState(()=>_saving=true);
@@ -43,6 +45,7 @@ class _LocalNetworkPortsScreenState extends State<LocalNetworkPortsScreen>{
     finally{if(mounted)setState(()=>_saving=false);}
   }
   Future<void> _initializePorts() async {
+    if (!_canOperate) { _message('هذه العملية تتطلب صلاحية مدير أو فني.'); return; }
     if (_switchId == null) return;
     setState(() => _saving = true);
     try {
@@ -62,6 +65,7 @@ class _LocalNetworkPortsScreenState extends State<LocalNetworkPortsScreen>{
     }
   }
   Future<void> _remove(Map<String,Object?> row)async{
+    if(!_canOperate){_message('صلاحية المشاهدة لا تسمح بإلغاء ربط المنافذ.');return;}
     final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:const Text('إلغاء ربط المنفذ'),content:Text('هل تريد إلغاء ربط '+row['device_name'].toString()+' من المنفذ '+row['port_number'].toString()+'؟'),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('تأكيد'))],
@@ -78,7 +82,8 @@ class _LocalNetworkPortsScreenState extends State<LocalNetworkPortsScreen>{
       const SizedBox(height:6),
       const Text('يمكن تسجيل الجهاز أولاً ضمن الأصول، ثم تعيين السويتش والمنفذ لاحقاً. يمنع النظام تكرار المنفذ أو ربط الجهاز بأكثر من منفذ.'),
       const SizedBox(height:18),
-      Card(child:Padding(padding:const EdgeInsets.all(16),child:Wrap(spacing:12,runSpacing:12,crossAxisAlignment:WrapCrossAlignment.end,children:[
+      if(!_canOperate) const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('وضع المشاهدة: يمكنك استعراض توصيلات السويتشات دون إنشاء منافذ أو ربط الأجهزة أو إلغاء الربط.'))),
+      if(_canOperate) Card(child:Padding(padding:const EdgeInsets.all(16),child:Wrap(spacing:12,runSpacing:12,crossAxisAlignment:WrapCrossAlignment.end,children:[
         SizedBox(width:220,child:DropdownButtonFormField<String>(value:_switchId,decoration:const InputDecoration(labelText:'السويتش',border:OutlineInputBorder()),items:_switches.map((s)=>DropdownMenuItem(value:s['id'] as String,child:Text(s['switch_number'].toString()+' — '+s['name'].toString()))).toList(),onChanged:(v)=>setState(()=>_switchId=v))),
         SizedBox(width:220,child:DropdownButtonFormField<String>(value:_deviceId,decoration:const InputDecoration(labelText:'الجهاز غير المرتبط',border:OutlineInputBorder()),items:_devices.map((d)=>DropdownMenuItem(value:d['id'] as String,child:Text(d['name'].toString()+' '+(d['asset_number']??'').toString()))).toList(),onChanged:(v)=>setState(()=>_deviceId=v))),
         SizedBox(width:130,child:TextField(controller:_port,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'رقم المنفذ',border:OutlineInputBorder()))),
@@ -90,7 +95,7 @@ class _LocalNetworkPortsScreenState extends State<LocalNetworkPortsScreen>{
       const SizedBox(height:8),
       Expanded(child:_rows.isEmpty?const Center(child:Text('لا توجد توصيلات مسجلة بعد.')):ListView.separated(itemCount:_rows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(ctx,i){
         final r=_rows[i];
-        return ListTile(leading:const CircleAvatar(child:Icon(Icons.settings_ethernet)),title:Text(r['switch_number'].toString()+' — منفذ '+r['port_number'].toString()),subtitle:Text((r['device_name']??'منفذ فارغ — لم يخصص لجهاز').toString()+' '+(r['asset_number']??'').toString()),trailing:r['device_id']==null?null:IconButton(tooltip:'إلغاء ربط الجهاز مع إبقاء المنفذ',onPressed:()=>_remove(r),icon:const Icon(Icons.link_off)));
+        return ListTile(leading:const CircleAvatar(child:Icon(Icons.settings_ethernet)),title:Text(r['switch_number'].toString()+' — منفذ '+r['port_number'].toString()),subtitle:Text((r['device_name']??'منفذ فارغ — لم يخصص لجهاز').toString()+' '+(r['asset_number']??'').toString()),trailing:r['device_id']==null||!_canOperate?null:IconButton(tooltip:'إلغاء ربط الجهاز مع إبقاء المنفذ',onPressed:()=>_remove(r),icon:const Icon(Icons.link_off)));
       })),
     ]),
   );

@@ -76,11 +76,13 @@ void main() {
   });
 
   test('transfer and return update custody and preserve movement history', () async {
-    final transfer=await custody.transfer(fromEmployee:'أحمد',toEmployee:'سارة',deviceIds:['assigned-1'],actorId:director.id,actorUsername:director.username);
+    final transfer=await custody.transfer(fromEmployee:'أحمد',toEmployee:'سارة',deviceIds:['assigned-1'],actorId:director.id,actorUsername:director.username,accessories:'شاحن وحقيبة');
     var db=await database.database;
     var device=(await db.query('devices',where:'id = ?',whereArgs:['assigned-1'])).single;
     expect(transfer,startsWith('TRF-'));
     expect(device['assigned_employee'],'سارة');
+    final transferDoc=(await custody.documents()).single;
+    expect((await custody.documentItems(transferDoc['id'].toString())).single['accessories'],'شاحن وحقيبة');
     final returned=await custody.returnDevices(employee:'سارة',deviceIds:['assigned-1'],actorId:director.id,actorUsername:director.username,condition:'يحتاج فحص');
     db=await database.database;
     device=(await db.query('devices',where:'id = ?',whereArgs:['assigned-1'])).single;
@@ -132,6 +134,8 @@ void main() {
       newDeviceId: 'available-1',
       actorId: director.id,
       actorUsername: director.username,
+      oldAccessories: 'شاحن قديم',
+      newAccessories: 'شاحن جديد وحقيبة',
     );
     final db = await database.database;
     final oldDevice = (await db.query('devices', where: 'id = ?', whereArgs: ['assigned-1'])).single;
@@ -142,6 +146,10 @@ void main() {
     expect(newDevice['assigned_employee'], 'أحمد');
     expect(newDevice['status'], 'بعهدة موظف');
     expect(await custody.documents(), hasLength(1));
+    final doc=(await custody.documents()).single;
+    final items=await custody.documentItems(doc['id'].toString());
+    expect(items.first['accessories'],'شاحن قديم');
+    expect(items.last['accessories'],'شاحن جديد وحقيبة');
   });
 
   test('replacement preserves inspection condition and blocks immediate re-handover', () async {

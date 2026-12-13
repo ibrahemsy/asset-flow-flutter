@@ -8,12 +8,14 @@ import '../services/local_repository.dart';
 import '../services/local_approval_service.dart';
 import '../services/local_backup_service.dart';
 import '../services/local_attachment_service.dart';
+import '../services/local_network_service.dart';
 import '../utils/local_device_scan.dart';
 import 'local_network_ports_screen.dart';
 import 'local_custody_screen.dart';
 import 'local_user_administration_screen.dart';
 import 'help_screen.dart';
 import 'local_reports_screen.dart';
+import 'local_maintenance_screen.dart';
 import 'local_network_map_screen.dart';
 
 class LocalWorkspaceScreen extends StatefulWidget {
@@ -25,16 +27,20 @@ class LocalWorkspaceScreen extends StatefulWidget {
 }
 class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   final _repo = LocalRepository();
+  final _auth = LocalAuthService();
   final _approvals = LocalApprovalService();
   final _backup = LocalBackupService();
   final _attachments = LocalAttachmentService();
+  final _network = LocalNetworkService();
   final _uuid = const Uuid();
   final _deviceSearchController = TextEditingController();
   final _deviceSearchFocus = FocusNode(debugLabel: 'USB barcode search');
+  final _employeeSearchController = TextEditingController();
+  final _phoneSearchController = TextEditingController();
   int _tab = 0;
   bool _loading = true;
   String? _error;
-  List<Map<String,Object?>> _devices = [], _cards = [], _moves = [], _tickets = [], _phones = [], _networks = [], _switches = [], _requests = [], _auditLogs = [];
+  List<Map<String,Object?>> _devices = [], _cards = [], _moves = [], _tickets = [], _phones = [], _networks = [], _switches = [], _requests = [], _auditLogs = [], _employees = [];
   bool get _admin => widget.user.isAdministrator;
   bool get _canWrite => widget.user.role == 'director' || widget.user.role == 'technician';
 
@@ -44,17 +50,115 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   void dispose() {
     _deviceSearchController.dispose();
     _deviceSearchFocus.dispose();
+    _employeeSearchController.dispose();
+    _phoneSearchController.dispose();
     super.dispose();
   }
   Future<void> _reload() async {
     setState(() { _loading = true; _error = null; });
     try {
-      final values = await Future.wait([_repo.all('devices'), _repo.all('custody_cards'), _repo.all('movements'), _repo.all('maintenance_tickets'), _repo.all('phone_directory'), _repo.all('telecom_networks'), _repo.all('network_switches'), _repo.all('pending_requests'), _repo.auditLogs()]);
-      if (mounted) setState(() { _devices=values[0]; _cards=values[1]; _moves=values[2]; _tickets=values[3]; _phones=values[4]; _networks=values[5]; _switches=values[6]; _requests=values[7]; _auditLogs=values[8]; });
+      final values = await Future.wait([_repo.all('devices'), _repo.all('custody_cards'), _repo.all('movements'), _repo.all('maintenance_tickets'), _repo.all('phone_directory'), _repo.all('telecom_networks'), _repo.all('network_switches'), _repo.all('pending_requests'), _repo.auditLogs(), _repo.all('employees')]);
+      if (mounted) setState(() { _devices=values[0]; _cards=values[1]; _moves=values[2]; _tickets=values[3]; _phones=values[4]; _networks=values[5]; _switches=values[6]; _requests=values[7]; _auditLogs=values[8]; _employees=values[9]; });
     } catch(e) { if(mounted) setState(()=>_error=e.toString()); }
     finally { if(mounted) setState(()=>_loading=false); }
   }
   void _msg(String s) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s))); }
+  Future<void> _changePassword() async {
+    final current = TextEditingController();
+    final next = TextEditingController();
+    final confirmation = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تغيير كلمة المرور'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextFormField(
+                  controller: current,
+                  obscureText: true,
+                  autofocus: true,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'كلمة المرور الحالية',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) => (value?.isEmpty ?? true)
+                      ? 'أدخل كلمة المرور الحالية.'
+                      : null,
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: next,
+                  obscureText: true,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'كلمة المرور الجديدة (10 محارف على الأقل)',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) => (value?.length ?? 0) < 10
+                      ? 'كلمة المرور الجديدة يجب ألا تقل عن 10 محارف.'
+                      : null,
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: confirmation,
+                  obscureText: true,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) {
+                    if (formKey.currentState?.validate() ?? false) {
+                      Navigator.pop(dialogContext, true);
+                    }
+                  },
+                  decoration: const InputDecoration(
+                    labelText: 'تأكيد كلمة المرور الجديدة',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) => value != next.text
+                      ? 'تأكيد كلمة المرور غير مطابق.'
+                      : null,
+                ),
+              ]),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState?.validate() ?? false) {
+                Navigator.pop(dialogContext, true);
+              }
+            },
+            child: const Text('تغيير كلمة المرور'),
+          ),
+        ],
+      ),
+    );
+    if (accepted == true) {
+      try {
+        await _auth.changePassword(
+          userId: widget.user.id,
+          currentPassword: current.text,
+          newPassword: next.text,
+        );
+        _msg('تم تغيير كلمة المرور وتحديث سجل التدقيق المحلي.');
+      } catch (error) {
+        _msg('تعذر تغيير كلمة المرور: $error');
+      }
+    }
+    current.dispose();
+    next.dispose();
+    confirmation.dispose();
+  }
+
   Future<String?> _backupPasswordDialog({required bool confirm}) async {
     final password = TextEditingController();
     final repeated = TextEditingController();
@@ -135,8 +239,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   Future<void> _requestNewRecord() async {
     const tables=<String,String>{
       'devices':'الأصول والأجهزة',
+      'employees':'دليل الموظفين',
       'custody_cards':'بطاقات العهدة',
-      'movements':'الحركات',
       'maintenance_tickets':'طلبات الصيانة',
       'phone_directory':'دليل الهواتف',
       'telecom_networks':'الشبكات',
@@ -144,7 +248,6 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     const deviceFields=<String,String>{
       'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود',
       'serial_number':'الرقم التسلسلي','category':'الفئة','location':'الموقع / الطابق',
-      'assigned_employee':'الموظف المستلم','status':'الحالة',
     };
     Map<String,String> labelsFor(String table)=>table=='devices'?deviceFields:_fieldsFor(table);
     String table='devices';
@@ -185,7 +288,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                   textInputAction:TextInputAction.next,
                   decoration:InputDecoration(labelText:labelsFor(table)[e.key],border:const OutlineInputBorder()),
                   validator:(v){
-                    const requiredFields={'name','card_number','employee_name','reference_number','type','date','ticket_number','device_id','status','report_date','phone_number'};
+                    const requiredFields={'name','card_number','employee_name','reference_number','type','date','ticket_number','device_id','status','report_date','phone_number','employee_number','full_name'};
                     if(requiredFields.contains(e.key)&&(v?.trim().isEmpty??true))return 'هذا الحقل مطلوب';
                     return null;
                   },
@@ -203,6 +306,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         final values=<String,Object?>{
           for(final e in fields.entries)
             e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
+          if(table=='devices')'status':'متاح',
           'data_json':jsonEncode({'origin':'viewer_approval_request'}),
         };
         await _approvals.submit(
@@ -225,13 +329,14 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     Map<String,Object?> row,
     String action,
   ) async {
+    if (table == 'movements') { _msg('سجل الحركات محفوظ تلقائياً من عمليات العهدة ولا يقبل التعديل اليدوي.'); return; }
     final id=row['id']?.toString()??'';
     if(id.isEmpty)return;
     final labels=table=='devices'
         ? const <String,String>{
             'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود',
-            'serial_number':'الرقم التسلسلي','category':'الفئة','status':'الحالة',
-            'location':'الموقع / الطابق','assigned_employee':'الموظف المستلم',
+            'serial_number':'الرقم التسلسلي','category':'الفئة',
+            'location':'الموقع / الطابق',
           }
         : _fieldsFor(table);
     if(action=='delete'){
@@ -251,9 +356,16 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       }catch(e){_msg('تعذر إرسال الطلب: $e');}
       return;
     }
+    Map<String,dynamic> existingMetadata={};
+    if(table=='phone_directory'){
+      try{
+        final decoded=jsonDecode(row['data_json']?.toString()??'{}');
+        if(decoded is Map)existingMetadata=Map<String,dynamic>.from(decoded);
+      }catch(_){}
+    }
     final fields=<String,TextEditingController>{
       for(final e in labels.entries)e.key:TextEditingController(
-        text:row[e.key]?.toString()??'',
+        text:row[e.key]?.toString()??existingMetadata[e.key]?.toString()??'',
       ),
     };
     final form=GlobalKey<FormState>();
@@ -280,10 +392,21 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     ));
     if(ok==true){
       try{
-        final values=<String,Object?>{
-          for(final e in fields.entries)
-            e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
-        };
+        final Map<String,Object?> values=table=='phone_directory'
+            ? <String,Object?>{
+                'employee_name':fields['employee_name']!.text.trim(),
+                'phone_number':fields['phone_number']!.text.trim(),
+                'data_json':jsonEncode({
+                  ...existingMetadata,
+                  for(final key in ['department','job_title','notes'])
+                    key:(fields[key]?.text.trim().isEmpty??true)?null:fields[key]!.text.trim(),
+                  'origin':existingMetadata['origin']??'windows_local',
+                }),
+              }
+            : <String,Object?>{
+                for(final e in fields.entries)
+                  e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
+              };
         await _approvals.submit(
           actorId:widget.user.id,actorUsername:widget.user.username,
           table:table,action:'upsert',entityId:id,values:values,
@@ -310,6 +433,9 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   String? _nullIfEmpty(String s) => s.trim().isEmpty ? null : s.trim();
 
   Future<void> _editDevice([Map<String,Object?>? row]) async {
+    if (!_canWrite) { _msg('لا تملك صلاحية تعديل بيانات الأصول.'); return; }
+    // Custody and lifecycle status are controlled exclusively by custody and
+    // maintenance workflows, never by the generic asset editor.
     final fields = <String,TextEditingController>{
       'name':TextEditingController(text:row?['name']?.toString()??''),
       'asset_number':TextEditingController(text:row?['asset_number']?.toString()??''),
@@ -317,10 +443,29 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       'serial_number':TextEditingController(text:row?['serial_number']?.toString()??''),
       'category':TextEditingController(text:row?['category']?.toString()??''),
       'location':TextEditingController(text:row?['location']?.toString()??''),
-      'assigned_employee':TextEditingController(text:row?['assigned_employee']?.toString()??''),
-      'status':TextEditingController(text:row?['status']?.toString()??'متاح'),
     };
-    const labels={'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود / قارئ USB','serial_number':'الرقم التسلسلي','category':'الفئة','location':'الموقع / الطابق','assigned_employee':'المستلم','status':'الحالة'};
+    Map<String,dynamic> oldMetadata={};
+    try {
+      final decoded=jsonDecode(row?['data_json']?.toString()??'{}');
+      if(decoded is Map) oldMetadata=Map<String,dynamic>.from(decoded);
+    } catch (_) {}
+    const metadataFields=<String,String>{
+      'manufacturer':'الشركة المصنعة',
+      'model':'الطراز / الموديل',
+      'processor':'المعالج',
+      'ram':'الذاكرة RAM',
+      'storage':'سعة التخزين',
+      'operating_system':'نظام التشغيل',
+      'ip_address':'عنوان IP',
+      'mac_address':'عنوان MAC',
+      'purchase_date':'تاريخ الشراء',
+      'warranty_end':'انتهاء الضمان',
+      'notes':'ملاحظات فنية',
+    };
+    for(final entry in metadataFields.entries) {
+      fields[entry.key]=TextEditingController(text:oldMetadata[entry.key]?.toString()??'');
+    }
+    const labels={'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود / قارئ USB','serial_number':'الرقم التسلسلي','category':'الفئة','location':'الموقع / الطابق',...metadataFields};
     final form=GlobalKey<FormState>();
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:Text(row==null?'إضافة أصل':'تعديل أصل'),
@@ -334,21 +479,237 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       try {
         await _repo.save('devices',id:row?['id']?.toString()??_uuid.v4(),actorId:widget.user.id,actorUsername:widget.user.username,values:{
           for(final e in fields.entries)e.key:e.key=='name'?e.value.text.trim():_nullIfEmpty(e.value.text),
-          'data_json':jsonEncode({'origin':'windows_local'}),
+          'status':row==null?'متاح':row['status'],
+          'data_json':jsonEncode({
+            ...oldMetadata,
+            for(final entry in metadataFields.entries)
+              entry.key:_nullIfEmpty(fields[entry.key]!.text),
+            'origin':oldMetadata['origin']??'windows_local',
+          }),
         });
         _msg('تم حفظ الأصل في SQLite على هذا الجهاز.'); await _reload();
       } catch(e) {_msg('فشل الحفظ: $e');}
     }
     for(final c in fields.values){c.dispose();}
   }
+  Future<void> _showDeviceDetails(Map<String,Object?> row) async {
+    Map<String,dynamic> meta={};
+    try {
+      final decoded=jsonDecode(row['data_json']?.toString()??'{}');
+      if(decoded is Map) meta=Map<String,dynamic>.from(decoded);
+    } catch (_) {}
+    const fields=<String,String>{
+      'manufacturer':'الشركة المصنعة',
+      'model':'الطراز / الموديل',
+      'processor':'المعالج',
+      'ram':'الذاكرة RAM',
+      'storage':'سعة التخزين',
+      'operating_system':'نظام التشغيل',
+      'ip_address':'عنوان IP',
+      'mac_address':'عنوان MAC',
+      'purchase_date':'تاريخ الشراء',
+      'warranty_end':'انتهاء الضمان',
+      'notes':'ملاحظات فنية',
+    };
+    String value(Object? v)=>v?.toString().trim().isNotEmpty==true?v.toString():'—';
+    await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text('بطاقة الأصل — ${row['name']??''}'),
+      content:SizedBox(width:560,child:SingleChildScrollView(child:Column(
+        crossAxisAlignment:CrossAxisAlignment.stretch,
+        mainAxisSize:MainAxisSize.min,
+        children:[
+          Text('البيانات الأساسية',style:Theme.of(context).textTheme.titleMedium),
+          for(final entry in <String,String>{
+            'رقم الأصل':value(row['asset_number']),
+            'الباركود':value(row['barcode']),
+            'الرقم التسلسلي':value(row['serial_number']),
+            'الفئة':value(row['category']),
+            'الموقع / الطابق':value(row['location']),
+            'الحالة':value(row['status']),
+            'المستلم':value(row['assigned_employee']),
+          }.entries)
+            ListTile(dense:true,title:Text(entry.key),subtitle:SelectableText(entry.value)),
+          const Divider(),
+          Text('المواصفات الفنية',style:Theme.of(context).textTheme.titleMedium),
+          for(final entry in fields.entries)
+            ListTile(dense:true,title:Text(entry.value),subtitle:SelectableText(value(meta[entry.key]))),
+        ],
+      ))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))],
+    ));
+  }
+
+  Future<void> _showPhoneDirectoryDetails(Map<String,Object?> entry) async {
+    Map<String,dynamic> metadata={};
+    try {
+      final decoded=jsonDecode(entry['data_json']?.toString()??'{}');
+      if(decoded is Map) metadata=Map<String,dynamic>.from(decoded);
+    } catch (_) {}
+    String value(Object? raw) {
+      final text=raw?.toString().trim()??'';
+      return text.isEmpty?'—':text;
+    }
+    final phone=value(entry['phone_number']);
+    await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text('بطاقة جهة الاتصال — ${value(entry['employee_name'])}'),
+      content:SizedBox(width:460,child:SingleChildScrollView(child:Column(
+        crossAxisAlignment:CrossAxisAlignment.stretch,
+        mainAxisSize:MainAxisSize.min,
+        children:[
+          const Text('بيانات الاتصال',style:TextStyle(fontWeight:FontWeight.bold)),
+          const SizedBox(height:8),
+          ListTile(
+            contentPadding:EdgeInsets.zero,
+            leading:const Icon(Icons.person_outline),
+            title:const Text('اسم الموظف'),
+            subtitle:Text(value(entry['employee_name'])),
+          ),
+          ListTile(
+            contentPadding:EdgeInsets.zero,
+            leading:const Icon(Icons.phone_outlined),
+            title:const Text('رقم الهاتف'),
+            subtitle:SelectableText(phone),
+            trailing:const Icon(Icons.contact_phone_outlined),
+          ),
+          const Divider(),
+          const Text('بيانات إضافية',style:TextStyle(fontWeight:FontWeight.bold)),
+          for(final item in <String,String>{
+            'department':'القسم / الإدارة',
+            'job_title':'المسمى الوظيفي',
+            'notes':'ملاحظات',
+          }.entries)
+            ListTile(
+              contentPadding:EdgeInsets.zero,
+              title:Text(item.value),
+              subtitle:Text(value(metadata[item.key])),
+            ),
+        ],
+      ))),
+      actions:[
+        if(_canWrite)TextButton.icon(
+          onPressed:(){Navigator.pop(ctx);_editGeneric('phone_directory',_fieldsFor('phone_directory'),entry);},
+          icon:const Icon(Icons.edit_outlined),
+          label:const Text('تعديل'),
+        ),
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق')),
+      ],
+    ));
+  }
+
+  Future<void> _showEmployeeDetails(Map<String,Object?> employee) async {
+    final fullName=employee['full_name']?.toString()??'';
+    final assigned=_devices.where((device)=>
+      device['assigned_employee']?.toString().trim()==fullName.trim()).toList();
+    final employeeMovements=_moves.where((movement) {
+      try {
+        final decoded=jsonDecode(movement['data_json']?.toString()??'{}');
+        if(decoded is! Map) return false;
+        final data=Map<String,dynamic>.from(decoded);
+        return [data['employee'],data['from'],data['to']]
+          .any((name)=>name?.toString().trim()==fullName.trim());
+      } catch (_) {
+        return false;
+      }
+    }).toList();
+    const movementLabels=<String,String>{
+      'handover':'تسليم عهدة',
+      'return':'إرجاع عهدة',
+      'transfer':'نقل عهدة',
+      'replacement_return':'إرجاع جهاز مستبدل',
+      'replacement_handover':'تسليم جهاز بديل',
+    };
+    String value(Object? v)=>v?.toString().trim().isNotEmpty==true?v.toString():'—';
+    String movementSummary(Map<String,Object?> movement) {
+      try {
+        final decoded=jsonDecode(movement['data_json']?.toString()??'{}');
+        if(decoded is! Map) return '';
+        final data=Map<String,dynamic>.from(decoded);
+        final parts=<String>[];
+        final accessories=data['accessories'];
+        if(accessories is List && accessories.isNotEmpty) {
+          parts.add('الملحقات: ${accessories.map((item)=>item.toString()).join('، ')}');
+        } else if(accessories!=null && accessories.toString().trim().isNotEmpty) {
+          parts.add('الملحقات: ${accessories.toString()}');
+        }
+        if(data['condition']!=null && data['condition'].toString().trim().isNotEmpty) {
+          parts.add('الحالة: ${data['condition']}');
+        }
+        if(data['from']!=null || data['to']!=null) {
+          parts.add('من: ${value(data['from'])} ← إلى: ${value(data['to'])}');
+        }
+        return parts.join(' • ');
+      } catch (_) {
+        return '';
+      }
+    }
+    await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text('ملف الموظف — $fullName'),
+      content:SizedBox(width:620,child:SingleChildScrollView(child:Column(
+        crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,
+        children:[
+          for(final entry in <String,String>{
+            'الرقم الوظيفي':value(employee['employee_number']),
+            'القسم / الإدارة':value(employee['department']),
+            'المسمى الوظيفي':value(employee['job_title']),
+            'الهاتف':value(employee['phone']),
+            'البريد الإلكتروني':value(employee['email']),
+            'الحالة':value(employee['status']),
+          }.entries)
+            ListTile(dense:true,title:Text(entry.key),subtitle:SelectableText(entry.value)),
+          const Divider(),
+          Text('الأجهزة المسجلة بعهدته (${assigned.length})',style:Theme.of(context).textTheme.titleMedium),
+          if(assigned.isEmpty) const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد أجهزة مسجلة بعهدة هذا الموظف.')),
+          for(final device in assigned)
+            ListTile(
+              leading:const Icon(Icons.devices_outlined),
+              title:Text(value(device['name'])),
+              subtitle:Text('رقم الأصل: ${value(device['asset_number'])} • تسلسلي: ${value(device['serial_number'])}'),
+              onTap:()=>_showDeviceDetails(device),
+            ),
+          const Divider(),
+          Text('سجل حركات العهدة (${employeeMovements.length})',style:Theme.of(context).textTheme.titleMedium),
+          if(employeeMovements.isEmpty)
+            const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد حركات عهدة مسجلة لهذا الموظف.')),
+          for(final movement in employeeMovements)
+            Builder(builder:(context) {
+              final type=movement['type']?.toString()??'';
+              final device=_devices.where((item)=>item['id']?.toString()==movement['device_id']?.toString()).firstOrNull;
+              final summary=movementSummary(movement);
+              return ListTile(
+                leading:const Icon(Icons.swap_horiz),
+                title:Text(movementLabels[type]??(type.isEmpty?'حركة عهدة':type)),
+                subtitle:Text([
+                  'التاريخ: ${value(movement['date'])}',
+                  'رقم المحضر: ${value(movement['reference_number'])}',
+                  'الأصل: ${device==null?value(movement['device_id']):'${value(device['name'])} — ${value(device['asset_number'])}'}',
+                  if(summary.isNotEmpty) summary,
+                ].join(' • ')),
+                isThreeLine:true,
+              );
+            }),
+        ],
+      ))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))],
+    ));
+  }
+
   Future<void> _editGeneric(String table, Map<String,String> labels, [Map<String,Object?>? row]) async {
+    if (table == 'movements') { _msg('سجل الحركات للقراءة فقط ويُنشأ من عمليات العهدة.'); return; }
+    if (!_canWrite) { _msg('لا تملك صلاحية تعديل السجلات.'); return; }
+    Map<String,dynamic> existingMetadata={};
+    if(table=='phone_directory'){
+      try{
+        final decoded=jsonDecode(row?['data_json']?.toString()??'{}');
+        if(decoded is Map)existingMetadata=Map<String,dynamic>.from(decoded);
+      }catch(_){}
+    }
     final fields = <String,TextEditingController>{
       for (final entry in labels.entries)
-        entry.key: TextEditingController(text: row?[entry.key]?.toString() ?? (entry.key == 'status' ? (table == 'pending_requests' ? 'pending' : 'active') : '')),
+        entry.key: TextEditingController(text: row?[entry.key]?.toString() ?? existingMetadata[entry.key]?.toString() ?? (entry.key == 'status' ? (table == 'pending_requests' ? 'pending' : 'active') : '')),
     };
     final form = GlobalKey<FormState>();
     final ok = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-      title:Text(row == null ? 'إضافة سجل' : 'تعديل سجل'),
+      title:Text(table == 'employees' ? (row == null ? 'إضافة موظف' : 'تعديل بيانات الموظف') : (row == null ? 'إضافة سجل' : 'تعديل سجل')),
       content:SizedBox(
         width:460,
         child:Form(
@@ -390,24 +751,48 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     ));
     if(ok==true){
       try{
-        final values=<String,Object?>{for(final e in fields.entries)e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),'data_json':jsonEncode({'origin':'windows_local'})};
+        final Map<String,Object?> values=table=='phone_directory'
+            ? <String,Object?>{
+                'employee_name':fields['employee_name']!.text.trim(),
+                'phone_number':fields['phone_number']!.text.trim(),
+                'data_json':jsonEncode({
+                  ...existingMetadata,
+                  for(final key in ['department','job_title','notes'])
+                    key:(fields[key]?.text.trim().isEmpty??true)?null:fields[key]!.text.trim(),
+                  'origin':existingMetadata['origin']??'windows_local',
+                }),
+              }
+            : <String,Object?>{
+                for(final e in fields.entries)e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
+                'data_json':jsonEncode({'origin':'windows_local'}),
+              };
         await _repo.save(table,id:row?['id']?.toString()??_uuid.v4(),actorId:widget.user.id,actorUsername:widget.user.username,values:values);
-        _msg('تم حفظ السجل محلياً.');await _reload();
+        _msg(table == 'employees' ? 'تم حفظ بيانات الموظف محلياً.' : 'تم حفظ السجل محلياً.');await _reload();
       }catch(e){_msg('تعذر الحفظ: $e');}
     }
     for(final controller in fields.values){controller.dispose();}
   }
   Future<void> _deleteGeneric(String table, Map<String,Object?> row) async {
+    if (table == 'movements') { _msg('لا يمكن حذف سجل حركة مرتبط بتاريخ العهدة.'); return; }
+    if (!_canWrite) { _msg('لا تملك صلاحية حذف السجلات.'); return; }
     final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-      title:const Text('تأكيد الحذف'),content:const Text('هل تريد حذف هذا السجل؟'),
+      title:const Text('تأكيد الحذف'),content:Text(table == 'network_switches' ? 'سيُحذف السويتش وسجل منافذه الفارغة. يجب إلغاء ربط جميع الأجهزة أولاً.' : 'هل تريد حذف هذا السجل؟'),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))],
     ));
     if(yes!=true)return;
-    try{await _repo.delete(table,id:row['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);await _reload();_msg('تم الحذف.');}
+    try{
+      if(table=='network_switches') {
+        await _network.deleteSwitch(switchId:row['id'].toString(),actorId:widget.user.id,username:widget.user.username);
+      } else {
+        await _repo.delete(table,id:row['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);
+      }
+      await _reload();_msg('تم الحذف.');
+    }
     catch(e){_msg('تعذر الحذف: $e');}
   }
 
   Future<void> _deleteDevice(Map<String,Object?> row) async {
+    if (!_canWrite) { _msg('لا تملك صلاحية حذف الأصول.'); return; }
     final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('حذف الأصل'),content:Text('هل تريد حذف ${row['name']}؟'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
     if(yes!=true)return;
     try{await _repo.delete('devices',id:row['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);await _reload();_msg('تم الحذف.');}catch(e){_msg('تعذر الحذف: $e');}
@@ -430,6 +815,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       if(_admin)(title:'سجل التدقيق',icon:Icons.history),
       if(_admin)(title:'طلبات الموافقة',icon:Icons.approval_outlined),
       if(_admin)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
+      (title:'دليل الموظفين',icon:Icons.badge_outlined),
       (title:'المساعدة',icon:Icons.help_outline),
     ];
     return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
@@ -438,6 +824,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         IconButton(onPressed:_reload,tooltip:'تحديث',icon:const Icon(Icons.refresh)),
         PopupMenuButton<String>(onSelected:(v)async{
           if(v=='logout')widget.onLogout();
+          if(v=='password')await _changePassword();
           if(v=='backup'){
             final password = await _backupPasswordDialog(confirm: true);
             if(password == null)return;
@@ -480,29 +867,33 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           }
         },itemBuilder:(_)=>[
           PopupMenuItem(enabled:false,child:Text('${widget.user.displayName} — ${widget.user.username}')),
-          const PopupMenuItem(value:'backup',child:Text('نسخ احتياطي محلي')),
-          const PopupMenuItem(value:'restore',child:Text('استعادة نسخة محلية')),
+          const PopupMenuItem(value:'password',child:Text('تغيير كلمة المرور')),
+          if(_admin)const PopupMenuItem(value:'backup',child:Text('نسخ احتياطي محلي')),
+          if(_admin)const PopupMenuItem(value:'restore',child:Text('استعادة نسخة محلية')),
           const PopupMenuItem(value:'logout',child:Text('تسجيل الخروج')),
         ]),
       ]),
       body:Row(children:[
-        NavigationRail(selectedIndex:_tab,onDestinationSelected:(i)=>setState(()=>_tab=i),labelType:NavigationRailLabelType.all,destinations:tabs.map((t)=>NavigationRailDestination(icon:Icon(t.icon),label:Text(t.title))).toList()),
+        NavigationRail(selectedIndex:_tab,onDestinationSelected:(i)=>setState(()=>_tab=i),labelType:NavigationRailLabelType.all,scrollable:true,destinations:tabs.map((t)=>NavigationRailDestination(icon:Icon(t.icon),label:Text(t.title))).toList()),
         const VerticalDivider(width:1),
         Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_error!=null?Center(child:Text('خطأ: $_error')):_body(tabs.length)),
       ]),
-      floatingActionButton:_canWrite&&_tab>=1&&_tab<=7?FloatingActionButton.extended(
+      floatingActionButton:_canWrite&&((_tab>=1&&_tab<=7&&_tab!=3&&_tab!=4)||_tab==tabs.length-2)?FloatingActionButton.extended(
         onPressed:(){
+          if(_tab==tabs.length-2){
+            _editGeneric('employees',_fieldsFor('employees'));
+            return;
+          }
           switch(_tab){
             case 1:_editDevice();break;
             case 2:_editGeneric('custody_cards',_fieldsFor('custody_cards'));break;
-            case 3:_editGeneric('movements',_fieldsFor('movements'));break;
             case 4:_editGeneric('maintenance_tickets',_fieldsFor('maintenance_tickets'));break;
             case 5:_editGeneric('phone_directory',_fieldsFor('phone_directory'));break;
             case 6:_editGeneric('telecom_networks',_fieldsFor('telecom_networks'));break;
             case 7:_editGeneric('network_switches',_fieldsFor('network_switches'));break;
           }
         },
-        icon:const Icon(Icons.add),label:const Text('إضافة سجل')):null,
+        icon:const Icon(Icons.add),label:Text(_tab==tabs.length-2?'إضافة موظف':'إضافة سجل')):null,
     ));
   }
   Widget _body(int tabCount) {
@@ -512,12 +903,40 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       const SizedBox(height:20),Wrap(spacing:12,runSpacing:12,children:[
         _stat('الأصول',_devices.length,Icons.devices),_stat('العهد',_cards.length,Icons.assignment_ind),_stat('الحركات',_moves.length,Icons.swap_horiz),_stat('الصيانة',_tickets.length,Icons.build),
       ]),
+      const SizedBox(height:20),
+      Text('اختصارات الوصول السريع',style:Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height:10),
+      Wrap(spacing:10,runSpacing:10,children:[
+        for(final shortcut in <({String title,IconData icon,int index})>[
+          (title:'الأصول والأجهزة',icon:Icons.devices_outlined,index:1),
+          (title:'العهد',icon:Icons.assignment_ind_outlined,index:2),
+          (title:'الصيانة',icon:Icons.build_outlined,index:4),
+          (title:'دليل الهواتف',icon:Icons.contact_phone_outlined,index:5),
+          (title:'الشبكات',icon:Icons.settings_input_antenna,index:6),
+          (title:'السويتشات',icon:Icons.settings_ethernet,index:7),
+          (title:'منافذ السويتشات',icon:Icons.cable_outlined,index:8),
+          (title:'إدارة العهدة',icon:Icons.assignment_turned_in_outlined,index:9),
+          (title:'التقارير',icon:Icons.assessment_outlined,index:10),
+          (title:'خريطة الشبكة',icon:Icons.account_tree_outlined,index:11),
+          (title:'دليل الموظفين',icon:Icons.badge_outlined,index:tabCount-2),
+        ])
+          SizedBox(width:190,child:Card(child:InkWell(
+            borderRadius:BorderRadius.circular(12),
+            onTap:()=>setState(()=>_tab=shortcut.index),
+            child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[
+              Icon(shortcut.icon),
+              const SizedBox(width:10),
+              Expanded(child:Text(shortcut.title)),
+              const Icon(Icons.arrow_forward_ios,size:14),
+            ])),
+          ))),
+      ]),
       const SizedBox(height:24),const Card(child:Padding(padding:EdgeInsets.all(18),child:Text('حقوق النشر والنسخ © 2026 إبراهيم زينب\nوزارة الطوارئ وإدارة الكوارث — المركز الوطني للأرصاد الجوية — دائرة الاتصالات وتقانة المعلومات\nذكر الجهات للتعريف فقط ولا يعني اعتماداً رسمياً.'))),
     ]);
     if(_tab==1)return _list('الأصول والأجهزة',_devices,table:'devices',editable:true);
     if(_tab==2)return _list('العهد',_cards,table:'custody_cards',editable:true);
-    if(_tab==3)return _list('الحركات',_moves,table:'movements',editable:true);
-    if(_tab==4)return _list('الصيانة',_tickets,table:'maintenance_tickets',editable:true);
+    if(_tab==3)return _list('الحركات',_moves,table:'movements',editable:false);
+    if(_tab==4)return LocalMaintenanceScreen(user:widget.user);
     if(_tab==5)return _list('دليل الهواتف',_phones,table:'phone_directory',editable:true);
     if(_tab==6)return _list('الشبكات',_networks,table:'telecom_networks',editable:true);
     if(_tab==7)return _list('السويتشات',_switches,table:'network_switches',editable:true);
@@ -528,11 +947,13 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_admin&&_tab==12)return _list('سجل التدقيق',_auditLogs,table:'audit_logs');
     if(_admin&&_tab==13)return _list('طلبات الموافقة',_requests,table:'pending_requests');
     if(_admin&&_tab==14)return LocalUserAdministrationScreen(administrator:widget.user);
+    if(_tab==tabCount-2)return _list('دليل الموظفين',_employees,table:'employees',editable:true);
     if(_tab==tabCount-1)return const LocalHelpScreen();
     return const Center(child:Text('القسم غير متاح'));
   }
   Map<String,String> _fieldsFor(String table){
     switch(table){
+      case 'employees':return {'employee_number':'الرقم الوظيفي','full_name':'اسم الموظف','department':'القسم / الإدارة','job_title':'المسمى الوظيفي','phone':'رقم الهاتف','email':'البريد الإلكتروني','status':'الحالة'};
       case 'custody_cards':return {'card_number':'رقم بطاقة العهدة','employee_name':'اسم الموظف','status':'الحالة'};
       case 'movements':return {
         'reference_number':'رقم الحركة',
@@ -546,7 +967,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         'status':'الحالة',
         'report_date':'تاريخ البلاغ',
       };
-      case 'phone_directory':return {'employee_name':'اسم الموظف','phone_number':'رقم الهاتف'};
+      case 'phone_directory':return {'employee_name':'اسم الموظف','phone_number':'رقم الهاتف','department':'القسم / الإدارة','job_title':'المسمى الوظيفي','notes':'ملاحظات'};
       case 'telecom_networks':return {'name':'اسم الشبكة','type':'نوع الاتصال'};
       case 'network_switches':return {'switch_number':'رقم السويتش','name':'اسم السويتش','ports_count':'عدد المنافذ'};
       default:return {'request_type':'نوع الطلب','entity_type':'نوع السجل','entity_id':'معرّف السجل','requested_by':'مقدم الطلب','status':'الحالة'};
@@ -622,17 +1043,75 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     _onDeviceSearchSubmitted(code);
   }
 
+  String _deviceDisplay(Object? id) {
+    for (final device in _devices) {
+      if (device['id']?.toString() == id?.toString()) {
+        final name = device['name']?.toString() ?? 'جهاز';
+        final number = device['asset_number']?.toString().trim() ?? '';
+        return number.isEmpty ? name : '$name — $number';
+      }
+    }
+    return id == null ? 'جهاز غير محدد' : 'جهاز غير موجود ($id)';
+  }
+
   Widget _list(String title,List<Map<String,Object?>> rows,{required String table,bool editable=false}) {
-    final query = table == 'devices' ? _deviceSearchController.text.trim().toLowerCase() : '';
+    final searchController = table == 'devices'
+        ? _deviceSearchController
+        : table == 'employees'
+            ? _employeeSearchController
+            : table == 'phone_directory'
+                ? _phoneSearchController
+                : null;
+    final query = searchController?.text.trim().toLowerCase() ?? '';
     final visibleRows = query.isEmpty ? rows : rows.where((row) {
-      final fields = [
-        row['name'], row['asset_number'], row['barcode'], row['serial_number'],
-        row['category'], row['location'], row['assigned_employee'], row['status'],
-      ];
-      return fields.any((value) => value?.toString().toLowerCase().contains(query) ?? false);
+      final List<Object?> fields;
+      if (table == 'employees') {
+        fields = [
+          row['employee_number'], row['full_name'], row['department'],
+          row['job_title'], row['phone'], row['email'], row['status'],
+        ];
+      } else if (table == 'phone_directory') {
+        Map<String,dynamic> metadata={};
+        try{
+          final decoded=jsonDecode(row['data_json']?.toString()??'{}');
+          if(decoded is Map)metadata=Map<String,dynamic>.from(decoded);
+        }catch(_){}
+        fields = [
+          row['employee_name'], row['phone_number'], metadata['department'],
+          metadata['job_title'], metadata['notes'],
+        ];
+      } else {
+        fields = [
+          row['name'], row['asset_number'], row['barcode'], row['serial_number'],
+          row['category'], row['location'], row['assigned_employee'], row['status'],
+        ];
+      }
+      return fields.any((value) =>
+          value?.toString().toLowerCase().contains(query) ?? false);
     }).toList();
     return Column(children:[
     Padding(padding:const EdgeInsets.fromLTRB(20,20,20,12),child:Row(children:[Expanded(child:Text(title,style:Theme.of(context).textTheme.headlineSmall)),if(editable)Text('${rows.length} سجل')])),
+    if (table == 'employees' || table == 'phone_directory')
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+        child: TextField(
+          controller: searchController,
+          textInputAction: TextInputAction.search,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: table == 'employees'
+                ? 'بحث بالاسم أو الرقم الوظيفي أو القسم أو الهاتف'
+                : 'بحث بالاسم أو رقم الهاتف أو القسم',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: IconButton(
+              tooltip: 'مسح البحث',
+              onPressed: () => setState(() => searchController?.clear()),
+              icon: const Icon(Icons.clear),
+            ),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+      ),
     if(table=='devices')
       Padding(
         padding: const EdgeInsets.fromLTRB(20,0,20,12),
@@ -670,20 +1149,33 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             ),
         ]),
       ),
-    Expanded(child:visibleRows.isEmpty?Center(child:Text(query.isEmpty?'لا توجد سجلات بعد.':'لا توجد أصول تطابق البحث أو الباركود.')):ListView.separated(itemCount:visibleRows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
+    Expanded(child:visibleRows.isEmpty?Center(child:Text(query.isEmpty?'لا توجد سجلات بعد.':table=='devices'?'لا توجد أصول تطابق البحث أو الباركود.':'لا توجد سجلات تطابق البحث.')):ListView.separated(itemCount:visibleRows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
       final r=visibleRows[i];
       final name=table=='pending_requests'?'${r['request_type']??'طلب'} — ${r['entity_type']??'سجل'}':r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??r['action']??'سجل';
-      final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
+      final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:table=='employees'?[r['employee_number'],r['department'],r['job_title'],r['phone'],r['status']]:table=='movements'?[r['type'],_deviceDisplay(r['device_id']),r['date']]:table=='maintenance_tickets'?[r['ticket_number'],r['status'],_deviceDisplay(r['device_id']),r['report_date']]:table=='phone_directory'?[
+        r['phone_number'],
+        (() {
+          try {
+            final decoded=jsonDecode(r['data_json']?.toString()??'{}');
+            if(decoded is Map){
+              final metadata=Map<String,dynamic>.from(decoded);
+              return [metadata['department'],metadata['job_title']].where((v)=>v!=null&&v.toString().trim().isNotEmpty).join(' • ');
+            }
+          } catch (_) {}
+          return '';
+        })(),
+      ]:table=='telecom_networks'?[r['type']]:table=='network_switches'?[r['switch_number'],'${r['ports_count']??0} منفذ']:table=='custody_cards'?[r['card_number'],r['status']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
       return ListTile(
+        onTap:table=='devices'?()=>_showDeviceDetails(r):table=='employees'?()=>_showEmployeeDetails(r):table=='phone_directory'?()=>_showPhoneDirectoryDetails(r):null,
         leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),
         title:Text(name.toString()),
         subtitle:detail.isEmpty?null:Text(detail),
         trailing:(editable&&(_canWrite||widget.user.role=='viewer'))||(table=='pending_requests'&&_admin&&r['status']=='pending')?PopupMenuButton<String>(onSelected:(v)async{
           if(v=='edit_request')_requestRecordAction(table,r,'upsert');
           if(v=='delete_request')_requestRecordAction(table,r,'delete');
-          if(v=='edit'){if(table=='devices')_editDevice(r);else _editGeneric(table,_fieldsFor(table),r);}
-          if(v=='delete'){if(table=='devices')_deleteDevice(r);else _deleteGeneric(table,r);}
-          if(v=='attach'&&table=='devices'){
+          if(v=='edit'&&_canWrite){if(table=='devices')_editDevice(r);else _editGeneric(table,_fieldsFor(table),r);}
+          if(v=='delete'&&_canWrite){if(table=='devices')_deleteDevice(r);else _deleteGeneric(table,r);}
+          if(v=='attach'&&table=='devices'&&_canWrite){
             try{final added=await _attachments.addFiles(entityType:'device',entityId:r['id'].toString());_msg('تمت إضافة ${added.length} مرفق.');}
             catch(e){_msg('تعذرت إضافة المرفق: $e');}
           }
@@ -715,18 +1207,43 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             }catch(e){_msg('تعذرت مراجعة الطلب: $e');}
           }
           if(v=='view_attach'&&table=='devices'){
-            try{final items=await _attachments.list(entityType:'device',entityId:r['id'].toString());if(!mounted)return;showDialog(context:context,builder:(ctx)=>AlertDialog(title:const Text('مرفقات الأصل'),content:SizedBox(width:420,child:items.isEmpty?const Text('لا توجد مرفقات'):Column(mainAxisSize:MainAxisSize.min,children:items.map((a)=>ListTile(title:Text(a.originalName),subtitle:Text('${a.sizeBytes} bytes'),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()async{await _attachments.delete(a.id);if(ctx.mounted)Navigator.pop(ctx);_msg('تم حذف المرفق.');}))).toList())),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]));}
-            catch(e){_msg('تعذر عرض المرفقات: $e');}
+            try{
+              final items=await _attachments.list(entityType:'device',entityId:r['id'].toString());
+              if(!mounted)return;
+              showDialog(context:context,builder:(ctx)=>AlertDialog(
+                title:Text('مرفقات الأصل — ${r['name']??r['asset_number']??''}'),
+                content:SizedBox(width:460,child:items.isEmpty
+                  ?const Text('لا توجد مرفقات لهذا الأصل.')
+                  :SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:items.map((a)=>ListTile(
+                    leading:const Icon(Icons.attach_file),
+                    title:Text(a.originalName),
+                    subtitle:Text('${a.sizeBytes} bytes'),
+                    trailing:widget.user.role=='viewer'?null:IconButton(
+                      tooltip:'حذف المرفق',
+                      icon:const Icon(Icons.delete_outline),
+                      onPressed:()async{
+                        try{
+                          await _attachments.delete(a.id);
+                          if(ctx.mounted)Navigator.pop(ctx);
+                          _msg('تم حذف المرفق.');
+                        }catch(error){_msg('تعذر حذف المرفق: $error');}
+                      },
+                    ),
+                  )).toList())),
+                ),
+                actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))],
+              ));
+            }catch(e){_msg('تعذر عرض المرفقات: $e');}
           }
         },itemBuilder:(_)=>[
           if(table=='pending_requests'&&_admin&&r['status']=='pending')const PopupMenuItem(value:'approve',child:Text('اعتماد وتنفيذ')),
           if(table=='pending_requests'&&_admin&&r['status']=='pending')const PopupMenuItem(value:'reject',child:Text('رفض الطلب')),
           if(table!='pending_requests'&&widget.user.role=='viewer')const PopupMenuItem(value:'edit_request',child:Text('طلب تعديل')),
           if(table!='pending_requests'&&widget.user.role=='viewer')const PopupMenuItem(value:'delete_request',child:Text('طلب حذف')),
-          if(table=='devices')const PopupMenuItem(value:'attach',child:Text('إضافة مرفق')),
+          if(table=='devices'&&_canWrite)const PopupMenuItem(value:'attach',child:Text('إضافة مرفق')),
           if(table=='devices')const PopupMenuItem(value:'view_attach',child:Text('عرض المرفقات')),
-          if(table!='pending_requests')const PopupMenuItem(value:'edit',child:Text('تعديل')),
-          if(table!='pending_requests')const PopupMenuItem(value:'delete',child:Text('حذف')),
+          if(table!='pending_requests'&&_canWrite)const PopupMenuItem(value:'edit',child:Text('تعديل')),
+          if(table!='pending_requests'&&_canWrite)const PopupMenuItem(value:'delete',child:Text('حذف')),
         ]):null,
       );
     })),

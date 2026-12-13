@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -13,6 +14,9 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'local_database.dart';
 import 'local_backup_crypto.dart';
+import 'local_attachment_crypto.dart';
+import 'local_attachment_service.dart';
+import 'local_backup_archive_validator.dart';
 
 /// Portable ZIP snapshot containing SQLite and all locally stored attachments.
 class LocalBackupService {
@@ -21,11 +25,24 @@ class LocalBackupService {
 
   final LocalDatabase _database;
   static const _databaseEntry = 'database/asset_flow.sqlite3';
+  static const _databaseKeyEntry = 'security/database-key.hex';
   static const _maximumExpandedBytes = 1024 * 1024 * 1024;
 
   Future<String?> exportDatabase({required String password}) async {
     final db = await _database.database;
-    await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+    await LocalAttachmentService(database: _database).migrateLegacyAttachments();
+    // Snapshot only files referenced by the attachment index. Never include
+    // orphaned plaintext recovery files or interrupted staging sidecars.
+    final attachmentRows = await db.query(
+      'attachments',
+      columns: ['relative_path', 'size_bytes', 'sha256'],
+      orderBy: 'relative_path',
+    );
+    final checkpoint = await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+    if (checkpoint.isNotEmpty && checkpoint.first['busy'] is num &&
+        (checkpoint.first['busy'] as num) != 0) {
+      throw StateError('قاعدة البيانات مشغولة؛ تعذر تثبيت سجل WAL قبل النسخ الاحتياطي.');
+    }
     await _database.close();
 
     final root = await getApplicationSupportDirectory();
@@ -34,14 +51,45 @@ class LocalBackupService {
     final databaseBytes = await databaseFile.readAsBytes();
     archive.addFile(ArchiveFile(_databaseEntry, databaseBytes.length, databaseBytes));
 
-    final attachments = Directory(p.join(root.path, 'attachments'));
-    if (await attachments.exists()) {
-      await for (final entity in attachments.list(recursive: true, followLinks: false)) {
-        if (entity is! File) continue;
-        final relative = p.relative(entity.path, from: root.path).replaceAll('\\', '/');
-        final bytes = await entity.readAsBytes();
-        archive.addFile(ArchiveFile(relative, bytes.length, bytes));
+    final databaseKey = await _database.readEncryptionKey();
+    if (_database.encryptionEnabled) {
+      if (databaseKey == null) {
+        throw StateError('قاعدة البيانات مشفرة لكن مفتاحها غير متاح؛ أُوقف إنشاء النسخة لحماية إمكانية الاستعادة.');
       }
+      final keyBytes = utf8.encode(databaseKey);
+      archive.addFile(ArchiveFile(_databaseKeyEntry, keyBytes.length, keyBytes));
+    }
+
+    for (final row in attachmentRows) {
+      final relative = (row['relative_path'] as String).replaceAll('\\', '/');
+      if (!relative.startsWith('attachments/') ||
+          relative.split('/').any((part) => part.isEmpty || part == '.' || part == '..')) {
+        throw const FormatException('يوجد مسار مرفق غير آمن؛ أُوقف إنشاء النسخة الاحتياطية.');
+      }
+      final absolute = p.normalize(p.join(root.path, relative));
+      if (!p.isWithin(root.path, absolute)) {
+        throw const FormatException('مسار مرفق خارج مجلد البيانات المحلي.');
+      }
+      final file = File(absolute);
+      if (!await file.exists()) {
+        throw const FileSystemException('يوجد مرفق مسجل لكنه مفقود؛ لم تُنشأ نسخة ناقصة.');
+      }
+      final storedBytes = await file.readAsBytes();
+      final clearBytes = LocalAttachmentCrypto.isEncrypted(storedBytes)
+          ? await LocalAttachmentCrypto.decrypt(
+              storedBytes,
+              databaseKey: databaseKey ?? '',
+            )
+          : storedBytes;
+      if (clearBytes.length != row['size_bytes'] ||
+          sha256.convert(clearBytes).toString() != row['sha256']) {
+        throw const FormatException('فشل التحقق من أحد المرفقات؛ أُوقف إنشاء النسخة الاحتياطية.');
+      }
+      if (_database.encryptionEnabled &&
+          !LocalAttachmentCrypto.isEncrypted(storedBytes)) {
+        throw const FormatException('يوجد مرفق غير مشفر على Windows؛ أُوقف إنشاء النسخة الاحتياطية.');
+      }
+      archive.addFile(ArchiveFile(relative, storedBytes.length, storedBytes));
     }
 
     final zipped = ZipEncoder().encode(archive);
@@ -78,15 +126,29 @@ class LocalBackupService {
     final bytes = selection.files.single.bytes;
     if (bytes == null) throw StateError('تعذر قراءة ملف النسخة الاحتياطية.');
 
-    final archiveBytes = LocalBackupCrypto.isEncrypted(bytes)
+    final backupEnvelopeEncrypted = LocalBackupCrypto.isEncrypted(bytes);
+    if (bytes.length > LocalBackupArchiveValidator.maximumArchiveBytes + 128) {
+      throw const FormatException('حجم ملف النسخة الاحتياطية يتجاوز الحد المسموح.');
+    }
+    final archiveBytes = backupEnvelopeEncrypted
         ? await LocalBackupCrypto.decrypt(bytes, password: password ?? '')
         : bytes;
+    // Inspect ZIP metadata before inflation so a compression bomb is rejected
+    // before the archive package allocates the expanded payloads in memory.
+    LocalBackupArchiveValidator.validate(archiveBytes);
     final decoded = ZipDecoder().decodeBytes(archiveBytes);
     final root = await getApplicationSupportDirectory();
     final dataDirectory = Directory(p.join(root.path, 'data'));
     await dataDirectory.create(recursive: true);
     final staging = Directory(p.join(dataDirectory.path, 'restore_staging'));
-    if (await staging.exists()) await staging.delete(recursive: true);
+    // Never erase an earlier recovery workspace automatically. It may contain
+    // the only rollback copy after a crash or a partially failed file swap.
+    if (await staging.exists()) {
+      throw StateError(
+        'يوجد مجلد استرداد سابق في: ${staging.path}. '
+        'أوقفنا الاستعادة الجديدة حفاظاً على ملفات الاسترداد؛ لا تحذف المجلد يدوياً.',
+      );
+    }
     await staging.create(recursive: true);
 
     final liveDatabase = File(p.join(dataDirectory.path, 'asset_flow.sqlite3'));
@@ -96,6 +158,7 @@ class LocalBackupService {
     final rollbackAttachments = Directory(p.join(rollbackDirectory.path, 'attachments'));
     final candidatePath = p.join(staging.path, _databaseEntry);
     var foundDatabase = false;
+    String? restoredDatabaseKey;
     var preserveStagingForRecovery = false;
     var expandedBytes = 0;
     final seen = <String>{};
@@ -111,13 +174,28 @@ class LocalBackupService {
             segments.any((part) => part == '..' || part.isEmpty)) {
           throw const FormatException('يحتوي ملف النسخة على مسار غير آمن.');
         }
-        if (name != _databaseEntry && !name.startsWith('attachments/')) continue;
+        if (name != _databaseEntry &&
+            name != _databaseKeyEntry &&
+            !name.startsWith('attachments/')) continue;
         if (!seen.add(name)) {
           throw const FormatException('تحتوي النسخة على ملفات مكررة.');
         }
         expandedBytes += entry.size;
         if (expandedBytes > _maximumExpandedBytes) {
           throw const FormatException('حجم النسخة بعد فك الضغط يتجاوز الحد المسموح.');
+        }
+
+        if (name == _databaseKeyEntry) {
+          if (!backupEnvelopeEncrypted) {
+            throw const FormatException(
+              'لا يمكن استعادة مفتاح قاعدة بيانات من أرشيف غير مشفر بكلمة مرور.',
+            );
+          }
+          restoredDatabaseKey = utf8.decode(entry.content as List<int>);
+          if (!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(restoredDatabaseKey)) {
+            throw const FormatException('مفتاح قاعدة البيانات داخل النسخة غير صالح.');
+          }
+          continue;
         }
 
         final output = File(p.join(staging.path, name));
@@ -138,7 +216,17 @@ class LocalBackupService {
       try {
         validationDb = await databaseFactory.openDatabase(
           candidatePath,
-          options: OpenDatabaseOptions(readOnly: true),
+          options: OpenDatabaseOptions(
+            readOnly: true,
+            onConfigure: (connection) async {
+              // Encrypted Windows backups must be authenticated with the
+              // imported database key before any schema or attachment reads.
+              if (restoredDatabaseKey != null) {
+                await connection.execute("PRAGMA hexkey = '$restoredDatabaseKey'");
+              }
+              await connection.execute('PRAGMA busy_timeout = 5000');
+            },
+          ),
         );
         final integrity = await validationDb.rawQuery('PRAGMA integrity_check');
         if (integrity.isEmpty || integrity.first.values.first != 'ok') {
@@ -178,11 +266,17 @@ class LocalBackupService {
             if (!await attachmentFile.exists()) {
               throw const FormatException('توجد مرفقات مفقودة في النسخة الاحتياطية.');
             }
-            final stat = await attachmentFile.stat();
-            if (stat.size != row['size_bytes']) {
+            final storedAttachment = await attachmentFile.readAsBytes();
+            final clearAttachment = LocalAttachmentCrypto.isEncrypted(storedAttachment)
+                ? await LocalAttachmentCrypto.decrypt(
+                    storedAttachment,
+                    databaseKey: restoredDatabaseKey ?? '',
+                  )
+                : storedAttachment;
+            if (clearAttachment.length != row['size_bytes']) {
               throw const FormatException('حجم أحد المرفقات لا يطابق سجل قاعدة البيانات.');
             }
-            final digest = sha256.convert(await attachmentFile.readAsBytes()).toString();
+            final digest = sha256.convert(clearAttachment).toString();
             if (digest != row['sha256']) {
               throw const FormatException('فشل التحقق من سلامة أحد المرفقات.');
             }
@@ -194,8 +288,21 @@ class LocalBackupService {
 
       // Checkpoint and close before moving any live database files.
       final currentDb = await _database.database;
-      await currentDb.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+      final restoreCheckpoint =
+          await currentDb.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+      if (restoreCheckpoint.isNotEmpty &&
+          restoreCheckpoint.first['busy'] is num &&
+          (restoreCheckpoint.first['busy'] as num) != 0) {
+        throw StateError('قاعدة البيانات الحالية مشغولة؛ أُلغيت الاستعادة دون استبدال الملفات.');
+      }
       await _database.close();
+
+      // Stage only after the current database is closed. Otherwise a lazy
+      // open could reject the imported key against the old database and clear
+      // the pending marker before the restore swap begins.
+      if (restoredDatabaseKey != null) {
+        await _database.stageRestoredEncryptionKey(restoredDatabaseKey);
+      }
 
       await rollbackDirectory.create(recursive: true);
       final hadDatabase = await liveDatabase.exists();

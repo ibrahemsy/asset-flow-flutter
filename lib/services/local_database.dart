@@ -7,14 +7,40 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'local_database_encryption_coordinator.dart';
+import 'local_database_key_store.dart';
+
 /// Local SQLite database for the Windows desktop edition.
 /// No network connection or hosted backend is required by this service.
 class LocalDatabase {
-  LocalDatabase._() : _databasePathOverride = null;
-  LocalDatabase.forTesting(String databasePath)
-      : _databasePathOverride = databasePath;
+  LocalDatabase._()
+      : _databasePathOverride = null,
+        _encryptionEnabled = Platform.isWindows,
+        _keyStore = LocalDatabaseKeyStore();
+
+  LocalDatabase.forTesting(
+    String databasePath, {
+    bool enableEncryption = false,
+    LocalDatabaseKeyStore? keyStore,
+  })  : _databasePathOverride = databasePath,
+        _encryptionEnabled = enableEncryption,
+        _keyStore = keyStore ?? LocalDatabaseKeyStore();
 
   final String? _databasePathOverride;
+  final bool _encryptionEnabled;
+  final LocalDatabaseKeyStore _keyStore;
+
+  bool get encryptionEnabled => _encryptionEnabled;
+
+  Future<String?> readEncryptionKey() => _keyStore.readActiveKey();
+
+  Future<void> stageRestoredEncryptionKey(String key) =>
+      _keyStore.stageRestoredKey(key);
+
+  Future<void> promoteRestoredEncryptionKey() =>
+      _keyStore.promotePendingKey();
+
+  Future<void> clearEncryptionKeys() => _keyStore.clearAllKeys();
   static final LocalDatabase instance = LocalDatabase._();
   Database? _database;
   Future<Database>? _opening;
@@ -51,15 +77,29 @@ class LocalDatabase {
     if (!await dataDirectory.exists()) {
       await dataDirectory.create(recursive: true);
     }
+    Future<void> configure(Database db) async {
+      await db.execute('PRAGMA foreign_keys = ON');
+      await db.execute('PRAGMA journal_mode = WAL');
+      await db.execute('PRAGMA busy_timeout = 5000');
+    }
+
+    if (_encryptionEnabled) {
+      final coordinator = LocalDatabaseEncryptionCoordinator(
+        databaseFactory: databaseFactory,
+        keyStore: _keyStore,
+        onConfigure: configure,
+        onCreate: _createSchema,
+        onUpgrade: _upgradeSchema,
+        schemaVersion: 6,
+      );
+      return coordinator.open(filePath);
+    }
+
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
-        version: 5,
-        onConfigure: (db) async {
-          await db.execute('PRAGMA foreign_keys = ON');
-          await db.execute('PRAGMA journal_mode = WAL');
-          await db.execute('PRAGMA busy_timeout = 5000');
-        },
+        version: 6,
+        onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
       ),
@@ -152,6 +192,23 @@ class LocalDatabase {
         updated_at TEXT NOT NULL
       )
     ''');
+
+    await db.execute('''
+      CREATE TABLE employees (
+        id TEXT PRIMARY KEY,
+        employee_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        full_name TEXT NOT NULL,
+        department TEXT,
+        job_title TEXT,
+        phone TEXT,
+        email TEXT,
+        status TEXT NOT NULL DEFAULT 'active',
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX employees_name_idx ON employees(full_name COLLATE NOCASE)');
 
     await db.execute('''
       CREATE TABLE telecom_networks (
@@ -281,6 +338,24 @@ class LocalDatabase {
       await db.execute(
         'ALTER TABLE app_users ADD COLUMN password_iterations INTEGER NOT NULL DEFAULT 120000 CHECK (password_iterations >= 120000)',
       );
+    }
+    if (oldVersion < 6) {
+      await db.execute('''
+        CREATE TABLE employees (
+          id TEXT PRIMARY KEY,
+          employee_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
+          full_name TEXT NOT NULL,
+          department TEXT,
+          job_title TEXT,
+          phone TEXT,
+          email TEXT,
+          status TEXT NOT NULL DEFAULT 'active',
+          data_json TEXT NOT NULL DEFAULT '{}',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      ''');
+      await db.execute('CREATE INDEX employees_name_idx ON employees(full_name COLLATE NOCASE)');
     }
     await db.execute('PRAGMA user_version = $newVersion');
   }

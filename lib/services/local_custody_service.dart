@@ -30,12 +30,12 @@ class LocalCustodyService {
     _create(type:'return',employeeFrom:employee,deviceIds:deviceIds,actorId:actorId,
       actorUsername:actorUsername,condition:condition,accessories:accessories,notes:notes);
   Future<String> transfer({required String fromEmployee,required String toEmployee,
-    required List<String> deviceIds,required String actorId,required String actorUsername,String notes=''}) =>
+    required List<String> deviceIds,required String actorId,required String actorUsername,String accessories='',String notes=''}) =>
     _create(type:'transfer',employeeFrom:fromEmployee,employeeTo:toEmployee,deviceIds:deviceIds,
-      actorId:actorId,actorUsername:actorUsername,notes:notes);
+      actorId:actorId,actorUsername:actorUsername,accessories:accessories,notes:notes);
 
   Future<String> replaceDevice({required String employee,required String oldDeviceId,
-    required String newDeviceId,required String actorId,required String actorUsername,String condition='سليم',String notes=''}) async {
+    required String newDeviceId,required String actorId,required String actorUsername,String condition='سليم',String oldAccessories='',String newAccessories='',String notes=''}) async {
     if(!{'سليم','يحتاج فحص','متضرر'}.contains(condition)) throw ArgumentError('حالة الجهاز عند الاستبدال غير صالحة.');
     if(oldDeviceId==newDeviceId) throw ArgumentError('يجب اختيار جهازين مختلفين للاستبدال.');
     final normalizedEmployee = employee.trim();
@@ -49,14 +49,14 @@ class LocalCustodyService {
       await txn.insert('custody_documents',{'id':docId,'document_number':number,'document_type':'replacement',
         'employee_from':normalizedEmployee,'employee_to':normalizedEmployee,'document_date':now,'status':'completed',
         'notes':notes,'issued_by':actorUsername,'received_by':normalizedEmployee,
-        'data_json':jsonEncode({'operation':'replacement'}),'created_at':now});
-      await _item(txn,docId,oldD,'returned',condition,'',notes);
-      await _item(txn,docId,newD,'handed_over','جهاز بديل','',notes);
+        'data_json':jsonEncode({'operation':'replacement','old_accessories':oldAccessories,'new_accessories':newAccessories}),'created_at':now});
+      await _item(txn,docId,oldD,'returned',condition,oldAccessories,notes);
+      await _item(txn,docId,newD,'handed_over','جهاز بديل',newAccessories,notes);
       final returnedStatus = condition == 'سليم' ? 'متاح' : condition;
       await txn.update('devices',{'assigned_employee':null,'status':returnedStatus,'updated_at':now},where:'id=?',whereArgs:[oldDeviceId]);
       await txn.update('devices',{'assigned_employee':normalizedEmployee,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[newDeviceId]);
-      await _movement(txn,oldDeviceId,'replacement_return',now,number,actorId,actorUsername,{'employee':normalizedEmployee,'replacement_device_id':newDeviceId,'condition':condition});
-      await _movement(txn,newDeviceId,'replacement_handover',now,number,actorId,actorUsername,{'employee':normalizedEmployee,'replaced_device_id':oldDeviceId});
+      await _movement(txn,oldDeviceId,'replacement_return',now,number,actorId,actorUsername,{'employee':normalizedEmployee,'replacement_device_id':newDeviceId,'condition':condition,'returned_accessories':oldAccessories});
+      await _movement(txn,newDeviceId,'replacement_handover',now,number,actorId,actorUsername,{'employee':normalizedEmployee,'replaced_device_id':oldDeviceId,'issued_accessories':newAccessories});
       return number;
     });
   }
@@ -103,7 +103,7 @@ class LocalCustodyService {
           _requireAssigned(d,normalizedFrom!);
           await txn.update('devices',{'assigned_employee':normalizedTo,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[id]);
           await _item(txn,docId,d,'transferred',condition,accessories,notes);
-          await _movement(txn,id,'transfer',now,number,actorId,actorUsername,{'from':normalizedFrom,'to':normalizedTo});
+          await _movement(txn,id,'transfer',now,number,actorId,actorUsername,{'from':normalizedFrom,'to':normalizedTo,'accessories':accessories});
         }
       }
       return number;

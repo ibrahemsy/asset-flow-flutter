@@ -16,6 +16,8 @@ class LocalLoginScreen extends StatefulWidget {
 class _LocalLoginScreenState extends State<LocalLoginScreen> {
   final _username = TextEditingController();
   final _password = TextEditingController();
+  final _usernameFocus = FocusNode(debugLabel: 'login-username');
+  final _passwordFocus = FocusNode(debugLabel: 'login-password');
   final _auth = LocalAuthService();
   bool _busy = false;
   bool _hidePassword = true;
@@ -24,7 +26,20 @@ class _LocalLoginScreenState extends State<LocalLoginScreen> {
   void dispose() {
     _username.dispose();
     _password.dispose();
+    _usernameFocus.dispose();
+    _passwordFocus.dispose();
     super.dispose();
+  }
+
+  Future<void> _openKeyboard() async {
+    try {
+      await openWindowsOnScreenKeyboard();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر فتح لوحة المفاتيح على الشاشة: $error')),
+      );
+    }
   }
 
   Future<void> _login() async {
@@ -88,7 +103,10 @@ class _LocalLoginScreenState extends State<LocalLoginScreen> {
                       const SizedBox(height: 24),
                       TextField(
                         controller: _username,
+                        focusNode: _usernameFocus,
                         autofocus: true,
+                        onTap: _usernameFocus.requestFocus,
+                        onSubmitted: (_) => _passwordFocus.requestFocus(),
                         autocorrect: false,
                         enableSuggestions: false,
                         textInputAction: TextInputAction.next,
@@ -101,6 +119,8 @@ class _LocalLoginScreenState extends State<LocalLoginScreen> {
                       const SizedBox(height: 14),
                       TextField(
                         controller: _password,
+                        focusNode: _passwordFocus,
+                        onTap: _passwordFocus.requestFocus,
                         obscureText: _hidePassword,
                         textInputAction: TextInputAction.done,
                         onSubmitted: (_) => _login(),
@@ -117,9 +137,7 @@ class _LocalLoginScreenState extends State<LocalLoginScreen> {
                       const SizedBox(height: 18),
                       if (isWindowsOnScreenKeyboardSupported)
                         OutlinedButton.icon(
-                          onPressed: () async {
-                            try { await openWindowsOnScreenKeyboard(); } catch (_) {}
-                          },
+                          onPressed: _openKeyboard,
                           icon: const Icon(Icons.keyboard_alt_outlined),
                           label: const Text('فتح لوحة المفاتيح على الشاشة'),
                         ),

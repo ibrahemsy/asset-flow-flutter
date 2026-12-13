@@ -15,6 +15,7 @@ class LocalRepository {
   static const _uuid = Uuid();
 
   static const Map<String, Set<String>> _allowedColumns = {
+    'employees': {'employee_number','full_name','department','job_title','phone','email','status','data_json'},
     'devices': {
       'asset_number','barcode','serial_number','name','category','status',
       'location','assigned_employee','data_json',
@@ -63,6 +64,7 @@ class LocalRepository {
     required String actorUsername,
   }) async {
     final columns = _checkTable(table);
+    if (table == 'movements') throw StateError('سجل الحركات لا يقبل الكتابة العامة؛ تُنشأ الحركات حصراً من خدمة العهدة.');
     if (values.keys.any((key) => !columns.contains(key))) {
       throw ArgumentError('تحتوي البيانات على حقول غير مسموح بها.');
     }
@@ -72,11 +74,31 @@ class LocalRepository {
       await _requireOperator(txn, actorId: actorId, actorUsername: actorUsername, table: table);
       final existing = await txn.query(
         table,
-        columns: table == 'devices' ? ['id', 'assigned_employee', 'status'] : ['id'],
+        columns: table == 'devices' ? ['id', 'assigned_employee', 'status'] : table == 'network_switches' ? ['id', 'ports_count'] : ['id'],
         where: 'id = ?',
         whereArgs: [id],
         limit: 1,
       );
+      if (table == 'network_switches') {
+        final rawCount = values.containsKey('ports_count') ? values['ports_count'] : (existing.isEmpty ? null : existing.first['ports_count']);
+        if (rawCount is! int || rawCount < 1 || rawCount > 4096) {
+          throw ArgumentError('عدد منافذ السويتش يجب أن يكون بين 1 و4096.');
+        }
+        if (existing.isNotEmpty) {
+          final registeredPorts = await txn.query(
+            'network_switch_ports',
+            columns: ['port_number'],
+            where: 'switch_id = ?',
+            whereArgs: [id],
+            orderBy: 'port_number DESC',
+            limit: 1,
+          );
+          if (registeredPorts.isNotEmpty &&
+              (registeredPorts.first['port_number'] as num).toInt() > rawCount) {
+            throw StateError('لا يمكن تقليل عدد المنافذ إلى أقل من أعلى منفذ مسجل؛ احذف سجل المنافذ الفارغة أولاً.');
+          }
+        }
+      }
       if (table == 'devices') {
         final requestedEmployee = values.containsKey('assigned_employee')
             ? values['assigned_employee']?.toString().trim()
@@ -119,9 +141,32 @@ class LocalRepository {
     required String actorUsername,
   }) async {
     _checkTable(table);
+    if (table == 'movements') throw StateError('سجل الحركات محفوظ للتدقيق ولا يمكن حذفه من المستودع العام.');
+    if (table == 'network_switches') throw StateError('حذف السويتشات يجب أن يمر عبر خدمة الشبكة للتحقق من المنافذ المرتبطة.');
     final db = await _database.database;
     await db.transaction((txn) async {
       await _requireOperator(txn, actorId: actorId, actorUsername: actorUsername, table: table);
+      if (table == 'employees') {
+        final employee = await txn.query(
+          'employees',
+          columns: ['full_name'],
+          where: 'id = ?',
+          whereArgs: [id],
+          limit: 1,
+        );
+        if (employee.isNotEmpty) {
+          final assigned = await txn.query(
+            'devices',
+            columns: ['id'],
+            where: 'trim(assigned_employee) = ?',
+            whereArgs: [employee.first['full_name']],
+            limit: 1,
+          );
+          if (assigned.isNotEmpty) {
+            throw StateError('لا يمكن حذف موظف ما زالت أجهزة مسجلة بعهدته.');
+          }
+        }
+      }
       if (table == 'devices') {
         final rows = await txn.query('devices',
             columns: ['assigned_employee', 'status'],

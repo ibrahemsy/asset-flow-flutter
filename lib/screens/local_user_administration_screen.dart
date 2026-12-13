@@ -24,6 +24,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
   }
 
   Future<void> _reload() async {
+    if (!mounted) return;
     setState(() => _loading = true);
     try {
       final users = await _auth.listUsers();
@@ -39,39 +40,113 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
     final username = TextEditingController();
     final name = TextEditingController();
     final password = TextEditingController();
+    final confirmation = TextEditingController();
     var role = 'technician';
+    final formKey = GlobalKey<FormState>();
     final accepted = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('إضافة مستخدم محلي'),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(controller: name, autofocus: true, decoration: const InputDecoration(labelText: 'الاسم الكامل')),
-              TextField(controller: username, decoration: const InputDecoration(labelText: 'اسم المستخدم')),
-              TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة المرور (10 محارف على الأقل)')),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                value: role,
-                decoration: const InputDecoration(labelText: 'الصلاحية'),
-                items: const [
-                  DropdownMenuItem(value: 'director', child: Text('مدير النظام')),
-                  DropdownMenuItem(value: 'technician', child: Text('فني')),
-                  DropdownMenuItem(value: 'viewer', child: Text('مشاهدة فقط')),
-                ],
-                onChanged: (value) => setDialogState(() => role = value ?? 'technician'),
+          content: SizedBox(
+            width: 460,
+            child: SingleChildScrollView(
+              child: Form(
+                key: formKey,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  TextFormField(
+                    controller: name,
+                    autofocus: true,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'الاسم الكامل'),
+                    validator: (value) => (value?.trim().length ?? 0) < 2
+                        ? 'أدخل الاسم الكامل (محرفان على الأقل).'
+                        : null,
+                  ),
+                  TextFormField(
+                    controller: username,
+                    textInputAction: TextInputAction.next,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: const InputDecoration(labelText: 'اسم المستخدم'),
+                    validator: (value) {
+                      final v = value?.trim() ?? '';
+                      if (v.length < 3 || v.length > 40 ||
+                          RegExp(r'[^a-zA-Z0-9_.-]').hasMatch(v)) {
+                        return '3–40 محرفاً: أحرف إنجليزية وأرقام و . _ - فقط.';
+                      }
+                      return null;
+                    },
+                  ),
+                  TextFormField(
+                    controller: password,
+                    obscureText: true,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'كلمة المرور (10 محارف على الأقل)'),
+                    validator: (value) => (value?.length ?? 0) < 10
+                        ? 'كلمة المرور يجب ألا تقل عن 10 محارف.'
+                        : null,
+                  ),
+                  TextFormField(
+                    controller: confirmation,
+                    obscureText: true,
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) {
+                      if (formKey.currentState?.validate() ?? false) {
+                        Navigator.pop(context, true);
+                      }
+                    },
+                    decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور'),
+                    validator: (value) => value != password.text
+                        ? 'تأكيد كلمة المرور غير مطابق.'
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: role,
+                    decoration: const InputDecoration(labelText: 'الصلاحية'),
+                    items: const [
+                      DropdownMenuItem(value: 'director', child: Text('مدير النظام')),
+                      DropdownMenuItem(value: 'technician', child: Text('فني')),
+                      DropdownMenuItem(value: 'viewer', child: Text('مشاهدة فقط')),
+                    ],
+                    onChanged: (value) => setDialogState(() => role = value ?? 'technician'),
+                  ),
+                ]),
               ),
-            ]),
+            ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('إنشاء')),
+            FilledButton(onPressed: () { if (formKey.currentState?.validate() ?? false) Navigator.pop(context, true); }, child: const Text('إنشاء')),
           ],
         ),
       ),
     );
     if (accepted != true) {
-      username.dispose(); name.dispose(); password.dispose();
+      username.dispose(); name.dispose(); password.dispose(); confirmation.dispose();
+      return;
+    }
+    if (name.text.trim().length < 2) {
+      _message('أدخل الاسم الكامل للمستخدم.');
+      username.dispose(); name.dispose(); password.dispose(); confirmation.dispose();
+      return;
+    }
+    final normalizedUsername = username.text.trim();
+    if (normalizedUsername.length < 3 || normalizedUsername.length > 40 ||
+        RegExp(r'[^a-zA-Z0-9_.-]').hasMatch(normalizedUsername)) {
+      _message('اسم المستخدم يجب أن يتكون من 3 إلى 40 حرفاً إنجليزياً أو رقماً أو . _ -');
+      username.dispose(); name.dispose(); password.dispose(); confirmation.dispose();
+      return;
+    }
+    if (password.text.length < 10) {
+      _message('كلمة المرور يجب ألا تقل عن 10 محارف.');
+      username.dispose(); name.dispose(); password.dispose(); confirmation.dispose();
+      return;
+    }
+    if (password.text != confirmation.text) {
+      _message('تأكيد كلمة المرور غير مطابق.');
+      username.dispose(); name.dispose(); password.dispose(); confirmation.dispose();
       return;
     }
     try {
@@ -87,25 +162,53 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
     } catch (error) {
       _message('تعذر إنشاء المستخدم: ' + error.toString());
     } finally {
-      username.dispose(); name.dispose(); password.dispose();
+      username.dispose(); name.dispose(); password.dispose(); confirmation.dispose();
     }
   }
 
   Future<void> _resetPassword(LocalUser user) async {
     final password = TextEditingController();
+    final formKey = GlobalKey<FormState>();
     final accepted = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: Text('إعادة تعيين كلمة مرور ' + user.username),
-        content: TextField(
-          controller: password,
-          obscureText: true,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة (10 محارف على الأقل)'),
+        content: SizedBox(
+          width: 420,
+          child: Form(
+            key: formKey,
+            child: TextFormField(
+              controller: password,
+              obscureText: true,
+              autofocus: true,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) {
+                if (formKey.currentState?.validate() ?? false) {
+                  Navigator.pop(dialogContext, true);
+                }
+              },
+              decoration: const InputDecoration(
+                labelText: 'كلمة المرور الجديدة (10 محارف على الأقل)',
+              ),
+              validator: (value) => (value?.length ?? 0) < 10
+                  ? 'كلمة المرور يجب ألا تقل عن 10 محارف.'
+                  : null,
+            ),
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('تعيين')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState?.validate() ?? false) {
+                Navigator.pop(dialogContext, true);
+              }
+            },
+            child: const Text('تعيين'),
+          ),
         ],
       ),
     );
@@ -117,6 +220,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
           newPassword: password.text,
         );
         _message('تم تغيير كلمة المرور.');
+        await _reload();
       } catch (error) {
         _message('تعذر تغيير كلمة المرور: ' + error.toString());
       }
@@ -187,6 +291,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
                                 ],
                               )),
                               Chip(label: Text(user.isActive ? 'نشط' : 'موقوف')),
+                              if (user.mustChangePassword) const Padding(padding: EdgeInsets.only(right: 6), child: Chip(label: Text('يتطلب تغيير كلمة المرور'))),
                             ]),
                             const SizedBox(height: 8),
                             Row(children: [
