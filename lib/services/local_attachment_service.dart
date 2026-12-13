@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
@@ -7,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:uuid/uuid.dart';
 
+import 'local_attachment_crypto.dart';
 import 'local_database.dart';
 
 class LocalAttachment {
@@ -29,7 +31,8 @@ class LocalAttachment {
   final String sha256;
 }
 
-/// Stores attachments inside the app's local data folder and indexes them in SQLite.
+/// Stores attachment files locally. Windows stores their bytes as
+/// AES-256-GCM ciphertext derived from the local database key.
 class LocalAttachmentService {
   LocalAttachmentService({LocalDatabase? database})
       : _database = database ?? LocalDatabase.instance;
@@ -58,6 +61,7 @@ class LocalAttachmentService {
     await folder.create(recursive: true);
 
     final db = await _database.database;
+    final key = await _readEncryptionKeyIfEnabled();
     final saved = <LocalAttachment>[];
     for (final picked in result.files) {
       final sourcePath = picked.path;
@@ -68,9 +72,13 @@ class LocalAttachmentService {
       final id = _uuid.v4();
       final safeName = _safeFileName(picked.name);
       final storedName = '${id}_${safeName}';
-      final destination = await source.copy(p.join(folder.path, storedName));
-      final bytes = await destination.readAsBytes();
-      final digest = sha256.convert(bytes).toString();
+      final destination = File(p.join(folder.path, storedName));
+      final clearBytes = await source.readAsBytes();
+      final storedBytes = key == null
+          ? clearBytes
+          : await LocalAttachmentCrypto.encrypt(clearBytes, databaseKey: key);
+      await destination.writeAsBytes(storedBytes, flush: true);
+      final digest = sha256.convert(clearBytes).toString();
       final relative = p.relative(destination.path, from: root.path);
       final item = LocalAttachment(
         id: id,
@@ -78,7 +86,7 @@ class LocalAttachmentService {
         entityId: safeId,
         originalName: picked.name,
         path: destination.path,
-        sizeBytes: bytes.length,
+        sizeBytes: clearBytes.length,
         sha256: digest,
       );
 
@@ -90,7 +98,7 @@ class LocalAttachmentService {
           'original_name': picked.name,
           'relative_path': relative,
           'mime_type': null,
-          'size_bytes': bytes.length,
+          'size_bytes': clearBytes.length,
           'sha256': digest,
           'created_at': DateTime.now().toUtc().toIso8601String(),
         }, conflictAlgorithm: ConflictAlgorithm.abort);
@@ -115,13 +123,23 @@ class LocalAttachmentService {
       whereArgs: [_safeSegment(entityType), _safeSegment(entityId)],
       orderBy: 'created_at DESC',
     );
-    return rows.map((row) {
+    final key = await _readEncryptionKeyIfEnabled();
+    final items = <LocalAttachment>[];
+    for (final row in rows) {
       final relative = row['relative_path'] as String;
       final absolute = p.normalize(p.join(root.path, relative));
       if (!p.isWithin(root.path, absolute)) {
         throw const FormatException('مسار مرفق غير آمن في قاعدة البيانات.');
       }
-      return LocalAttachment(
+      if (key != null) {
+        await _ensureEncrypted(
+          File(absolute),
+          key,
+          expectedSize: row['size_bytes'] as int,
+          expectedSha256: row['sha256'] as String,
+        );
+      }
+      items.add(LocalAttachment(
         id: row['id'] as String,
         entityType: row['entity_type'] as String,
         entityId: row['entity_id'] as String,
@@ -129,8 +147,65 @@ class LocalAttachmentService {
         path: absolute,
         sizeBytes: row['size_bytes'] as int,
         sha256: row['sha256'] as String,
+      ));
+    }
+    return items;
+  }
+
+  /// Migrates all legacy plaintext attachment files before the workspace or
+  /// a backup is allowed to use them on an encrypted Windows installation.
+  Future<void> migrateLegacyAttachments() async {
+    if (!_database.encryptionEnabled) return;
+    final key = await _database.readEncryptionKey();
+    if (key == null) {
+      throw StateError('مفتاح تشفير المرفقات غير متاح؛ أُوقف ترحيل المرفقات.');
+    }
+    final root = await getApplicationSupportDirectory();
+    final db = await _database.database;
+    final rows = await db.query(
+      'attachments',
+      columns: ['relative_path', 'size_bytes', 'sha256'],
+    );
+    for (final row in rows) {
+      final relative = (row['relative_path'] as String).replaceAll('\\', '/');
+      if (relative.isEmpty ||
+          !relative.startsWith('attachments/') ||
+          relative.split('/').any((part) => part.isEmpty || part == '.' || part == '..')) {
+        throw const FormatException('مسار مرفق غير آمن في قاعدة البيانات.');
+      }
+      final absolute = p.normalize(p.join(root.path, relative));
+      if (!p.isWithin(root.path, absolute)) {
+        throw const FormatException('مسار مرفق خارج مجلد البيانات المحلي.');
+      }
+      await _ensureEncrypted(
+        File(absolute),
+        key,
+        expectedSize: row['size_bytes'] as int,
+        expectedSha256: row['sha256'] as String,
       );
-    }).toList();
+    }
+  }
+
+  /// Reads and authenticates an attachment without exposing plaintext at rest.
+  Future<Uint8List> readBytes(LocalAttachment attachment) async {
+    final file = File(attachment.path);
+    if (!await file.exists()) {
+      throw const FileSystemException('ملف المرفق غير موجود.');
+    }
+    final stored = await file.readAsBytes();
+    final key = await _readEncryptionKeyIfEnabled();
+    final clear = LocalAttachmentCrypto.isEncrypted(stored)
+        ? await LocalAttachmentCrypto.decrypt(
+            stored,
+            databaseKey: key ?? '',
+          )
+        : stored;
+    _validateClearBytes(
+      clear,
+      expectedSize: attachment.sizeBytes,
+      expectedSha256: attachment.sha256,
+    );
+    return Uint8List.fromList(clear);
   }
 
   Future<void> delete(String id) async {
@@ -146,6 +221,133 @@ class LocalAttachmentService {
     await db.delete('attachments', where: 'id = ?', whereArgs: [id]);
     final file = File(absolute);
     if (await file.exists()) await file.delete();
+    for (final suffix in ['.encrypted-staging', '.plaintext-recovery']) {
+      final sidecar = File('$absolute$suffix');
+      if (await sidecar.exists()) await sidecar.delete();
+    }
+  }
+
+  Future<String?> _readEncryptionKeyIfEnabled() async {
+    if (!_database.encryptionEnabled) return null;
+    final key = await _database.readEncryptionKey();
+    if (key == null) {
+      throw StateError('مفتاح تشفير المرفقات غير متاح.');
+    }
+    return key;
+  }
+
+  Future<void> _ensureEncrypted(
+    File file,
+    String key, {
+    required int expectedSize,
+    required String expectedSha256,
+  }) async {
+    final staging = File('${file.path}.encrypted-staging');
+    final recovery = File('${file.path}.plaintext-recovery');
+
+    if (!await file.exists()) {
+      if (await staging.exists() &&
+          await _isValidEncrypted(staging, key, expectedSize, expectedSha256)) {
+        await staging.rename(file.path);
+        if (await recovery.exists()) await recovery.delete();
+        return;
+      }
+      if (await recovery.exists()) {
+        await recovery.rename(file.path);
+      } else {
+        throw const FileSystemException('ملف مرفق مفقود ولا توجد نسخة استرداد.');
+      }
+    }
+
+    final currentBytes = await file.readAsBytes();
+    if (LocalAttachmentCrypto.isEncrypted(currentBytes)) {
+      final clear = await LocalAttachmentCrypto.decrypt(currentBytes, databaseKey: key);
+      _validateClearBytes(
+        clear,
+        expectedSize: expectedSize,
+        expectedSha256: expectedSha256,
+      );
+      if (await recovery.exists()) await recovery.delete();
+      if (await staging.exists()) await staging.delete();
+      return;
+    }
+
+    _validateClearBytes(
+      currentBytes,
+      expectedSize: expectedSize,
+      expectedSha256: expectedSha256,
+    );
+
+    if (await recovery.exists()) {
+      final previous = await recovery.readAsBytes();
+      _validateClearBytes(
+        previous,
+        expectedSize: expectedSize,
+        expectedSha256: expectedSha256,
+      );
+      await recovery.delete();
+    }
+
+    if (await staging.exists() &&
+        !await _isValidEncrypted(staging, key, expectedSize, expectedSha256)) {
+      await staging.delete();
+    }
+    if (!await staging.exists()) {
+      final encrypted = await LocalAttachmentCrypto.encrypt(
+        currentBytes,
+        databaseKey: key,
+      );
+      await staging.writeAsBytes(encrypted, flush: true);
+    }
+    if (!await _isValidEncrypted(staging, key, expectedSize, expectedSha256)) {
+      throw StateError('فشل التحقق من المرفق المشفر المرحلي؛ لم يتم تغيير الملف الأصلي.');
+    }
+
+    await file.rename(recovery.path);
+    try {
+      await staging.rename(file.path);
+      if (!await _isValidEncrypted(file, key, expectedSize, expectedSha256)) {
+        throw StateError('فشل التحقق من المرفق بعد تثبيت التشفير.');
+      }
+      await recovery.delete();
+    } catch (_) {
+      if (await file.exists()) await file.delete();
+      if (await recovery.exists()) await recovery.rename(file.path);
+      rethrow;
+    }
+  }
+
+  Future<bool> _isValidEncrypted(
+    File file,
+    String key,
+    int expectedSize,
+    String expectedSha256,
+  ) async {
+    if (!await file.exists()) return false;
+    try {
+      final stored = await file.readAsBytes();
+      if (!LocalAttachmentCrypto.isEncrypted(stored)) return false;
+      final clear = await LocalAttachmentCrypto.decrypt(stored, databaseKey: key);
+      _validateClearBytes(
+        clear,
+        expectedSize: expectedSize,
+        expectedSha256: expectedSha256,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _validateClearBytes(
+    List<int> bytes, {
+    required int expectedSize,
+    required String expectedSha256,
+  }) {
+    if (bytes.length != expectedSize ||
+        sha256.convert(bytes).toString() != expectedSha256) {
+      throw const FormatException('فشل التحقق من حجم المرفق أو بصمته.');
+    }
   }
 
   String _safeSegment(String value) {
