@@ -1,5 +1,7 @@
 # دليل استخدام Asset Flow — نسخة Windows المحلية
 
+> **حزمة Windows الأحدث:** تم بناء نسخة Windows x64 بنجاح في [GitHub Actions #1029](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49029709150) على commit `4c9aeee5c47c0aa5b07e63f9f63c0d8fbb4b2217`. نزّل Artifact باسم `asset-flow-windows-desktop-x64`، ثم استخرج الملف الداخلي `asset-flow-windows-x64.zip`. بصمة SHA-256 للحزمة الداخلية: `b65e7204816f33d585f481e6ad5f5899f39156db5eef532216aac04e543d0be6`.
+
 > هذا الدليل يخص فرع `feature/local-only-sqlite` ونسخة Windows المبنية من آخر commit ناجح موضح في سجل GitHub Actions للفرع.
 >
 > التطبيق يعمل محلياً على الكمبيوتر باستخدام Flutter وSQLite. لا يحتاج إلى Firebase أو Supabase أو اتصال بخادم سحابي.
