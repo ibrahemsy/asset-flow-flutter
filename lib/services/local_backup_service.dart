@@ -14,6 +14,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'local_database.dart';
 import 'local_backup_crypto.dart';
+import 'local_attachment_crypto.dart';
+import 'local_attachment_service.dart';
 
 /// Portable ZIP snapshot containing SQLite and all locally stored attachments.
 class LocalBackupService {
@@ -27,6 +29,7 @@ class LocalBackupService {
 
   Future<String?> exportDatabase({required String password}) async {
     final db = await _database.database;
+    await LocalAttachmentService(database: _database).migrateLegacyAttachments();
     await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
     await _database.close();
 
@@ -206,11 +209,17 @@ class LocalBackupService {
             if (!await attachmentFile.exists()) {
               throw const FormatException('توجد مرفقات مفقودة في النسخة الاحتياطية.');
             }
-            final stat = await attachmentFile.stat();
-            if (stat.size != row['size_bytes']) {
+            final storedAttachment = await attachmentFile.readAsBytes();
+            final clearAttachment = LocalAttachmentCrypto.isEncrypted(storedAttachment)
+                ? await LocalAttachmentCrypto.decrypt(
+                    storedAttachment,
+                    databaseKey: restoredDatabaseKey ?? '',
+                  )
+                : storedAttachment;
+            if (clearAttachment.length != row['size_bytes']) {
               throw const FormatException('حجم أحد المرفقات لا يطابق سجل قاعدة البيانات.');
             }
-            final digest = sha256.convert(await attachmentFile.readAsBytes()).toString();
+            final digest = sha256.convert(clearAttachment).toString();
             if (digest != row['sha256']) {
               throw const FormatException('فشل التحقق من سلامة أحد المرفقات.');
             }
