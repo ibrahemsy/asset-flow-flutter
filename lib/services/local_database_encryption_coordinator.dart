@@ -232,6 +232,15 @@ class LocalDatabaseEncryptionCoordinator {
     }
 
     if (await staging.exists()) {
+      final active = await _keyStore.readActiveKey();
+      final pending = await _keyStore.readPendingKey();
+      if (active == null && pending != null && !await recovery.exists()) {
+        // No live or recovery database exists, so this can only be an
+        // interrupted first-run database creation. No user records existed.
+        await staging.delete();
+        await _keyStore.clearPendingKey();
+        return;
+      }
       throw StateError(
         'توجد قاعدة مرحلية لكن لا يوجد مفتاح صالح أو نسخة رجوع. '
         'تم الاحتفاظ بالملف المرحلي ولم يتم حذفه.',
