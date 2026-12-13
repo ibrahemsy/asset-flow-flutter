@@ -21,13 +21,16 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   Future<void> _reload() async {
     setState(()=>_loading=true);
     try{final rows=await _service.documents();if(mounted)setState(()=>_documents=rows);}
+    catch(e){_message('تعذر تحميل محاضر العهدة: '+e.toString());}
     finally{if(mounted)setState(()=>_loading=false);}
   }
   void _message(String value){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));}
   String _type(String? type)=>switch(type){'handover'=>'تسليم عهدة','return'=>'إرجاع عهدة','transfer'=>'نقل عهدة','replacement'=>'استبدال جهاز',_=>'عملية عهدة'};
 
   Future<void> _newOperation(String type) async {
-    final all=await _service.devices();
+    late final List<Map<String,Object?>> all;
+    try{all=await _service.devices();}catch(e){_message('تعذر تحميل قائمة الأجهزة: '+e.toString());return;}
+    if(!mounted)return;
     final from=TextEditingController(),to=TextEditingController(),accessories=TextEditingController(),notes=TextEditingController();
     final selected=<String>{};var condition='سليم';
     final options=type=='handover'?all.where((d)=>(d['assigned_employee']?.toString().trim().isEmpty??true)&&(d['status']=='متاح')).toList():all;
@@ -68,7 +71,9 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   }
 
   Future<void> _replace() async {
-    final all=await _service.devices();
+    late final List<Map<String,Object?>> all;
+    try{all=await _service.devices();}catch(e){_message('تعذر تحميل الأجهزة للاستبدال: '+e.toString());return;}
+    if(!mounted)return;
     final oldDevices=all.where((d)=>(d['assigned_employee']?.toString().trim().isNotEmpty??false)).toList();
     final newDevices=all.where((d)=>(d['assigned_employee']?.toString().trim().isEmpty??true)&&(d['status']=='متاح')).toList();
     String? oldId,newId;var condition='سليم';final oldAccessories=TextEditingController(),newAccessories=TextEditingController(),notes=TextEditingController();
@@ -96,7 +101,10 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   }
 
   Future<void> _viewDocument(Map<String,Object?> doc) async {
-    final rows=await _service.documentItems(doc['id'].toString());
+    late final List<Map<String,Object?>> rows;
+    try{rows=await _service.documentItems(doc['id'].toString());}
+    catch(e){_message('تعذر فتح المحضر: '+e.toString());return;}
+    if(!mounted)return;
     final b=StringBuffer()
       ..writeln('وزارة الطوارئ وإدارة الكوارث')
       ..writeln('المركز الوطني للأرصاد الجوية — دائرة الاتصالات وتقانة المعلومات')
@@ -122,15 +130,17 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
       items:rows,
       documentTypeLabel:_type(doc['document_type']?.toString()),
     );
-    final path=await FilePicker.saveFile(
-      dialogTitle:'حفظ محضر العهدة للطباعة',
-      fileName:doc['document_number'].toString()+'.html',
-      type:FileType.custom,
-      allowedExtensions:['html'],
-    );
-    if(path==null)return;
-    await File(path).writeAsString(html,flush:true);
-    _message('تم حفظ المحضر. افتح ملف HTML ثم اختر طباعة أو حفظ PDF.');
+    try{
+      final path=await FilePicker.saveFile(
+        dialogTitle:'حفظ محضر العهدة للطباعة',
+        fileName:doc['document_number'].toString()+'.html',
+        type:FileType.custom,
+        allowedExtensions:['html'],
+      );
+      if(path==null)return;
+      await File(path).writeAsString(html,flush:true);
+      _message('تم حفظ المحضر. افتح ملف HTML ثم اختر طباعة أو حفظ PDF.');
+    }catch(e){_message('تعذر حفظ المحضر للطباعة: '+e.toString());}
   }
 
   @override
