@@ -16,6 +16,7 @@ import 'local_database.dart';
 import 'local_backup_crypto.dart';
 import 'local_attachment_crypto.dart';
 import 'local_attachment_service.dart';
+import 'local_backup_archive_validator.dart';
 
 /// Portable ZIP snapshot containing SQLite and all locally stored attachments.
 class LocalBackupService {
@@ -126,9 +127,15 @@ class LocalBackupService {
     if (bytes == null) throw StateError('تعذر قراءة ملف النسخة الاحتياطية.');
 
     final backupEnvelopeEncrypted = LocalBackupCrypto.isEncrypted(bytes);
+    if (bytes.length > LocalBackupArchiveValidator.maximumArchiveBytes + 128) {
+      throw const FormatException('حجم ملف النسخة الاحتياطية يتجاوز الحد المسموح.');
+    }
     final archiveBytes = backupEnvelopeEncrypted
         ? await LocalBackupCrypto.decrypt(bytes, password: password ?? '')
         : bytes;
+    // Inspect ZIP metadata before inflation so a compression bomb is rejected
+    // before the archive package allocates the expanded payloads in memory.
+    LocalBackupArchiveValidator.validate(archiveBytes);
     final decoded = ZipDecoder().decodeBytes(archiveBytes);
     final root = await getApplicationSupportDirectory();
     final dataDirectory = Directory(p.join(root.path, 'data'));
