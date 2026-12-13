@@ -12,13 +12,25 @@ import 'utils/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await LocalDatabase.instance.database;
-  await LocalAttachmentService().migrateLegacyAttachments();
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light));
-  runApp(const AssetFlowApp());
+  String? startupError;
+  try {
+    await LocalDatabase.instance.database;
+    await LocalAttachmentService().migrateLegacyAttachments();
+  } catch (error) {
+    startupError = error.toString();
+  }
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+  ));
+  runApp(AssetFlowApp(startupError: startupError));
 }
+
 class AssetFlowApp extends StatelessWidget {
-  const AssetFlowApp({super.key});
+  const AssetFlowApp({super.key, this.startupError});
+
+  final String? startupError;
+
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'نظام إدارة الأصول والعهدة',
@@ -26,8 +38,46 @@ class AssetFlowApp extends StatelessWidget {
     theme: AppTheme.lightTheme,
     locale: const Locale('ar'),
     supportedLocales: const [Locale('ar'), Locale('en')],
-    localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
-    home: const WelcomeScreen(destination: LocalOnlyRoot()),
+    localizationsDelegates: const [
+      GlobalMaterialLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+    ],
+    home: startupError == null
+        ? const WelcomeScreen(destination: LocalOnlyRoot())
+        : Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              appBar: AppBar(title: const Text('تعذر بدء نظام إدارة الأصول')),
+              body: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Icon(Icons.lock_outline, size: 48),
+                        const SizedBox(height: 16),
+                        const Text(
+                          'توقّف التشغيل لحماية قاعدة البيانات والمرفقات. لم يحذف البرنامج بياناتك أو يعِد تهيئتها.',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        SelectableText(startupError!),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'احتفظ بمجلد البيانات وملفات الاسترداد كما هي، ولا تحذفها يدوياً.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
   );
 }
 class LocalOnlyRoot extends StatefulWidget {
