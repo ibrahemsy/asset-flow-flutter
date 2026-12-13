@@ -122,6 +122,19 @@ void main() {
     expect(await File(livePath).readAsBytes(), before);
   });
 
+  test('retries a corrupt interrupted first-run staging file safely', () async {
+    await keyStore.stageNewKey();
+    await File('$livePath.encrypted-staging').writeAsString('partial database');
+
+    final db = await coordinator().open(livePath);
+    expect((await db.query('devices')).single['id'], 'device-1');
+    await db.close();
+
+    expect(await File(livePath).exists(), isTrue);
+    expect(await File('$livePath.encrypted-staging').exists(), isFalse);
+    expect(await keyStore.readActiveKey(), isNotNull);
+  });
+
   test('recovers a valid encrypted staging file after interrupted first install', () async {
     final key = await keyStore.stageNewKey();
     final stagingPath = '$livePath.encrypted-staging';
