@@ -48,7 +48,7 @@ void main() {
       () => LocalBackupArchiveValidator.validate([0, 1, 2, 3]),
       throwsA(isA<FormatException>()),
     );
-    final bytes = makeArchive()..removeLast();
+    final bytes = makeArchive().toList()..removeLast();
     expect(
       () => LocalBackupArchiveValidator.validate(bytes),
       throwsA(isA<FormatException>()),
