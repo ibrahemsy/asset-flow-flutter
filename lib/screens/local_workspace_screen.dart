@@ -37,7 +37,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   int _tab = 0;
   bool _loading = true;
   String? _error;
-  List<Map<String,Object?>> _devices = [], _cards = [], _moves = [], _tickets = [], _phones = [], _networks = [], _switches = [], _requests = [], _auditLogs = [];
+  List<Map<String,Object?>> _devices = [], _cards = [], _moves = [], _tickets = [], _phones = [], _networks = [], _switches = [], _requests = [], _auditLogs = [], _employees = [];
   bool get _admin => widget.user.isAdministrator;
   bool get _canWrite => widget.user.role == 'director' || widget.user.role == 'technician';
 
@@ -52,8 +52,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   Future<void> _reload() async {
     setState(() { _loading = true; _error = null; });
     try {
-      final values = await Future.wait([_repo.all('devices'), _repo.all('custody_cards'), _repo.all('movements'), _repo.all('maintenance_tickets'), _repo.all('phone_directory'), _repo.all('telecom_networks'), _repo.all('network_switches'), _repo.all('pending_requests'), _repo.auditLogs()]);
-      if (mounted) setState(() { _devices=values[0]; _cards=values[1]; _moves=values[2]; _tickets=values[3]; _phones=values[4]; _networks=values[5]; _switches=values[6]; _requests=values[7]; _auditLogs=values[8]; });
+      final values = await Future.wait([_repo.all('devices'), _repo.all('custody_cards'), _repo.all('movements'), _repo.all('maintenance_tickets'), _repo.all('phone_directory'), _repo.all('telecom_networks'), _repo.all('network_switches'), _repo.all('pending_requests'), _repo.auditLogs(), _repo.all('employees')]);
+      if (mounted) setState(() { _devices=values[0]; _cards=values[1]; _moves=values[2]; _tickets=values[3]; _phones=values[4]; _networks=values[5]; _switches=values[6]; _requests=values[7]; _auditLogs=values[8]; _employees=values[9]; });
     } catch(e) { if(mounted) setState(()=>_error=e.toString()); }
     finally { if(mounted) setState(()=>_loading=false); }
   }
@@ -188,6 +188,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   Future<void> _requestNewRecord() async {
     const tables=<String,String>{
       'devices':'الأصول والأجهزة',
+      'employees':'دليل الموظفين',
       'custody_cards':'بطاقات العهدة',
       'maintenance_tickets':'طلبات الصيانة',
       'phone_directory':'دليل الهواتف',
@@ -236,7 +237,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                   textInputAction:TextInputAction.next,
                   decoration:InputDecoration(labelText:labelsFor(table)[e.key],border:const OutlineInputBorder()),
                   validator:(v){
-                    const requiredFields={'name','card_number','employee_name','reference_number','type','date','ticket_number','device_id','status','report_date','phone_number'};
+                    const requiredFields={'name','card_number','employee_name','reference_number','type','date','ticket_number','device_id','status','report_date','phone_number','employee_number','full_name'};
                     if(requiredFields.contains(e.key)&&(v?.trim().isEmpty??true))return 'هذا الحقل مطلوب';
                     return null;
                   },
@@ -497,6 +498,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       if(_admin)(title:'سجل التدقيق',icon:Icons.history),
       if(_admin)(title:'طلبات الموافقة',icon:Icons.approval_outlined),
       if(_admin)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
+      (title:'دليل الموظفين',icon:Icons.badge_outlined),
       (title:'المساعدة',icon:Icons.help_outline),
     ];
     return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
@@ -596,11 +598,13 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_admin&&_tab==12)return _list('سجل التدقيق',_auditLogs,table:'audit_logs');
     if(_admin&&_tab==13)return _list('طلبات الموافقة',_requests,table:'pending_requests');
     if(_admin&&_tab==14)return LocalUserAdministrationScreen(administrator:widget.user);
+    if(_tab==tabCount-2)return _list('دليل الموظفين',_employees,table:'employees',editable:true);
     if(_tab==tabCount-1)return const LocalHelpScreen();
     return const Center(child:Text('القسم غير متاح'));
   }
   Map<String,String> _fieldsFor(String table){
     switch(table){
+      case 'employees':return {'employee_number':'الرقم الوظيفي','full_name':'اسم الموظف','department':'القسم / الإدارة','job_title':'المسمى الوظيفي','phone':'رقم الهاتف','email':'البريد الإلكتروني','status':'الحالة'};
       case 'custody_cards':return {'card_number':'رقم بطاقة العهدة','employee_name':'اسم الموظف','status':'الحالة'};
       case 'movements':return {
         'reference_number':'رقم الحركة',
@@ -752,7 +756,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     Expanded(child:visibleRows.isEmpty?Center(child:Text(query.isEmpty?'لا توجد سجلات بعد.':'لا توجد أصول تطابق البحث أو الباركود.')):ListView.separated(itemCount:visibleRows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
       final r=visibleRows[i];
       final name=table=='pending_requests'?'${r['request_type']??'طلب'} — ${r['entity_type']??'سجل'}':r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??r['action']??'سجل';
-      final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:table=='movements'?[r['type'],_deviceDisplay(r['device_id']),r['date']]:table=='maintenance_tickets'?[r['status'],_deviceDisplay(r['device_id']),r['report_date']]:table=='phone_directory'?[r['phone_number']]:table=='telecom_networks'?[r['type']]:table=='network_switches'?[r['switch_number'],'${r['ports_count']??0} منفذ']:table=='custody_cards'?[r['card_number'],r['status']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
+      final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:table=='employees'?[r['employee_number'],r['department'],r['job_title'],r['phone'],r['status']]:table=='movements'?[r['type'],_deviceDisplay(r['device_id']),r['date']]:table=='maintenance_tickets'?[r['status'],_deviceDisplay(r['device_id']),r['report_date']]:table=='phone_directory'?[r['phone_number']]:table=='telecom_networks'?[r['type']]:table=='network_switches'?[r['switch_number'],'${r['ports_count']??0} منفذ']:table=='custody_cards'?[r['card_number'],r['status']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
       return ListTile(
         leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),
         title:Text(name.toString()),

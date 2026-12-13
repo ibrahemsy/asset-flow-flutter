@@ -15,6 +15,7 @@ class LocalRepository {
   static const _uuid = Uuid();
 
   static const Map<String, Set<String>> _allowedColumns = {
+    'employees': {'employee_number','full_name','department','job_title','phone','email','status','data_json'},
     'devices': {
       'asset_number','barcode','serial_number','name','category','status',
       'location','assigned_employee','data_json',
@@ -145,6 +146,27 @@ class LocalRepository {
     final db = await _database.database;
     await db.transaction((txn) async {
       await _requireOperator(txn, actorId: actorId, actorUsername: actorUsername, table: table);
+      if (table == 'employees') {
+        final employee = await txn.query(
+          'employees',
+          columns: ['full_name'],
+          where: 'id = ?',
+          whereArgs: [id],
+          limit: 1,
+        );
+        if (employee.isNotEmpty) {
+          final assigned = await txn.query(
+            'devices',
+            columns: ['id'],
+            where: 'trim(assigned_employee) = ?',
+            whereArgs: [employee.first['full_name']],
+            limit: 1,
+          );
+          if (assigned.isNotEmpty) {
+            throw StateError('لا يمكن حذف موظف ما زالت أجهزة مسجلة بعهدته.');
+          }
+        }
+      }
       if (table == 'devices') {
         final rows = await txn.query('devices',
             columns: ['assigned_employee', 'status'],

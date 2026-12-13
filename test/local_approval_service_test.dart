@@ -234,6 +234,20 @@ void main() {
     expect((await db.query('network_switches', where: 'id = ?', whereArgs: ['approval-capacity-switch'])).single['ports_count'], 8);
   });
 
+  test('employee directory requests require employee number and full name', () async {
+    await expectLater(
+      approvals.submit(
+        actorId: technician.id,
+        actorUsername: technician.username,
+        table: 'employees',
+        action: 'upsert',
+        entityId: 'employee-request',
+        values: {'full_name': 'موظف بدون رقم', 'status': 'active'},
+      ),
+      throwsArgumentError,
+    );
+  });
+
   test('manual movement history requests are rejected', () async {
     await expectLater(
       approvals.submit(

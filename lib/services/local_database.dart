@@ -90,7 +90,7 @@ class LocalDatabase {
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
-        schemaVersion: 5,
+        schemaVersion: 6,
       );
       return coordinator.open(filePath);
     }
@@ -98,7 +98,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
-        version: 5,
+        version: 6,
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
@@ -192,6 +192,23 @@ class LocalDatabase {
         updated_at TEXT NOT NULL
       )
     ''');
+
+    await db.execute('''
+      CREATE TABLE employees (
+        id TEXT PRIMARY KEY,
+        employee_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        full_name TEXT NOT NULL,
+        department TEXT,
+        job_title TEXT,
+        phone TEXT,
+        email TEXT,
+        status TEXT NOT NULL DEFAULT 'active',
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX employees_name_idx ON employees(full_name COLLATE NOCASE)');
 
     await db.execute('''
       CREATE TABLE telecom_networks (
@@ -321,6 +338,24 @@ class LocalDatabase {
       await db.execute(
         'ALTER TABLE app_users ADD COLUMN password_iterations INTEGER NOT NULL DEFAULT 120000 CHECK (password_iterations >= 120000)',
       );
+    }
+    if (oldVersion < 6) {
+      await db.execute('''
+        CREATE TABLE employees (
+          id TEXT PRIMARY KEY,
+          employee_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
+          full_name TEXT NOT NULL,
+          department TEXT,
+          job_title TEXT,
+          phone TEXT,
+          email TEXT,
+          status TEXT NOT NULL DEFAULT 'active',
+          data_json TEXT NOT NULL DEFAULT '{}',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      ''');
+      await db.execute('CREATE INDEX employees_name_idx ON employees(full_name COLLATE NOCASE)');
     }
     await db.execute('PRAGMA user_version = $newVersion');
   }
