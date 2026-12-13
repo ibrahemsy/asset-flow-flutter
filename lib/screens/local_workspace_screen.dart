@@ -480,13 +480,13 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           }
         },itemBuilder:(_)=>[
           PopupMenuItem(enabled:false,child:Text('${widget.user.displayName} — ${widget.user.username}')),
-          const PopupMenuItem(value:'backup',child:Text('نسخ احتياطي محلي')),
-          const PopupMenuItem(value:'restore',child:Text('استعادة نسخة محلية')),
+          if(_admin)const PopupMenuItem(value:'backup',child:Text('نسخ احتياطي محلي')),
+          if(_admin)const PopupMenuItem(value:'restore',child:Text('استعادة نسخة محلية')),
           const PopupMenuItem(value:'logout',child:Text('تسجيل الخروج')),
         ]),
       ]),
       body:Row(children:[
-        NavigationRail(selectedIndex:_tab,onDestinationSelected:(i)=>setState(()=>_tab=i),labelType:NavigationRailLabelType.all,destinations:tabs.map((t)=>NavigationRailDestination(icon:Icon(t.icon),label:Text(t.title))).toList()),
+        NavigationRail(selectedIndex:_tab,onDestinationSelected:(i)=>setState(()=>_tab=i),labelType:NavigationRailLabelType.all,scrollable:true,destinations:tabs.map((t)=>NavigationRailDestination(icon:Icon(t.icon),label:Text(t.title))).toList()),
         const VerticalDivider(width:1),
         Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_error!=null?Center(child:Text('خطأ: $_error')):_body(tabs.length)),
       ]),
