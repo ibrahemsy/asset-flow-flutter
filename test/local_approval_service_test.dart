@@ -234,6 +234,45 @@ void main() {
     expect((await db.query('network_switches', where: 'id = ?', whereArgs: ['approval-capacity-switch'])).single['ports_count'], 8);
   });
 
+  test('approved employee deletion is blocked while assets remain assigned', () async {
+    final db = await database.database;
+    await db.insert('employees', {
+      'id': 'employee-to-delete',
+      'employee_number': 'EMP-DEL-01',
+      'full_name': 'موظف مرتبط',
+      'status': 'active',
+      'data_json': '{}',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    await db.insert('devices', {
+      'id': 'employee-assigned-device',
+      'name': 'Assigned device',
+      'status': 'بعهدة موظف',
+      'assigned_employee': 'موظف مرتبط',
+      'data_json': '{}',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    final requestId = await approvals.submit(
+      actorId: technician.id,
+      actorUsername: technician.username,
+      table: 'employees',
+      action: 'delete',
+      entityId: 'employee-to-delete',
+    );
+    await expectLater(
+      approvals.review(
+        requestId: requestId,
+        administratorId: admin.id,
+        administratorUsername: admin.username,
+        approve: true,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(await db.query('employees', where: 'id = ?', whereArgs: ['employee-to-delete']), isNotEmpty);
+  });
+
   test('employee directory requests require employee number and full name', () async {
     await expectLater(
       approvals.submit(

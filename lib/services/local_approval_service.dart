@@ -153,6 +153,27 @@ class LocalApprovalService {
               throw StateError('لا يمكن اعتماد حذف السويتش قبل إلغاء ربط الأجهزة من منافذه.');
             }
           }
+          if (table == 'employees') {
+            final employee = await txn.query(
+              'employees',
+              columns: ['full_name'],
+              where: 'id = ?',
+              whereArgs: [entityId],
+              limit: 1,
+            );
+            if (employee.isNotEmpty) {
+              final assigned = await txn.query(
+                'devices',
+                columns: ['id'],
+                where: 'trim(assigned_employee) = ?',
+                whereArgs: [employee.first['full_name']],
+                limit: 1,
+              );
+              if (assigned.isNotEmpty) {
+                throw StateError('لا يمكن اعتماد حذف موظف ما زالت أجهزة مسجلة بعهدته.');
+              }
+            }
+          }
           if (table == 'devices') {
             final devices = await txn.query('devices',
                 columns: ['assigned_employee', 'status'],
