@@ -1,19 +1,13 @@
 # نظام إدارة الأصول والعهدة — Asset Flow
 
-## أحدث حزمة Windows متحققة — CI #1032
-- نتيجة GitHub Actions: **success** على commit `fd71e698022720f8359ccf04570e34bcee8a3ce9`.
+## أحدث حزمة Windows متحققة — CI #1036
+- نتيجة GitHub Actions: **success** على commit `e4d6bf466e8845a48485764d9c31bafe6c2ec74d`.
 - نجح التحليل الساكن والاختبارات وبناء Windows Release وتجهيز ZIP ورفعها.
-- [سجل البناء 1032](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49052520436).
-- Artifact: `asset-flow-windows-desktop-x64`، 12,982,127 بايت، ينتهي في 2027-03-13.
-- حزمة التطبيق الداخلية `asset-flow-windows-x64.zip`: 12,992,620 بايت، SHA-256: `91c36c7cc57f3ac8b9b29303ec18a9b8d2c6b6d1d60c6f30d6242b7a3e820860`.
-- تم تنزيل ZIP وفحص سلامتها ووجود EXE ومكتبات Flutter وSQLite.
+- [سجل البناء 1036](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49053295831).
+- Artifact: `asset-flow-windows-desktop-x64`، 12,982,132 بايت، ينتهي في 2027-03-13.
+- الحزمة الداخلية `asset-flow-windows-x64.zip`: 12,992,620 بايت، SHA-256: `54f3e2da96c68e3b6d435cb2464fce8caf31b5f1ec8bb3191392ed3ca29a8323`.
+- تم تنزيل ZIP وفحص سلامة الأرشيفين ووجود EXE ومكتبات Flutter وSQLite.
 - لا يزال اختبار Windows 11 الفعلي وتشفير قاعدة التشغيل والمرفقات شرطين مفتوحين قبل الإنتاج.
-- نتيجة GitHub Actions: **success** على commit `4c9aeee5c47c0aa5b07e63f9f63c0d8fbb4b2217`.
-- شملت النتيجة التحليل الساكن والاختبارات وبناء Windows Release وتجهيز ZIP ورفعه.
-- [سجل البناء 1029](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49029709150).
-- اسم Artifact: `asset-flow-windows-desktop-x64`، حجم ملف Artifact الخارجي 12,982,137 بايت.
-- SHA-256 لحزمة التطبيق الداخلية `asset-flow-windows-x64.zip`: `b65e7204816f33d585f481e6ad5f5899f39156db5eef532216aac04e543d0be6`.
-- تنتهي صلاحية Artifact في 2027-03-12. نجاح CI لا يغني عن اختبار القبول على جهاز Windows 11 فعلي.
 
 تطبيق Flutter لإدارة الأصول والعهدة محلياً باستخدام SQLite، مع حزم Windows x64 وAndroid يتم بناؤها عبر GitHub Actions.
 
