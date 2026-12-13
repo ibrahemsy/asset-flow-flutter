@@ -1,12 +1,12 @@
 # حالة تنفيذ Asset Flow — Local SQLite
 
-## أحدث مرشح Windows محمي — CI #1076
-- الفرع: `feature/local-sqlite-encryption-integration`، commit: `4fa05142464559f197e0895f69f362aa25c836d6`.
-- [GitHub Actions #1076](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49099607389) اكتمل بنتيجة `success`.
+## أحدث مرشح Windows محمي — CI #1077
+- الفرع: `feature/local-sqlite-encryption-integration`، commit: `652a08e2fe129d7a7caf0fce93ffe61e4722f5b6`.
+- [GitHub Actions #1077](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49100302229) اكتمل بنتيجة `success`.
 - نجح التحليل والاختبارات وبناء Windows Release وتجهيز ZIP وتضمين تراخيص SQLite3MC ورفع Artifact.
 - قاعدة SQLite التشغيلية والمرفقات على Windows مشفرة في هذا الفرع؛ ترحيل القواعد القديمة والمرفقات يجري عبر ملفات مرحلية ونسخ رجوع وفحوص سلامة.
-- Artifact: `asset-flow-windows-desktop-x64`، 13,354,894 بايت، ينتهي في 2027-03-13.
-- ZIP الداخلي: 13,367,002 بايت، SHA-256: `e8e56bbfbb6d11344d63fc0fa8492ba181984d41d9352ca1bc0786359789ca2b`.
+- Artifact: `asset-flow-windows-desktop-x64`، 13,355,580 بايت، ينتهي في 2027-03-13.
+- ZIP الداخلي: 13,367,634 بايت، SHA-256: `2383993085491cb9a5cc735150987426b0ca06c3a86cf79412cc8de10b37afe1`.
 - تم تنزيل ZIP الخارجي والداخلي وفحصهما، والتأكد من وجود EXE وSQLite3MC وWindows secure storage وملفات التراخيص.
 - هذا مرشح اختبار وليس إصداراً إنتاجياً معتمداً؛ لا يزال اختبار Windows 11 الفعلي والاستعادة الميدانية مطلوبين.
 

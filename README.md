@@ -1,10 +1,10 @@
 # نظام إدارة الأصول والعهدة — Asset Flow
 
-## أحدث حزمة Windows محمية — CI #1076
-- [نجح GitHub Actions #1076 بالكامل](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49099607389) على commit `4fa05142464559f197e0895f69f362aa25c836d6`.
+## أحدث حزمة Windows محمية — CI #1077
+- [نجح GitHub Actions #1077 بالكامل](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49100302229) على commit `652a08e2fe129d7a7caf0fce93ffe61e4722f5b6`.
 - نجح التحليل والاختبارات وبناء Windows Release obfuscated وتجهيز ZIP ورفع Artifact، بما في ذلك خطوة تضمين تراخيص SQLite3MC.
-- Artifact: `asset-flow-windows-desktop-x64`، الحجم 13,354,894 بايت، وينتهي في 2027-03-13.
-- الحزمة الداخلية `asset-flow-windows-x64.zip`: الحجم 13,367,002 بايت، SHA-256: `e8e56bbfbb6d11344d63fc0fa8492ba181984d41d9352ca1bc0786359789ca2b`.
+- Artifact: `asset-flow-windows-desktop-x64`، الحجم 13,355,580 بايت، وينتهي في 2027-03-13.
+- الحزمة الداخلية `asset-flow-windows-x64.zip`: الحجم 13,367,634 بايت، SHA-256: `2383993085491cb9a5cc735150987426b0ca06c3a86cf79412cc8de10b37afe1`.
 - تم تنزيل ZIP الخارجي والداخلي وفحصهما، والتأكد من وجود EXE و`sqlite3mc.dll` وإضافة Windows secure storage وملفات الترخيص.
 - هذا فرع تكامل تجريبي مفتوح في PR #10، وليس إصداراً إنتاجياً معتمداً؛ يلزم اختبار Windows 11 فعلي.
 

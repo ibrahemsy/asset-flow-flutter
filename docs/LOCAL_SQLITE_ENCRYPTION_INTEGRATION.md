@@ -14,12 +14,12 @@
 - إصدار `sqlite3` مثبت على `3.9.3` لتثبيت إصدار native bundle. يسجل changelog تحديث SQLite3MC إلى 2.7.0 في sqlite3 3.9.2؛ وتحتوي حزمة Windows على DLL الأصلي.
 - ملفات MIT/SPDX وإشعارات ومراجع تراخيص SQLite3MC تُضمّن في مجلد `licenses/sqlite3mc` بجانب التطبيق.
 
-## تحقق Windows CI #1076
-- [نجح CI #1076 بالكامل](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49099607389) على commit `4fa05142464559f197e0895f69f362aa25c836d6`.
+## تحقق Windows CI #1077
+- [نجح CI #1077 بالكامل](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49100302229) على commit `652a08e2fe129d7a7caf0fce93ffe61e4722f5b6`.
 - نجح حل الاعتماديات والتحليل الساكن والاختبارات وبناء Windows Release obfuscated وإزالة الرموز وتضمين تراخيص SQLite3MC وتجميع ZIP ورفع Artifact.
-- Artifact: `asset-flow-windows-desktop-x64`، الحجم 13,354,894 بايت، وينتهي في 2027-03-13.
-- الحزمة الداخلية: `asset-flow-windows-x64.zip`، الحجم 13,367,002 بايت، SHA-256: `e8e56bbfbb6d11344d63fc0fa8492ba181984d41d9352ca1bc0786359789ca2b`.
-- SHA-256 للأرشيف الخارجي: `9e9c96ff89197c6fb00353867475174c4d1c664bae31dc6c7cd477e8abb4ed15`.
+- Artifact: `asset-flow-windows-desktop-x64`، الحجم 13,355,580 بايت، وينتهي في 2027-03-13.
+- الحزمة الداخلية: `asset-flow-windows-x64.zip`، الحجم 13,367,634 بايت، SHA-256: `2383993085491cb9a5cc735150987426b0ca06c3a86cf79412cc8de10b37afe1`.
+- SHA-256 للأرشيف الخارجي: `12130997906927b66e0120b30462c6c2bf20135d5e87ed147534e226f99b6eeb`.
 - تم تنزيل الأرشيفين وفحص سلامتهما. تحتوي الحزمة على `asset_flow_flutter.exe` و`sqlite3mc.dll` بحجم 2,223,104 بايت و`flutter_secure_storage_windows_plugin.dll` بحجم 161,280 بايت.
 - تم التحقق من وجود `LICENSE` و`LICENSE.spdx` و`THIRD_PARTY_NOTICES.md` وملفات تراخيص المكونات في الحزمة.
 

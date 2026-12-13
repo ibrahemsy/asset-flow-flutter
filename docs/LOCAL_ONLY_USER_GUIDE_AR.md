@@ -1,6 +1,6 @@
 # دليل استخدام Asset Flow — نسخة Windows المحلية
 
-> **حزمة Windows الأحدث:** نجح [GitHub Actions #1076](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49099607389) على commit `4fa05142464559f197e0895f69f362aa25c836d6`. Artifact باسم `asset-flow-windows-desktop-x64` حجمه 13,354,894 بايت. يحتوي ZIP الداخلي `asset-flow-windows-x64.zip` على التطبيق ومكتبة SQLite3MC وإضافة Windows secure storage وملفات الترخيص. حجم ZIP الداخلي 13,367,002 بايت، SHA-256: `e8e56bbfbb6d11344d63fc0fa8492ba181984d41d9352ca1bc0786359789ca2b`. تم تنزيل الأرشيفين وفحصهما. هذا بناء آلي ناجح، وليس بديلاً عن اختبار Windows 11 فعلي.
+> **حزمة Windows الأحدث:** نجح [GitHub Actions #1077](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49100302229) على commit `652a08e2fe129d7a7caf0fce93ffe61e4722f5b6`. Artifact باسم `asset-flow-windows-desktop-x64` حجمه 13,355,580 بايت. يحتوي ZIP الداخلي `asset-flow-windows-x64.zip` على التطبيق ومكتبة SQLite3MC وإضافة Windows secure storage وملفات الترخيص. حجم ZIP الداخلي 13,367,634 بايت، SHA-256: `2383993085491cb9a5cc735150987426b0ca06c3a86cf79412cc8de10b37afe1`. تم تنزيل الأرشيفين وفحصهما. هذا بناء آلي ناجح، وليس بديلاً عن اختبار Windows 11 فعلي.
 
 > هذا الدليل يخص فرع `feature/local-sqlite-encryption-integration` ونسخة Windows المبنية من commit الموضح أعلاه.
 >

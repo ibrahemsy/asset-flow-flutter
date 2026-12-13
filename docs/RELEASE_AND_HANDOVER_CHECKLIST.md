@@ -82,11 +82,11 @@
 - [ ] اختبار Windows 11 الفعلي وتشفير قاعدة SQLite والمرفقات التشغيلية لا يزالان شرطين مفتوحين قبل الإنتاج.
 
 
-## مرشح Windows المحلي المشفر — CI #1076
-- [x] نجح التحليل الساكن واختبارات الوحدة والواجهات وبناء Windows Release x64 على commit `4fa05142464559f197e0895f69f362aa25c836d6`.
-- [x] نجحت جميع خطوات [GitHub Actions #1076](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49099607389)، بما فيها تضمين إشعارات تراخيص SQLite3MC.
+## مرشح Windows المحلي المشفر — CI #1077
+- [x] نجح التحليل الساكن واختبارات الوحدة والواجهات وبناء Windows Release x64 على commit `652a08e2fe129d7a7caf0fce93ffe61e4722f5b6`.
+- [x] نجحت جميع خطوات [GitHub Actions #1077](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49100302229)، بما فيها تضمين إشعارات تراخيص SQLite3MC.
 - [x] قاعدة SQLite التشغيلية ومرفقات Windows مشفرة في فرع التكامل، مع ترحيل آمن ونسخ احتياطية تحمل المفتاح داخل الغلاف المشفر.
-- [x] Artifact `asset-flow-windows-desktop-x64` بحجم 13,354,894 بايت.
+- [x] Artifact `asset-flow-windows-desktop-x64` بحجم 13,355,580 بايت.
 - [x] تم تنزيل الأرشيف وفحص ZIP الخارجي والداخلي ووجود ملفات EXE وDLL والتراخيص.
 - [ ] اختبار Windows 11 فعلي لمخزن المفاتيح ولوحة المفاتيح العربية والإنجليزية والباركود والطباعة.
 - [ ] اختبار استعادة `.afbackup` end-to-end ونقلها بين جهازين Windows.
