@@ -10,15 +10,16 @@
 - فرع التشفير منفصل عن `feature/local-only-sqlite` داخل طلب السحب Draft رقم #10، ولم يُدمج بعد.
 
 ## آخر بناء مثبت
-- آخر بناء Windows مكتمل بنجاح ومتاح كـ Artifact: GitHub Actions #1122.
-- commit المبني: `1c6ab4899e8b426370c6b842dda23512afb928cd`.
-- الرابط: https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49114878750
-- اجتازت الوظيفة `windows-local` إعداد Flutter، التحليل الساكن، اختبارات الوحدة والواجهات، بناء Windows Release x64 مع obfuscation، إزالة ملفات الرموز، تضمين تراخيص SQLite3MC، وتجميع ZIP ورفعه.
-- Artifact: `asset-flow-windows-desktop-x64`، حجمه 13,375,498 بايت، صالح حتى 2027-03-13.
-- SHA-256 المعلن للأرشيف الخارجي من GitHub: `f8e49236b59a2949086794485c0e2626e487543e1c11491058e75b4ab0bbd67`.
-- الحزمة التي تم تنزيلها وفحصها مباشرة: `asset-flow-windows-x64.zip`، حجمها 13,375,498 بايت، SHA-256 المحلي: `5079ef2856c2e57b9928cc132515067de4be66f7b1e61c8aa9e2729c22cc2f64`.
-- اجتاز ZIP فحص سلامة الأرشيف، ويحتوي `asset_flow_flutter.exe` و`flutter_windows.dll` و`sqlite3mc.dll` وإشعارات التراخيص.
+- آخر بناء Windows مكتمل بنجاح ومتاح كـ Artifact: GitHub Actions #1125.
+- commit المبني: `45f3ffb4714edddc8dec89331a44444cd4b5aac9`.
+- الرابط: https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49116835470
+- اجتازت الوظيفة `windows-local` إعداد Flutter، التحليل الساكن، جميع اختبارات الوحدة والواجهات، بناء Windows Release x64 مع obfuscation، إزالة ملفات الرموز، تضمين تراخيص SQLite3MC، وتجميع ZIP ورفعه.
+- Artifact: `asset-flow-windows-desktop-x64`، حجمه 13,375,543 بايت، صالح حتى 2027-03-13.
+- SHA-256 للأرشيف الخارجي الذي نزله موصل GitHub: `5b135c5851d40f81b7be2e54ebe618a5f9a21b18e55e3de285dfe71f0f97ecb8`.
+- يحتوي الأرشيف الخارجي ملف توزيع داخلياً `asset-flow-windows-x64.zip`. تم استخراجه وفحصه محلياً: 13,387,961 بايت، SHA-256: `c58d78b0f6542d46c0ef5e0ae2abb3049e86ae8672fc7be54846908cb4f7eb1e`.
+- اجتاز ملف التوزيع الداخلي `ZipFile.testzip()` دون أخطاء، ويحتوي 27 ملفاً، منها `asset_flow_flutter.exe` و`flutter_windows.dll` و`sqlite3mc.dll` وإشعارات تراخيص SQLite3MC.
 - Artifact مؤقت الصلاحية؛ لم ينشأ GitHub Release دائم ولا مثبت MSI.
+- نتيجة Cloudflare Workers Preview على commit نفسه فشلت بسبب Authentication error. هذا فحص نشر خارجي منفصل، وليس اختبار Windows المحلي؛ لا يعتمد التطبيق المحلي على Cloudflare أو الإنترنت.
 
 ## تغييرات وظيفية موثقة في رأس البناء
 - إصلاح زر إضافة الموظف وربطه بنموذج الحفظ المحلي.
@@ -36,9 +37,10 @@
 - النسخ الاحتياطية الجديدة محمية بكلمة مرور باستخدام AES-256-GCM.
 - لا تحذف ملفات staging أو recovery يدوياً عند ظهور خطأ؛ احتفظ بمجلد بيانات التطبيق كاملاً واستخدم نسخة احتياطية موثوقة.
 
-## حالة CI بعد #1116
-- التشغيل #1118 على commit `75555671cf5c20fb21ab5d3fe1124fcf1ff7babf` أُلغي قبل بدء إعداد Flutter والاختبارات؛ لا يُعد فشلاً في الاختبارات ولا نجاحاً.
-- توجد تعديلات توثيقية لاحقة على الفرع؛ لذلك لا تنسب نتيجة #1116 إلى commit أحدث من دون بناء جديد ناجح.
+## حالة CI بعد #1125
+- البناء #1125 على commit `45f3ffb4714edddc8dec89331a44444cd4b5aac9` اكتمل بنجاح في جميع خطوات Windows المحلية، بما فيها الاختبارات وبناء Release وتجميع الحزمة ورفعها.
+- نتيجة Cloudflare Workers Preview فشلت برسالة Authentication error؛ هي خدمة نشر خارجية منفصلة وغير مطلوبة لتشغيل النسخة المحلية.
+- لا تُعد نتيجة CI بديلاً عن اختبارات القبول الميداني أدناه.
 
 ## اختبارات القبول الميداني — لم تُغلق بعد
 - Windows 10 وWindows 11 فعلياً.
