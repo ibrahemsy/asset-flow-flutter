@@ -93,3 +93,15 @@
 - أضيف اختبار ترحيل فعلي من مخطط v4 مع تحقق من نجاح الدخول وترقية التجزئة.
 - المرجع: توصية OWASP الحالية لـ PBKDF2-HMAC-SHA256 هي 600,000 دورة: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
 - لا تزال نتائج CI على هذا التغيير مطلوبة قبل اعتباره معتمداً.
+
+
+## أحدث بناء Windows — CI #1032 (2026-12-13)
+- الفرع: `feature/local-only-sqlite`.
+- commit: `fd71e698022720f8359ccf04570e34bcee8a3ce9`.
+- [GitHub Actions #1032](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49052520436) اكتمل بنتيجة `success`.
+- نجحت جميع المراحل: إعداد Flutter، إنشاء Windows scaffolding، تنزيل الاعتماديات، التحليل الساكن، اختبارات الوحدة والواجهات، بناء Windows Release obfuscated، إزالة ملفات الرموز، إنشاء ZIP ورفعها.
+- Artifact: `asset-flow-windows-desktop-x64`، الحجم 12,982,127 بايت، وينتهي في 2027-03-13.
+- تم تنزيل الأرشيف وفحصه محلياً: ZIP سليم، 13 مدخلاً، ويحتوي `asset_flow_flutter.exe` و`flutter_windows.dll` و`sqlite3.dll` وملفات Flutter المطلوبة.
+- حزمة التطبيق الداخلية: `asset-flow-windows-x64.zip`، الحجم 12,992,620 بايت، SHA-256: `91c36c7cc57f3ac8b9b29303ec18a9b8d2c6b6d1d60c6f30d6242b7a3e820860`.
+- نجاح هذا البناء يثبت صلاحية البناء الآلي والاختبارات المضمنة، ولا يثبت اختبار تشغيل Windows 11 فعلياً.
+- ما زال تشفير قاعدة SQLite والمرفقات التشغيلية غير مفعّل؛ تجربة SQLite3MC على الفرع التجريبي ليست تشفيراً تشغيلياً ولا يجوز دمجها دون منسق ترحيل crash-safe وتوافق النسخ الاحتياطي والاستعادة.
