@@ -517,6 +517,41 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     ));
   }
 
+  Future<void> _showEmployeeDetails(Map<String,Object?> employee) async {
+    final fullName=employee['full_name']?.toString()??'';
+    final assigned=_devices.where((device)=>
+      device['assigned_employee']?.toString().trim()==fullName.trim()).toList();
+    String value(Object? v)=>v?.toString().trim().isNotEmpty==true?v.toString():'—';
+    await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text('ملف الموظف — $fullName'),
+      content:SizedBox(width:560,child:SingleChildScrollView(child:Column(
+        crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,
+        children:[
+          for(final entry in <String,String>{
+            'الرقم الوظيفي':value(employee['employee_number']),
+            'القسم / الإدارة':value(employee['department']),
+            'المسمى الوظيفي':value(employee['job_title']),
+            'الهاتف':value(employee['phone']),
+            'البريد الإلكتروني':value(employee['email']),
+            'الحالة':value(employee['status']),
+          }.entries)
+            ListTile(dense:true,title:Text(entry.key),subtitle:SelectableText(entry.value)),
+          const Divider(),
+          Text('الأجهزة المسجلة بعهدته (${assigned.length})',style:Theme.of(context).textTheme.titleMedium),
+          if(assigned.isEmpty) const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد أجهزة مسجلة بعهدة هذا الموظف.')),
+          for(final device in assigned)
+            ListTile(
+              leading:const Icon(Icons.devices_outlined),
+              title:Text(value(device['name'])),
+              subtitle:Text('رقم الأصل: ${value(device['asset_number'])} • تسلسلي: ${value(device['serial_number'])}'),
+              onTap:()=>_showDeviceDetails(device),
+            ),
+        ],
+      ))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))],
+    ));
+  }
+
   Future<void> _editGeneric(String table, Map<String,String> labels, [Map<String,Object?>? row]) async {
     if (table == 'movements') { _msg('سجل الحركات للقراءة فقط ويُنشأ من عمليات العهدة.'); return; }
     if (!_canWrite) { _msg('لا تملك صلاحية تعديل السجلات.'); return; }
@@ -706,6 +741,34 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       const SizedBox(height:20),Wrap(spacing:12,runSpacing:12,children:[
         _stat('الأصول',_devices.length,Icons.devices),_stat('العهد',_cards.length,Icons.assignment_ind),_stat('الحركات',_moves.length,Icons.swap_horiz),_stat('الصيانة',_tickets.length,Icons.build),
       ]),
+      const SizedBox(height:20),
+      Text('اختصارات الوصول السريع',style:Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height:10),
+      Wrap(spacing:10,runSpacing:10,children:[
+        for(final shortcut in <({String title,IconData icon,int index})>[
+          (title:'الأصول والأجهزة',icon:Icons.devices_outlined,index:1),
+          (title:'العهد',icon:Icons.assignment_ind_outlined,index:2),
+          (title:'الصيانة',icon:Icons.build_outlined,index:4),
+          (title:'دليل الهواتف',icon:Icons.contact_phone_outlined,index:5),
+          (title:'الشبكات',icon:Icons.settings_input_antenna,index:6),
+          (title:'السويتشات',icon:Icons.settings_ethernet,index:7),
+          (title:'منافذ السويتشات',icon:Icons.cable_outlined,index:8),
+          (title:'إدارة العهدة',icon:Icons.assignment_turned_in_outlined,index:9),
+          (title:'التقارير',icon:Icons.assessment_outlined,index:10),
+          (title:'خريطة الشبكة',icon:Icons.account_tree_outlined,index:11),
+          (title:'دليل الموظفين',icon:Icons.badge_outlined,index:tabCount-2),
+        ])
+          SizedBox(width:190,child:Card(child:InkWell(
+            borderRadius:BorderRadius.circular(12),
+            onTap:()=>setState(()=>_tab=shortcut.index),
+            child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[
+              Icon(shortcut.icon),
+              const SizedBox(width:10),
+              Expanded(child:Text(shortcut.title)),
+              const Icon(Icons.arrow_forward_ios,size:14),
+            ])),
+          ))),
+      ]),
       const SizedBox(height:24),const Card(child:Padding(padding:EdgeInsets.all(18),child:Text('حقوق النشر والنسخ © 2026 إبراهيم زينب\nوزارة الطوارئ وإدارة الكوارث — المركز الوطني للأرصاد الجوية — دائرة الاتصالات وتقانة المعلومات\nذكر الجهات للتعريف فقط ولا يعني اعتماداً رسمياً.'))),
     ]);
     if(_tab==1)return _list('الأصول والأجهزة',_devices,table:'devices',editable:true);
@@ -882,7 +945,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       final name=table=='pending_requests'?'${r['request_type']??'طلب'} — ${r['entity_type']??'سجل'}':r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??r['action']??'سجل';
       final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:table=='employees'?[r['employee_number'],r['department'],r['job_title'],r['phone'],r['status']]:table=='movements'?[r['type'],_deviceDisplay(r['device_id']),r['date']]:table=='maintenance_tickets'?[r['ticket_number'],r['status'],_deviceDisplay(r['device_id']),r['report_date']]:table=='phone_directory'?[r['phone_number']]:table=='telecom_networks'?[r['type']]:table=='network_switches'?[r['switch_number'],'${r['ports_count']??0} منفذ']:table=='custody_cards'?[r['card_number'],r['status']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
       return ListTile(
-        onTap:table=='devices'?()=>_showDeviceDetails(r):null,
+        onTap:table=='devices'?()=>_showDeviceDetails(r):table=='employees'?()=>_showEmployeeDetails(r):null,
         leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),
         title:Text(name.toString()),
         subtitle:detail.isEmpty?null:Text(detail),

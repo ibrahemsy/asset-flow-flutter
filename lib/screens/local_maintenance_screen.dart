@@ -152,8 +152,9 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
       'notes': TextEditingController(text: oldMeta['notes']?.toString() ?? ''),
     };
     final formKey = GlobalKey<FormState>();
-    String? deviceId = _devices.any((d) => d['id']?.toString() == row?['device_id']?.toString())
-        ? row?['device_id']?.toString()
+    final existingDeviceId = row == null ? null : row['device_id']?.toString();
+    String? deviceId = _devices.any((d) => d['id']?.toString() == existingDeviceId)
+        ? existingDeviceId
         : null;
     final existingStatus = row?['status']?.toString();
     String status = _statuses.contains(existingStatus)
