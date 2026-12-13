@@ -62,3 +62,12 @@
 - [x] [سجل CI #1032](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49052520436)، commit `fd71e698022720f8359ccf04570e34bcee8a3ce9`.
 - [ ] تشغيل واختبار التطبيق على جهاز Windows 11 فعلي؛ لا يمكن استنتاج ذلك من CI.
 - [ ] تشفير قاعدة SQLite والمرفقات الحية مع ترحيل crash-safe وتوافق النسخ الاحتياطي والاستعادة.
+
+
+## أحدث تحقق Windows — CI #1036 (2026-12-13)
+- [x] نجح التحليل الساكن واختبارات الوحدة والواجهات وبناء Windows Release x64 على commit `e4d6bf466e8845a48485764d9c31bafe6c2ec74d`.
+- [x] نجحت جميع خطوات [GitHub Actions #1036](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49053295831).
+- [x] تم رفع Artifact `asset-flow-windows-desktop-x64` بحجم 12,982,132 بايت، وينتهي في 2027-03-13.
+- [x] تم تنزيل الأرشيف وفحص ZIP الخارجي والداخلي؛ لا توجد أخطاء في الأرشيف.
+- [x] الحزمة الداخلية `asset-flow-windows-x64.zip` بحجم 12,992,620 بايت؛ SHA-256: `54f3e2da96c68e3b6d435cb2464fce8caf31b5f1ec8bb3191392ed3ca29a8323`.
+- [ ] لا يزال اختبار Windows 11 الفعلي وتشفير قاعدة SQLite والمرفقات التشغيلية شرطين مفتوحين قبل اعتماد الإنتاج.
