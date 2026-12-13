@@ -1,24 +1,36 @@
-# Local SQLite encryption integration — staged foundation
+# تشفير SQLite المحلي — مرحلة دمج Windows
 
-This branch is intentionally isolated from the Windows release branch.
+هذا الفرع معزول عن فرع إصدار Windows الأساسي حتى اجتياز اختبارات الترحيل والاستعادة.
 
-## Implemented in this stage
-- Upgrade `sqflite_common_ffi` to the version used by the encryption capability spike.
-- Add `sqlite3` with the SQLite3MC build-hook user definition.
-- Add `flutter_secure_storage` and a two-slot key store (active + pending).
-- Add unit tests for key generation, validation, recovery ordering, promotion, and restoration.
-- Add a native capability test that checks SQLite3MC is actually loaded, encrypts a temporary test database, verifies the on-disk header is not plaintext SQLite, reopens with the correct key, and rejects a wrong key.
+## ما تم تنفيذه
+- ترقية `sqflite_common_ffi` وإضافة `sqlite3` مع build hook لاختيار SQLite3MC.
+- إضافة `flutter_secure_storage` ومخزن مفاتيح 256-bit بفتحتين نشط/مرحلي.
+- ربط `LocalDatabase` على Windows بمنسق فتح قاعدة مشفرة؛ تطبيق `PRAGMA hexkey` قبل الوصول إلى المخطط.
+- إنشاء قاعدة جديدة مشفرة من أول ملف.
+- ترحيل قاعدة SQLite القديمة عبر checkpoint لـ WAL، ونسخة مرحلية، وتشفير النسخة، والتحقق من `integrity_check` ومخطط التطبيق قبل تبديل الملفات.
+- إضافة تعافٍ من انقطاع التبديل، مع الاحتفاظ بنسخة الرجوع، وعدم حذف الأصل قبل نجاح التحقق من النسخة المشفرة.
+- حماية حالة فقدان المفتاح: لا يُنشئ التطبيق قاعدة جديدة إذا كان مفتاح سابق موجوداً والملف الحي مفقوداً.
+- دعم استعادة النسخة المرحلية الصحيحة بعد انقطاع إنشاء قاعدة جديدة.
+- تضمين مفتاح قاعدة البيانات داخل ملف النسخة الاحتياطية المغلف بكلمة مرور AES-256-GCM، ورفض استعادة المفتاح من ZIP غير محمي.
+- عند الاستعادة، يتم التحقق من قاعدة النسخة أولاً، ثم حفظ المفتاح كـ pending بعد إغلاق القاعدة الحية؛ ويعتمده منسق الفتح بعد مصادقة الملف المستعاد.
+- اختبارات لدورة حياة المفاتيح، وقدرة SQLite3MC، وإنشاء قاعدة مشفرة، وترحيل قاعدة نصية مع الحفاظ على السجلات، ورفض المفتاح الخطأ دون تعديل الملف، والتعافي من ملفات إنشاء مرحلية تالفة أو صحيحة.
 
-## Explicitly not enabled
-The application still opens its production database through the existing unencrypted path. This branch does **not** yet encrypt the user's live database, attachments, or backups. Do not distribute this branch as a production release and do not copy it over the user's existing data directory.
+## تحقق Windows CI #1056
+- [نجح CI #1056 بالكامل](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49096835834) على commit `9063251150e0f6b776b31b712049161d03dad63e`.
+- نجح حل الاعتماديات، والتحليل الساكن، والاختبارات، وبناء Windows Release obfuscated، وتجميع ZIP ورفع Artifact.
+- Artifact: `asset-flow-windows-desktop-x64`، حجمه 13,335,335 بايت، وينتهي في 2027-03-13.
+- تم تنزيل الأرشيف الخارجي والداخلي وفحص سلامتهما.
+- الحزمة تحتوي فعلياً على `sqlite3mc.dll` بحجم 2,223,104 بايت، و`flutter_secure_storage_windows_plugin.dll` بحجم 161,280 بايت.
+- بصمة ZIP الخارجي SHA-256: `0456f6feb0daf6619e1a390864e9f9e09f872584adda7211f35f1c71a96a7255`.
+- بصمة ZIP الداخلي SHA-256: `e8e859958179625f674c6b0181fcc1643293160190611d5b215fda0d5725dd77`.
 
-## Required next stage
-1. Confirm the Windows build hook compiles and ships the SQLite3MC native library in CI.
-2. Implement a single database-open coordinator that applies the key before schema/version reads and validates each candidate read-only.
-3. Implement a crash-safe plaintext-to-encrypted migration using a staged database copy, checkpointed WAL, verified encrypted candidate, and recoverable atomic swap.
-4. Ensure recovery never deletes the plaintext source until encrypted integrity and schema checks pass.
-5. Extend the authenticated backup envelope to include the database key (or a portable wrapped key) and restore it only after full archive validation.
-6. Test interrupted migration, missing/corrupt key, wrong key, backup portability, and restore rollback.
-7. Verify Windows credential storage behavior and review SQLite3MC licensing/notices.
+## ما لم يكتمل بعد — لا تعتمد كإصدار إنتاج نهائي
+- ملفات المرفقات الحية لا تزال ملفات منفصلة غير مشفرة عند السكون؛ يجب إضافة تشفير ملفاتها مع مسار قراءة/فتح متوافق وترحيل آمن للمرفقات القديمة.
+- لم يتم اختبار استعادة النسخة كاملة عبر نافذة اختيار الملفات على جهاز Windows فعلي، ولم يتم اختبار نقلها بين جهازين Windows.
+- اختبارات انقطاع الطاقة/قتل العملية في كل نقطة من نقاط التبديل ما زالت اختبارات محاكاة وليست اختباراً ميدانياً على جهاز فعلي.
+- يلزم اختبار Windows 11 فعلي لمخزن مفاتيح النظام، وإنشاء المدير، والكتابة العربية/الإنجليزية، وقارئ USB والطباعة.
+- يجب مراجعة ترخيص SQLite3MC وإشعارات التوزيع ومتطلبات الحزمة.
+- لم يتم دمج هذا الفرع في فرع الإصدار. PR #10 يبقى Draft.
 
-The branch is a security foundation and test gate, not an assertion that production encryption is complete.
+## سياسة الحماية
+لا تحذف قاعدة البيانات الأصلية أو ملفات الاسترداد يدوياً. عند تعذر المصادقة بالمفتاح، يتوقف التطبيق دون إعادة تهيئة قاعدة المستخدم. احتفظ بنسخة احتياطية مشفرة مستقلة قبل أي اختبار ترحيل على بيانات حقيقية.
