@@ -521,6 +521,67 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     ));
   }
 
+  Future<void> _showPhoneDirectoryDetails(Map<String,Object?> entry) async {
+    Map<String,dynamic> metadata={};
+    try {
+      final decoded=jsonDecode(entry['data_json']?.toString()??'{}');
+      if(decoded is Map) metadata=Map<String,dynamic>.from(decoded);
+    } catch (_) {}
+    String value(Object? raw) {
+      final text=raw?.toString().trim()??'';
+      return text.isEmpty?'—':text;
+    }
+    final phone=value(entry['phone_number']);
+    await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text('بطاقة جهة الاتصال — ${value(entry['employee_name'])}'),
+      content:SizedBox(width:460,child:SingleChildScrollView(child:Column(
+        crossAxisAlignment:CrossAxisAlignment.stretch,
+        mainAxisSize:MainAxisSize.min,
+        children:[
+          const Text('بيانات الاتصال',style:TextStyle(fontWeight:FontWeight.bold)),
+          const SizedBox(height:8),
+          ListTile(
+            contentPadding:EdgeInsets.zero,
+            leading:const Icon(Icons.person_outline),
+            title:const Text('اسم الموظف'),
+            subtitle:Text(value(entry['employee_name'])),
+          ),
+          ListTile(
+            contentPadding:EdgeInsets.zero,
+            leading:const Icon(Icons.phone_outlined),
+            title:const Text('رقم الهاتف'),
+            subtitle:SelectableText(phone),
+            trailing:IconButton(
+              tooltip:'نسخ رقم الهاتف',
+              icon:const Icon(Icons.copy),
+              onPressed:phone=='—'?null:()=>GenUI.copy(phone),
+            ),
+          ),
+          const Divider(),
+          const Text('بيانات إضافية',style:TextStyle(fontWeight:FontWeight.bold)),
+          for(final item in <String,String>{
+            'department':'القسم / الإدارة',
+            'job_title':'المسمى الوظيفي',
+            'notes':'ملاحظات',
+          }.entries)
+            ListTile(
+              contentPadding:EdgeInsets.zero,
+              title:Text(item.value),
+              subtitle:Text(value(metadata[item.key])),
+            ),
+        ],
+      ))),
+      actions:[
+        if(_canWrite)TextButton.icon(
+          onPressed:(){Navigator.pop(ctx);_editGeneric('phone_directory',_fieldsFor('phone_directory'),entry);},
+          icon:const Icon(Icons.edit_outlined),
+          label:const Text('تعديل'),
+        ),
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق')),
+      ],
+    ));
+  }
+
   Future<void> _showEmployeeDetails(Map<String,Object?> employee) async {
     final fullName=employee['full_name']?.toString()??'';
     final assigned=_devices.where((device)=>
@@ -621,9 +682,16 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   Future<void> _editGeneric(String table, Map<String,String> labels, [Map<String,Object?>? row]) async {
     if (table == 'movements') { _msg('سجل الحركات للقراءة فقط ويُنشأ من عمليات العهدة.'); return; }
     if (!_canWrite) { _msg('لا تملك صلاحية تعديل السجلات.'); return; }
+    Map<String,dynamic> existingMetadata={};
+    if(table=='phone_directory'){
+      try{
+        final decoded=jsonDecode(row?['data_json']?.toString()??'{}');
+        if(decoded is Map)existingMetadata=Map<String,dynamic>.from(decoded);
+      }catch(_){}
+    }
     final fields = <String,TextEditingController>{
       for (final entry in labels.entries)
-        entry.key: TextEditingController(text: row?[entry.key]?.toString() ?? (entry.key == 'status' ? (table == 'pending_requests' ? 'pending' : 'active') : '')),
+        entry.key: TextEditingController(text: row?[entry.key]?.toString() ?? existingMetadata[entry.key]?.toString() ?? (entry.key == 'status' ? (table == 'pending_requests' ? 'pending' : 'active') : '')),
     };
     final form = GlobalKey<FormState>();
     final ok = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
@@ -669,7 +737,21 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     ));
     if(ok==true){
       try{
-        final values=<String,Object?>{for(final e in fields.entries)e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),'data_json':jsonEncode({'origin':'windows_local'})};
+        final values=<String,Object?>=table=='phone_directory'
+            ? <String,Object?>{
+                'employee_name':fields['employee_name']!.text.trim(),
+                'phone_number':fields['phone_number']!.text.trim(),
+                'data_json':jsonEncode({
+                  ...existingMetadata,
+                  for(final key in ['department','job_title','notes'])
+                    key:(fields[key]?.text.trim().isEmpty??true)?null:fields[key]!.text.trim(),
+                  'origin':existingMetadata['origin']??'windows_local',
+                }),
+              }
+            : <String,Object?>{
+                for(final e in fields.entries)e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
+                'data_json':jsonEncode({'origin':'windows_local'}),
+              };
         await _repo.save(table,id:row?['id']?.toString()??_uuid.v4(),actorId:widget.user.id,actorUsername:widget.user.username,values:values);
         _msg(table == 'employees' ? 'تم حفظ بيانات الموظف محلياً.' : 'تم حفظ السجل محلياً.');await _reload();
       }catch(e){_msg('تعذر الحفظ: $e');}
@@ -871,7 +953,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         'status':'الحالة',
         'report_date':'تاريخ البلاغ',
       };
-      case 'phone_directory':return {'employee_name':'اسم الموظف','phone_number':'رقم الهاتف'};
+      case 'phone_directory':return {'employee_name':'اسم الموظف','phone_number':'رقم الهاتف','department':'القسم / الإدارة','job_title':'المسمى الوظيفي','notes':'ملاحظات'};
       case 'telecom_networks':return {'name':'اسم الشبكة','type':'نوع الاتصال'};
       case 'network_switches':return {'switch_number':'رقم السويتش','name':'اسم السويتش','ports_count':'عدد المنافذ'};
       default:return {'request_type':'نوع الطلب','entity_type':'نوع السجل','entity_id':'معرّف السجل','requested_by':'مقدم الطلب','status':'الحالة'};
@@ -1053,7 +1135,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       final name=table=='pending_requests'?'${r['request_type']??'طلب'} — ${r['entity_type']??'سجل'}':r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??r['action']??'سجل';
       final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:table=='employees'?[r['employee_number'],r['department'],r['job_title'],r['phone'],r['status']]:table=='movements'?[r['type'],_deviceDisplay(r['device_id']),r['date']]:table=='maintenance_tickets'?[r['ticket_number'],r['status'],_deviceDisplay(r['device_id']),r['report_date']]:table=='phone_directory'?[r['phone_number']]:table=='telecom_networks'?[r['type']]:table=='network_switches'?[r['switch_number'],'${r['ports_count']??0} منفذ']:table=='custody_cards'?[r['card_number'],r['status']]:[r['asset_number'],r['barcode'],r['location'],r['status']]).where((v)=>v!=null&&v.toString().isNotEmpty).join(' • ');
       return ListTile(
-        onTap:table=='devices'?()=>_showDeviceDetails(r):table=='employees'?()=>_showEmployeeDetails(r):null,
+        onTap:table=='devices'?()=>_showDeviceDetails(r):table=='employees'?()=>_showEmployeeDetails(r):table=='phone_directory'?()=>_showPhoneDirectoryDetails(r):null,
         leading:const CircleAvatar(child:Icon(Icons.inventory_2_outlined)),
         title:Text(name.toString()),
         subtitle:detail.isEmpty?null:Text(detail),
