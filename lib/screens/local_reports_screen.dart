@@ -34,6 +34,16 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
     finally{if(mounted)setState(()=>_loading=false);}
   }
   String _v(Object? x)=>x?.toString().trim().isNotEmpty==true?x.toString():'—';
+  String _deviceLabel(Object? id){
+    for(final device in _devices){
+      if(device['id']?.toString()==id?.toString()){
+        final name=_v(device['name']);
+        final number=_v(device['asset_number']);
+        return number=='—'?name:name+' — '+number;
+      }
+    }
+    return 'جهاز غير موجود ('+_v(id)+')';
+  }
   String _typeName(String x)=>switch(x){'handover'=>'تسليم','return'=>'إرجاع','transfer'=>'نقل','replacement'=>'استبدال',_=>x};
   List<String> get _headers=>switch(_type){
     'devices'=>['رقم الأصل','اسم الأصل','الفئة','الرقم التسلسلي','الموقع','الحالة','المستلم'],
@@ -44,7 +54,7 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
     final rows=switch(_type){
       'devices'=>_devices.map((r)=>[_v(r['asset_number']),_v(r['name']),_v(r['category']),_v(r['serial_number']),_v(r['location']),_v(r['status']),_v(r['assigned_employee'])]).toList(),
       'custody'=>_documents.map((r)=>[_v(r['document_number']),_typeName(_v(r['document_type'])),_v(r['employee_from']),_v(r['employee_to']),_v(r['document_date']),_v(r['status']),_v(r['issued_by'])]).toList(),
-      _=>_maintenance.map((r)=>[_v(r['ticket_number']),_v(r['device_id']),_v(r['status']),_v(r['report_date'])]).toList()
+      _=>_maintenance.map((r)=>[_v(r['ticket_number']),_deviceLabel(r['device_id']),_v(r['status']),_v(r['report_date'])]).toList()
     };
     final q=_search.text.trim().toLowerCase();
     return q.isEmpty?rows:rows.where((r)=>r.any((v)=>v.toLowerCase().contains(q))).toList();
@@ -53,8 +63,8 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
   Future<void> _export()async{
     final content='\uFEFF'+_headers.map(_csv).join(',')+'\r\n'+_rows.map((r)=>r.map(_csv).join(',')).join('\r\n');
     try{
-      final path=await FilePicker.saveFile(dialogTitle:'تصدير التقرير المحلي',fileName:'asset_flow_${_type}_report.csv',type:FileType.custom,allowedExtensions:['csv'],bytes:Uint8List.fromList(utf8.encode(content)));
-      if(path!=null&&mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تم حفظ التقرير: $path')));
+      final path=await FilePicker.saveFile(dialogTitle:'تصدير التقرير المحلي',fileName:'asset_flow_'+_type+'_report.csv',type:FileType.custom,allowedExtensions:['csv'],bytes:Uint8List.fromList(utf8.encode(content)));
+      if(path!=null&&mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تم حفظ التقرير: '+path)));
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('فشل التصدير: $e')));}
   }
   Future<void> _exportPrintable() async {
