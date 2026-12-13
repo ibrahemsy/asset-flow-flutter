@@ -551,11 +551,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             leading:const Icon(Icons.phone_outlined),
             title:const Text('رقم الهاتف'),
             subtitle:SelectableText(phone),
-            trailing:IconButton(
-              tooltip:'نسخ رقم الهاتف',
-              icon:const Icon(Icons.copy),
-              onPressed:phone=='—'?null:()=>GenUI.copy(phone),
-            ),
+            trailing:const Icon(Icons.contact_phone_outlined),
           ),
           const Divider(),
           const Text('بيانات إضافية',style:TextStyle(fontWeight:FontWeight.bold)),
@@ -737,7 +733,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     ));
     if(ok==true){
       try{
-        final values=<String,Object?>=table=='phone_directory'
+        final Map<String,Object?> values=table=='phone_directory'
             ? <String,Object?>{
                 'employee_name':fields['employee_name']!.text.trim(),
                 'phone_number':fields['phone_number']!.text.trim(),
