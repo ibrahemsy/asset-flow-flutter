@@ -1,6 +1,4 @@
-# دليل استخدام Asset Flow — نسخة Windows المحلية
-
-> **حزمة Windows الأحدث:** نجح [GitHub Actions #1077](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49100302229) على commit `652a08e2fe129d7a7caf0fce93ffe61e4722f5b6`. Artifact باسم `asset-flow-windows-desktop-x64` حجمه 13,355,580 بايت. يحتوي ZIP الداخلي `asset-flow-windows-x64.zip` على التطبيق ومكتبة SQLite3MC وإضافة Windows secure storage وملفات الترخيص. حجم ZIP الداخلي 13,367,634 بايت، SHA-256: `2383993085491cb9a5cc735150987426b0ca06c3a86cf79412cc8de10b37afe1`. تم تنزيل الأرشيفين وفحصهما. هذا بناء آلي ناجح، وليس بديلاً عن اختبار Windows 11 فعلي.
+> **حزمة Windows الأحدث:** نجح [GitHub Actions #1088](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49103997839) على commit `04bd3eaa9e6c20a2df4bce0c358e4234a06a57a4`. Artifact باسم `asset-flow-windows-desktop-x64` حجمه 13,360,068 بايت، وبصمة SHA-256 للأرشيف الخارجي: `6b7844c75c53ec74283e3d110a88286a23973cbe229e88de552913b08c251d8f`. يحتوي على ZIP الداخلي `asset-flow-windows-x64.zip` وبصمته SHA-256: `a29dc5669452da818d1f3443a5ff24f31dbd72a4ea046f664505739af979e923`. تم تنزيل الأرشيفين وفحص المحتويات؛ يتضمن الملف التنفيذي ومكتبات Flutter وSQLite3MC وملفات التراخيص. اجتاز البناء التحليل الساكن واختبارات الوحدة والواجهات وبناء Windows والتغليف ورفع الحزمة. هذا تحقق آلي، وليس بديلاً عن اختبار Windows 11 فعلي.
 
 > هذا الدليل يخص فرع `feature/local-sqlite-encryption-integration` ونسخة Windows المبنية من commit الموضح أعلاه.
 >
@@ -15,7 +13,7 @@
 
 ## 2. التثبيت والتشغيل
 
-1. نزّل ملف `asset-flow-windows-x64.zip` من Artifact المرفق بتشغيل GitHub Actions #1073 على الفرع `feature/local-sqlite-encryption-integration`.
+1. نزّل ملف `asset-flow-windows-x64.zip` من Artifact المرفق بتشغيل GitHub Actions #1088 على الفرع `feature/local-sqlite-encryption-integration`.
 2. انقر بزر الفأرة الأيمن واختر استخراج الكل.
 3. افتح المجلد الناتج.
 4. شغّل `asset_flow_flutter.exe`.
@@ -123,7 +121,7 @@
 
 ### استبدال جهاز
 
-اختر **استبدال جهاز**، وحدد الجهاز القديم المرتبط بالموظف والجهاز البديل المتاح، وأدخل الملاحظات ثم نفّذ الاستبدال.
+اختر **استبدال جهاز**، وحدد الجهاز القديم المرتبط بالموظف والجهاز البديل المتاح، وأدخل حالة الجهاز القديم، وملحقاته المُعادة، وملحقات الجهاز البديل المُسلّمة، والملاحظات ثم نفّذ الاستبدال. يسجل المحضر ملحقات الجهازين كلٌّ على حدة.
 
 ### عرض المحضر وطباعته
 
