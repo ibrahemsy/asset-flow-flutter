@@ -406,7 +406,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     };
     final form = GlobalKey<FormState>();
     final ok = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-      title:Text(row == null ? 'إضافة سجل' : 'تعديل سجل'),
+      title:Text(table == 'employees' ? (row == null ? 'إضافة موظف' : 'تعديل بيانات الموظف') : (row == null ? 'إضافة سجل' : 'تعديل سجل')),
       content:SizedBox(
         width:460,
         child:Form(
@@ -450,7 +450,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       try{
         final values=<String,Object?>{for(final e in fields.entries)e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),'data_json':jsonEncode({'origin':'windows_local'})};
         await _repo.save(table,id:row?['id']?.toString()??_uuid.v4(),actorId:widget.user.id,actorUsername:widget.user.username,values:values);
-        _msg('تم حفظ السجل محلياً.');await _reload();
+        _msg(table == 'employees' ? 'تم حفظ بيانات الموظف محلياً.' : 'تم حفظ السجل محلياً.');await _reload();
       }catch(e){_msg('تعذر الحفظ: $e');}
     }
     for(final controller in fields.values){controller.dispose();}
