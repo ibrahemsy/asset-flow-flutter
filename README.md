@@ -1,5 +1,13 @@
 # نظام إدارة الأصول والعهدة — Asset Flow
 
+## أحدث حزمة Windows متحققة — CI #1029
+- نتيجة GitHub Actions: **success** على commit `4c9aeee5c47c0aa5b07e63f9f63c0d8fbb4b2217`.
+- شملت النتيجة التحليل الساكن والاختبارات وبناء Windows Release وتجهيز ZIP ورفعه.
+- [سجل البناء 1029](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49029709150).
+- اسم Artifact: `asset-flow-windows-desktop-x64`، حجم ملف Artifact الخارجي 12,982,137 بايت.
+- SHA-256 لحزمة التطبيق الداخلية `asset-flow-windows-x64.zip`: `b65e7204816f33d585f481e6ad5f5899f39156db5eef532216aac04e543d0be6`.
+- تنتهي صلاحية Artifact في 2027-03-12. نجاح CI لا يغني عن اختبار القبول على جهاز Windows 11 فعلي.
+
 تطبيق Flutter لإدارة الأصول والعهدة محلياً باستخدام SQLite، مع حزم Windows x64 وAndroid يتم بناؤها عبر GitHub Actions.
 
 ## التشغيل المحلي والخصوصية
