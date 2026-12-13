@@ -51,3 +51,14 @@
 - [x] تم رفع Android APK بحجم 36,231,450 بايت؛ SHA-256: `36bf37bb62d5ce0a9e90bcb7eb39282888e2fb3de5895a302056f5977ad73533`.
 - [ ] تبقى اختبارات القبول الفعلية، وتشفير قاعدة البيانات والمرفقات التشغيلية، وإصدار توزيع دائم خارج فترة صلاحية Artifacts.
 - رابط التشغيل والحزم: https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49025238085
+
+
+## تحقق Windows الأحدث — CI #1032
+- [x] نجح إعداد Flutter وإنشاء Windows scaffolding وتنزيل الاعتماديات.
+- [x] نجح التحليل الساكن واختبارات الوحدة والواجهات.
+- [x] نجح بناء Windows Release obfuscated وإزالة ملفات الرموز وتجميع ZIP ورفع Artifact.
+- [x] تم تنزيل الحزمة وفحص ZIP: لا توجد أخطاء CRC، وتحتوي 13 مدخلاً بينها `asset_flow_flutter.exe` و`flutter_windows.dll` و`sqlite3.dll`.
+- [x] الحزمة الداخلية: 12,992,620 بايت، SHA-256: `91c36c7cc57f3ac8b9b29303ec18a9b8d2c6b6d1d60c6f30d6242b7a3e820860`.
+- [x] [سجل CI #1032](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49052520436)، commit `fd71e698022720f8359ccf04570e34bcee8a3ce9`.
+- [ ] تشغيل واختبار التطبيق على جهاز Windows 11 فعلي؛ لا يمكن استنتاج ذلك من CI.
+- [ ] تشفير قاعدة SQLite والمرفقات الحية مع ترحيل crash-safe وتوافق النسخ الاحتياطي والاستعادة.
