@@ -521,10 +521,51 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     final fullName=employee['full_name']?.toString()??'';
     final assigned=_devices.where((device)=>
       device['assigned_employee']?.toString().trim()==fullName.trim()).toList();
+    final employeeMovements=_moves.where((movement) {
+      try {
+        final decoded=jsonDecode(movement['data_json']?.toString()??'{}');
+        if(decoded is! Map) return false;
+        final data=Map<String,dynamic>.from(decoded);
+        return [data['employee'],data['from'],data['to']]
+          .any((name)=>name?.toString().trim()==fullName.trim());
+      } catch (_) {
+        return false;
+      }
+    }).toList();
+    const movementLabels=<String,String>{
+      'handover':'تسليم عهدة',
+      'return':'إرجاع عهدة',
+      'transfer':'نقل عهدة',
+      'replacement_return':'إرجاع جهاز مستبدل',
+      'replacement_handover':'تسليم جهاز بديل',
+    };
     String value(Object? v)=>v?.toString().trim().isNotEmpty==true?v.toString():'—';
+    String movementSummary(Map<String,Object?> movement) {
+      try {
+        final decoded=jsonDecode(movement['data_json']?.toString()??'{}');
+        if(decoded is! Map) return '';
+        final data=Map<String,dynamic>.from(decoded);
+        final parts=<String>[];
+        final accessories=data['accessories'];
+        if(accessories is List && accessories.isNotEmpty) {
+          parts.add('الملحقات: ${accessories.map((item)=>item.toString()).join('، ')}');
+        } else if(accessories!=null && accessories.toString().trim().isNotEmpty) {
+          parts.add('الملحقات: ${accessories.toString()}');
+        }
+        if(data['condition']!=null && data['condition'].toString().trim().isNotEmpty) {
+          parts.add('الحالة: ${data['condition']}');
+        }
+        if(data['from']!=null || data['to']!=null) {
+          parts.add('من: ${value(data['from'])} ← إلى: ${value(data['to'])}');
+        }
+        return parts.join(' • ');
+      } catch (_) {
+        return '';
+      }
+    }
     await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
       title:Text('ملف الموظف — $fullName'),
-      content:SizedBox(width:560,child:SingleChildScrollView(child:Column(
+      content:SizedBox(width:620,child:SingleChildScrollView(child:Column(
         crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,
         children:[
           for(final entry in <String,String>{
@@ -546,6 +587,27 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
               subtitle:Text('رقم الأصل: ${value(device['asset_number'])} • تسلسلي: ${value(device['serial_number'])}'),
               onTap:()=>_showDeviceDetails(device),
             ),
+          const Divider(),
+          Text('سجل حركات العهدة (${employeeMovements.length})',style:Theme.of(context).textTheme.titleMedium),
+          if(employeeMovements.isEmpty)
+            const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد حركات عهدة مسجلة لهذا الموظف.')),
+          for(final movement in employeeMovements)
+            Builder(builder:(context) {
+              final type=movement['type']?.toString()??'';
+              final device=_devices.where((item)=>item['id']?.toString()==movement['device_id']?.toString()).firstOrNull;
+              final summary=movementSummary(movement);
+              return ListTile(
+                leading:const Icon(Icons.swap_horiz),
+                title:Text(movementLabels[type]??(type.isEmpty?'حركة عهدة':type)),
+                subtitle:Text([
+                  'التاريخ: ${value(movement['date'])}',
+                  'رقم المحضر: ${value(movement['reference_number'])}',
+                  'الأصل: ${device==null?value(movement['device_id']):'${value(device['name'])} — ${value(device['asset_number'])}'}',
+                  if(summary.isNotEmpty) summary,
+                ].join(' • ')),
+                isThreeLine:true,
+              );
+            }),
         ],
       ))),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))],
