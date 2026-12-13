@@ -42,33 +42,83 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
     final password = TextEditingController();
     final confirmation = TextEditingController();
     var role = 'technician';
+    final formKey = GlobalKey<FormState>();
     final accepted = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('إضافة مستخدم محلي'),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(controller: name, autofocus: true, decoration: const InputDecoration(labelText: 'الاسم الكامل')),
-              TextField(controller: username, decoration: const InputDecoration(labelText: 'اسم المستخدم')),
-              TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة المرور (10 محارف على الأقل)')),
-              TextField(controller: confirmation, obscureText: true, decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور')),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                value: role,
-                decoration: const InputDecoration(labelText: 'الصلاحية'),
-                items: const [
-                  DropdownMenuItem(value: 'director', child: Text('مدير النظام')),
-                  DropdownMenuItem(value: 'technician', child: Text('فني')),
-                  DropdownMenuItem(value: 'viewer', child: Text('مشاهدة فقط')),
-                ],
-                onChanged: (value) => setDialogState(() => role = value ?? 'technician'),
+          content: SizedBox(
+            width: 460,
+            child: SingleChildScrollView(
+              child: Form(
+                key: formKey,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  TextFormField(
+                    controller: name,
+                    autofocus: true,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'الاسم الكامل'),
+                    validator: (value) => (value?.trim().length ?? 0) < 2
+                        ? 'أدخل الاسم الكامل (محرفان على الأقل).'
+                        : null,
+                  ),
+                  TextFormField(
+                    controller: username,
+                    textInputAction: TextInputAction.next,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: const InputDecoration(labelText: 'اسم المستخدم'),
+                    validator: (value) {
+                      final v = value?.trim() ?? '';
+                      if (v.length < 3 || v.length > 40 ||
+                          RegExp(r'[^a-zA-Z0-9_.-]').hasMatch(v)) {
+                        return '3–40 محرفاً: أحرف إنجليزية وأرقام و . _ - فقط.';
+                      }
+                      return null;
+                    },
+                  ),
+                  TextFormField(
+                    controller: password,
+                    obscureText: true,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'كلمة المرور (10 محارف على الأقل)'),
+                    validator: (value) => (value?.length ?? 0) < 10
+                        ? 'كلمة المرور يجب ألا تقل عن 10 محارف.'
+                        : null,
+                  ),
+                  TextFormField(
+                    controller: confirmation,
+                    obscureText: true,
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) {
+                      if (formKey.currentState?.validate() ?? false) {
+                        Navigator.pop(context, true);
+                      }
+                    },
+                    decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور'),
+                    validator: (value) => value != password.text
+                        ? 'تأكيد كلمة المرور غير مطابق.'
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: role,
+                    decoration: const InputDecoration(labelText: 'الصلاحية'),
+                    items: const [
+                      DropdownMenuItem(value: 'director', child: Text('مدير النظام')),
+                      DropdownMenuItem(value: 'technician', child: Text('فني')),
+                      DropdownMenuItem(value: 'viewer', child: Text('مشاهدة فقط')),
+                    ],
+                    onChanged: (value) => setDialogState(() => role = value ?? 'technician'),
+                  ),
+                ]),
               ),
-            ]),
+            ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('إنشاء')),
+            FilledButton(onPressed: () { if (formKey.currentState?.validate() ?? false) Navigator.pop(context, true); }, child: const Text('إنشاء')),
           ],
         ),
       ),
