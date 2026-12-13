@@ -192,8 +192,16 @@ class LocalAttachmentService {
     if (!await file.exists()) {
       throw const FileSystemException('ملف المرفق غير موجود.');
     }
-    final stored = await file.readAsBytes();
     final key = await _readEncryptionKeyIfEnabled();
+    if (key != null) {
+      await _ensureEncrypted(
+        file,
+        key,
+        expectedSize: attachment.sizeBytes,
+        expectedSha256: attachment.sha256,
+      );
+    }
+    final stored = await file.readAsBytes();
     final clear = LocalAttachmentCrypto.isEncrypted(stored)
         ? await LocalAttachmentCrypto.decrypt(
             stored,
