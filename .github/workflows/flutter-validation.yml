@@ -2,7 +2,7 @@ name: Local Windows validation
 
 on:
   push:
-    branches: [feature/local-only-sqlite]
+    branches: [feature/local-only-sqlite, feature/local-sqlite-encryption-integration]
   pull_request:
     branches: [main]
   workflow_dispatch:
