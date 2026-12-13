@@ -144,7 +144,6 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     const deviceFields=<String,String>{
       'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود',
       'serial_number':'الرقم التسلسلي','category':'الفئة','location':'الموقع / الطابق',
-      'assigned_employee':'الموظف المستلم','status':'الحالة',
     };
     Map<String,String> labelsFor(String table)=>table=='devices'?deviceFields:_fieldsFor(table);
     String table='devices';
@@ -203,6 +202,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         final values=<String,Object?>{
           for(final e in fields.entries)
             e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
+          if(table=='devices')'status':'متاح',
           'data_json':jsonEncode({'origin':'viewer_approval_request'}),
         };
         await _approvals.submit(
@@ -230,8 +230,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     final labels=table=='devices'
         ? const <String,String>{
             'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود',
-            'serial_number':'الرقم التسلسلي','category':'الفئة','status':'الحالة',
-            'location':'الموقع / الطابق','assigned_employee':'الموظف المستلم',
+            'serial_number':'الرقم التسلسلي','category':'الفئة',
+            'location':'الموقع / الطابق',
           }
         : _fieldsFor(table);
     if(action=='delete'){
