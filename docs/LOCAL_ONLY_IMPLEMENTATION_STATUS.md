@@ -1,15 +1,14 @@
 # حالة تنفيذ Asset Flow — Local SQLite
 
-## أحدث إصدار Windows تم بناؤه والتحقق منه — CI #1029
-- التاريخ: 2026-12-12.
-- الفرع: `feature/local-only-sqlite`، commit: `4c9aeee5c47c0aa5b07e63f9f63c0d8fbb4b2217`.
-- [GitHub Actions #1029](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49029709150) اكتمل بنتيجة `success`.
-- نجحت خطوات إعداد Flutter وWindows scaffolding وتنزيل الاعتماديات والتحليل الساكن واختبارات الوحدة والواجهات وبناء Windows Release وتجهيز الحزمة ورفعها.
-- Artifact: `asset-flow-windows-desktop-x64`، حجمه 12,982,137 بايت، وتنتهي صلاحيته في 2027-03-12.
-- حزمة التطبيق الداخلية: `asset-flow-windows-x64.zip`، SHA-256: `b65e7204816f33d585f481e6ad5f5899f39156db5eef532216aac04e543d0be6`.
-- يحتوي ZIP على `asset_flow_flutter.exe` ومكتبات Flutter وSQLite اللازمة.
-- هذه أحدث حزمة Windows موثقة. لا يوجد في هذا التشغيل APK Android؛ مسار التحقق الحالي مخصص لـ Windows.
-- ما زالت متطلبات الإنتاج المفتوحة كما هي: تشفير قاعدة SQLite والمرفقات الحية، اختبار فعلي على Windows 11 للوحة المفاتيح العربية والإنجليزية والباركود والطباعة والعمل دون إنترنت، والتحقق من الترحيل والاستعادة. لا تصف النسخة بأنها نهائية إنتاجياً قبل إغلاقها.
+## أحدث مرشح Windows محمي — CI #1076
+- الفرع: `feature/local-sqlite-encryption-integration`، commit: `4fa05142464559f197e0895f69f362aa25c836d6`.
+- [GitHub Actions #1076](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49099607389) اكتمل بنتيجة `success`.
+- نجح التحليل والاختبارات وبناء Windows Release وتجهيز ZIP وتضمين تراخيص SQLite3MC ورفع Artifact.
+- قاعدة SQLite التشغيلية والمرفقات على Windows مشفرة في هذا الفرع؛ ترحيل القواعد القديمة والمرفقات يجري عبر ملفات مرحلية ونسخ رجوع وفحوص سلامة.
+- Artifact: `asset-flow-windows-desktop-x64`، 13,354,894 بايت، ينتهي في 2027-03-13.
+- ZIP الداخلي: 13,367,002 بايت، SHA-256: `e8e56bbfbb6d11344d63fc0fa8492ba181984d41d9352ca1bc0786359789ca2b`.
+- تم تنزيل ZIP الخارجي والداخلي وفحصهما، والتأكد من وجود EXE وSQLite3MC وWindows secure storage وملفات التراخيص.
+- هذا مرشح اختبار وليس إصداراً إنتاجياً معتمداً؛ لا يزال اختبار Windows 11 الفعلي والاستعادة الميدانية مطلوبين.
 
 ## حدود المنتج
 التطبيق المستهدف يعمل محلياً بالكامل على الجهاز باستخدام Flutter وSQLite، ولا يحتاج أثناء التشغيل إلى Supabase أو Firebase أو API أو خادم سحابي أو اتصال إنترنت. بيانات التشغيل والمرفقات محفوظة محلياً.

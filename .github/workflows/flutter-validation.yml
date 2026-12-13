@@ -78,6 +78,7 @@ jobs:
           Copy-Item "$licenseSource/LICENSE" -Destination $licenseDestination -Force
           Copy-Item "$licenseSource/LICENSE.spdx" -Destination $licenseDestination -Force
           Copy-Item "$licenseSource/THIRD_PARTY_NOTICES.md" -Destination $licenseDestination -Force
+          Copy-Item "$licenseSource/UPSTREAM_VERSION.md" -Destination $licenseDestination -Force
           Copy-Item "$licenseSource/licenses" -Destination $licenseDestination -Recurse -Force
 
       - name: Package Windows application
