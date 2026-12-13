@@ -30,7 +30,11 @@ class LocalBackupService {
   Future<String?> exportDatabase({required String password}) async {
     final db = await _database.database;
     await LocalAttachmentService(database: _database).migrateLegacyAttachments();
-    await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+    final checkpoint = await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+    if (checkpoint.isNotEmpty && checkpoint.first['busy'] is num &&
+        (checkpoint.first['busy'] as num) != 0) {
+      throw StateError('قاعدة البيانات مشغولة؛ تعذر تثبيت سجل WAL قبل النسخ الاحتياطي.');
+    }
     await _database.close();
 
     final root = await getApplicationSupportDirectory();
@@ -241,7 +245,13 @@ class LocalBackupService {
 
       // Checkpoint and close before moving any live database files.
       final currentDb = await _database.database;
-      await currentDb.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+      final restoreCheckpoint =
+          await currentDb.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+      if (restoreCheckpoint.isNotEmpty &&
+          restoreCheckpoint.first['busy'] is num &&
+          (restoreCheckpoint.first['busy'] as num) != 0) {
+        throw StateError('قاعدة البيانات الحالية مشغولة؛ أُلغيت الاستعادة دون استبدال الملفات.');
+      }
       await _database.close();
 
       // Stage only after the current database is closed. Otherwise a lazy
