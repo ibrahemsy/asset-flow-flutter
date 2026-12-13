@@ -135,6 +135,18 @@ void main() {
     expect(await keyStore.readActiveKey(), isNotNull);
   });
 
+  test('preserves an invalid plaintext recovery file instead of trusting it', () async {
+    final recovery = File('$livePath.plaintext-recovery');
+    await recovery.writeAsString('not a sqlite database');
+
+    await expectLater(coordinator().open(livePath), throwsA(isA<StateError>()));
+
+    expect(await recovery.exists(), isTrue);
+    expect(await recovery.readAsString(), 'not a sqlite database');
+    expect(await File(livePath).exists(), isFalse);
+    expect(await keyStore.readActiveKey(), isNull);
+  });
+
   test('recovers a valid encrypted staging file after interrupted first install', () async {
     final key = await keyStore.stageNewKey();
     final stagingPath = '$livePath.encrypted-staging';
