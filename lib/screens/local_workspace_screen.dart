@@ -561,8 +561,12 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         const VerticalDivider(width:1),
         Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_error!=null?Center(child:Text('خطأ: $_error')):_body(tabs.length)),
       ]),
-      floatingActionButton:_canWrite&&_tab>=1&&_tab<=7&&_tab!=3?FloatingActionButton.extended(
+      floatingActionButton:_canWrite&&((_tab>=1&&_tab<=7&&_tab!=3)||_tab==tabs.length-2)?FloatingActionButton.extended(
         onPressed:(){
+          if(_tab==tabs.length-2){
+            _editGeneric('employees',_fieldsFor('employees'));
+            return;
+          }
           switch(_tab){
             case 1:_editDevice();break;
             case 2:_editGeneric('custody_cards',_fieldsFor('custody_cards'));break;
@@ -572,7 +576,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             case 7:_editGeneric('network_switches',_fieldsFor('network_switches'));break;
           }
         },
-        icon:const Icon(Icons.add),label:const Text('إضافة سجل')):null,
+        icon:const Icon(Icons.add),label:Text(_tab==tabs.length-2?'إضافة موظف':'إضافة سجل')):null,
     ));
   }
   Widget _body(int tabCount) {
