@@ -5,8 +5,6 @@
 > هذا الدليل يخص فرع `feature/local-sqlite-encryption-integration` ونسخة Windows المبنية من commit الموضح أعلاه.
 >
 > التطبيق يعمل محلياً على الكمبيوتر باستخدام Flutter وSQLite. لا يحتاج إلى Firebase أو Supabase أو اتصال بخادم سحابي.
->
-> التطبيق يعمل محلياً على الكمبيوتر باستخدام Flutter وSQLite. لا يحتاج إلى Firebase أو Supabase أو اتصال بخادم سحابي.
 
 ## 1. متطلبات التشغيل
 
