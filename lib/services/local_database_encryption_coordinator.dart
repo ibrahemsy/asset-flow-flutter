@@ -303,7 +303,7 @@ class LocalDatabaseEncryptionCoordinator {
     if (await left.length() != await right.length()) return false;
     final leftDigest = await sha256.bind(left.openRead()).first;
     final rightDigest = await sha256.bind(right.openRead()).first;
-    return leftDigest == rightDigest;
+    return leftDigest.toString() == rightDigest.toString();
   }
 
   Future<void> _cleanupVerifiedRecovery(File recovery, File staging) async {
