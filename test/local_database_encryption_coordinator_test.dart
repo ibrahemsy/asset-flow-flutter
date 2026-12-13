@@ -166,4 +166,56 @@ void main() {
     expect(await keyStore.readActiveKey(), key);
     expect(await File(livePath).exists(), isTrue);
   });
+  test('promotes an imported pending key after opening a restored encrypted database', () async {
+    final original = await coordinator().open(livePath);
+    await original.insert('devices', {'id': 'old-device', 'name': 'Old database'});
+    await original.close();
+    final previousKey = await keyStore.readActiveKey();
+    expect(previousKey, isNotNull);
+
+    const restoredKey = 'ab'.padRight(64, 'c');
+    final restoredPath = '${directory.path}/restored.sqlite3';
+    final restored = await databaseFactory.openDatabase(
+      restoredPath,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onConfigure: (db) async => db.execute("PRAGMA hexkey = '$restoredKey'"),
+        onCreate: createSchema,
+      ),
+    );
+    await restored.insert('devices', {'id': 'restored-device', 'name': 'Restored database'});
+    await restored.close();
+
+    await keyStore.stageRestoredKey(restoredKey);
+    await File(restoredPath).copy(livePath);
+
+    final reopened = await coordinator().open(livePath);
+    final rows = await reopened.query('devices', orderBy: 'id');
+    expect(rows.map((row) => row['id']).toList(), ['device-1', 'restored-device']);
+    await reopened.close();
+
+    expect(await keyStore.readActiveKey(), restoredKey);
+    expect(await keyStore.readPendingKey(), isNull);
+    expect(await keyStore.readActiveKey(), isNot(previousKey));
+  });
+
+  test('keeps the current database and active key when a staged restore key is wrong', () async {
+    final original = await coordinator().open(livePath);
+    await original.insert('devices', {'id': 'keep-device', 'name': 'Keep this record'});
+    await original.close();
+    final activeKey = await keyStore.readActiveKey();
+    expect(activeKey, isNotNull);
+
+    const wrongPendingKey = 'de'.padRight(64, 'f');
+    await keyStore.stageRestoredKey(wrongPendingKey);
+
+    final reopened = await coordinator().open(livePath);
+    final rows = await reopened.query('devices', orderBy: 'id');
+    expect(rows.map((row) => row['id']), contains('keep-device'));
+    await reopened.close();
+
+    expect(await keyStore.readActiveKey(), activeKey);
+    expect(await keyStore.readPendingKey(), isNull);
+  });
+
 }
