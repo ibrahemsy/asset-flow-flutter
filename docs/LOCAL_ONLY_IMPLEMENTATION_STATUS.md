@@ -95,13 +95,14 @@
 - لا تزال نتائج CI على هذا التغيير مطلوبة قبل اعتباره معتمداً.
 
 
-## أحدث بناء Windows — CI #1032 (2026-12-13)
+## أحدث بناء Windows — CI #1036 (2026-12-13)
 - الفرع: `feature/local-only-sqlite`.
-- commit: `fd71e698022720f8359ccf04570e34bcee8a3ce9`.
-- [GitHub Actions #1032](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49052520436) اكتمل بنتيجة `success`.
-- نجحت جميع المراحل: إعداد Flutter، إنشاء Windows scaffolding، تنزيل الاعتماديات، التحليل الساكن، اختبارات الوحدة والواجهات، بناء Windows Release obfuscated، إزالة ملفات الرموز، إنشاء ZIP ورفعها.
-- Artifact: `asset-flow-windows-desktop-x64`، الحجم 12,982,127 بايت، وينتهي في 2027-03-13.
-- تم تنزيل الأرشيف وفحصه محلياً: ZIP سليم، 13 مدخلاً، ويحتوي `asset_flow_flutter.exe` و`flutter_windows.dll` و`sqlite3.dll` وملفات Flutter المطلوبة.
-- حزمة التطبيق الداخلية: `asset-flow-windows-x64.zip`، الحجم 12,992,620 بايت، SHA-256: `91c36c7cc57f3ac8b9b29303ec18a9b8d2c6b6d1d60c6f30d6242b7a3e820860`.
-- نجاح هذا البناء يثبت صلاحية البناء الآلي والاختبارات المضمنة، ولا يثبت اختبار تشغيل Windows 11 فعلياً.
+- رأس الفرع/commit: `e4d6bf466e8845a48485764d9c31bafe6c2ec74d`.
+- [GitHub Actions #1036](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49053295831) اكتمل بنتيجة `success`.
+- نجحت جميع خطوات Windows: إعداد Flutter، إنشاء Windows scaffolding، تنزيل الاعتماديات، التحليل الساكن، اختبارات الوحدة والواجهات، بناء Windows Release obfuscated، إزالة ملفات الرموز، إنشاء ZIP ورفع Artifact.
+- Artifact: `asset-flow-windows-desktop-x64`، الحجم 12,982,132 بايت، وينتهي في 2027-03-13.
+- تم تنزيل الأرشيف وفحصه: ZIP الخارجي سليم، والحزمة الداخلية `asset-flow-windows-x64.zip` سليمة أيضاً ولا توجد أخطاء CRC.
+- حجم الحزمة الداخلية 12,992,620 بايت، SHA-256: `54f3e2da96c68e3b6d435cb2464fce8caf31b5f1ec8bb3191392ed3ca29a8323`.
+- تحتوي الحزمة الداخلية على `asset_flow_flutter.exe` و`flutter_windows.dll` و`sqlite3.dll` وملفات Flutter المطلوبة.
+- نجاح هذا البناء يثبت صلاحية البناء الآلي والاختبارات المضمنة فقط، ولا يثبت اختبار تشغيل Windows 11 فعلياً.
 - ما زال تشفير قاعدة SQLite والمرفقات التشغيلية غير مفعّل؛ تجربة SQLite3MC على الفرع التجريبي ليست تشفيراً تشغيلياً ولا يجوز دمجها دون منسق ترحيل crash-safe وتوافق النسخ الاحتياطي والاستعادة.
