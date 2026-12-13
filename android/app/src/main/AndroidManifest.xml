@@ -7,7 +7,8 @@
         android:dataExtractionRules="@xml/local_data_extraction_rules"
         android:label="نظام إدارة الأصول والعهدة"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false">
         <activity
             android:name=".MainActivity"
             android:exported="true"
