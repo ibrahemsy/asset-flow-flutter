@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'local_database_key_store.dart';
@@ -189,7 +190,32 @@ class LocalDatabaseEncryptionCoordinator {
     File staging,
     File recovery,
   ) async {
-    if (await live.exists()) return;
+    if (await live.exists()) {
+      final candidates = await _keyStore.readKeyCandidatesForOpen();
+      for (final candidate in candidates) {
+        if (await _validateDatabase(live.path, candidate)) return;
+      }
+
+      final pending = await _keyStore.readPendingKey();
+      if (pending != null && await staging.exists() &&
+          await _validateDatabase(staging.path, pending)) {
+        final failed = File('${live.path}.failed-recovery');
+        if (await failed.exists()) await failed.delete();
+        await live.rename(failed.path);
+        await staging.rename(live.path);
+        return;
+      }
+
+      if (await recovery.exists() && await _validateDatabase(recovery.path, null)) {
+        final failed = File('${live.path}.failed-recovery');
+        if (await failed.exists()) await failed.delete();
+        await live.rename(failed.path);
+        await recovery.rename(live.path);
+        await _keyStore.clearAllKeys();
+        return;
+      }
+      return;
+    }
 
     if (await staging.exists()) {
       final pending = await _keyStore.readPendingKey();
@@ -200,8 +226,8 @@ class LocalDatabaseEncryptionCoordinator {
     }
 
     if (await recovery.exists()) {
-      if (await live.exists()) await live.delete();
       await recovery.rename(live.path);
+      await _keyStore.clearAllKeys();
       return;
     }
 
@@ -275,13 +301,9 @@ class LocalDatabaseEncryptionCoordinator {
 
   Future<bool> _sameFileContents(File left, File right) async {
     if (await left.length() != await right.length()) return false;
-    final a = await left.readAsBytes();
-    final b = await right.readAsBytes();
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
+    final leftDigest = await sha256.bind(left.openRead()).first;
+    final rightDigest = await sha256.bind(right.openRead()).first;
+    return leftDigest == rightDigest;
   }
 
   Future<void> _cleanupVerifiedRecovery(File recovery, File staging) async {
