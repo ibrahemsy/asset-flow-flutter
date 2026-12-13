@@ -10,14 +10,14 @@
 - فرع التشفير منفصل عن `feature/local-only-sqlite` داخل طلب السحب Draft رقم #10، ولم يُدمج بعد.
 
 ## آخر بناء مثبت
-- آخر بناء Windows مكتمل بنجاح ومتاح كـ Artifact: GitHub Actions #1116.
-- commit المبني: `fa81d964871368145b69fd9756b15bee6cffb7bd`.
-- الرابط: https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49112405954
-- اجتازت الوظيفة `windows-local` إعداد Flutter، التحليل الساكن، اختبارات الوحدة والواجهات، بناء Windows Release x64، إزالة ملفات الرموز، تضمين تراخيص SQLite3MC، وتجميع ZIP ورفعه.
-- Artifact: `asset-flow-windows-desktop-x64`، حجمه 13,375,445 بايت، صالح حتى 2027-03-13.
-- SHA-256 الذي أبلغت به بيانات Artifact الخارجي: `092f4cae7e54a3001b6164f24456e3859c155a1f0186cf8ace11e0f7e529814d`.
-- ZIP الداخلي: `asset-flow-windows-x64.zip`، حجمه 13,387,929 بايت، SHA-256: `7a55bab4517b3c6f3da3f6fb52ff73643bf6a9c7a8386be85d4a19f8fc4e92d8`.
-- تم فحص الأرشيف والتأكد من وجود `asset_flow_flutter.exe` و`sqlite3mc.dll` وملفات تراخيص SQLite3MC.
+- آخر بناء Windows مكتمل بنجاح ومتاح كـ Artifact: GitHub Actions #1122.
+- commit المبني: `1c6ab4899e8b426370c6b842dda23512afb928cd`.
+- الرابط: https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49114878750
+- اجتازت الوظيفة `windows-local` إعداد Flutter، التحليل الساكن، اختبارات الوحدة والواجهات، بناء Windows Release x64 مع obfuscation، إزالة ملفات الرموز، تضمين تراخيص SQLite3MC، وتجميع ZIP ورفعه.
+- Artifact: `asset-flow-windows-desktop-x64`، حجمه 13,375,498 بايت، صالح حتى 2027-03-13.
+- SHA-256 المعلن للأرشيف الخارجي من GitHub: `f8e49236b59a2949086794485c0e2626e487543e1c11491058e75b4ab0bbd67`.
+- الحزمة التي تم تنزيلها وفحصها مباشرة: `asset-flow-windows-x64.zip`، حجمها 13,375,498 بايت، SHA-256 المحلي: `5079ef2856c2e57b9928cc132515067de4be66f7b1e61c8aa9e2729c22cc2f64`.
+- اجتاز ZIP فحص سلامة الأرشيف، ويحتوي `asset_flow_flutter.exe` و`flutter_windows.dll` و`sqlite3mc.dll` وإشعارات التراخيص.
 - Artifact مؤقت الصلاحية؛ لم ينشأ GitHub Release دائم ولا مثبت MSI.
 
 ## تغييرات وظيفية موثقة في رأس البناء
