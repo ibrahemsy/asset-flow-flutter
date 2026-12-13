@@ -681,9 +681,9 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         trailing:(editable&&(_canWrite||widget.user.role=='viewer'))||(table=='pending_requests'&&_admin&&r['status']=='pending')?PopupMenuButton<String>(onSelected:(v)async{
           if(v=='edit_request')_requestRecordAction(table,r,'upsert');
           if(v=='delete_request')_requestRecordAction(table,r,'delete');
-          if(v=='edit'){if(table=='devices')_editDevice(r);else _editGeneric(table,_fieldsFor(table),r);}
-          if(v=='delete'){if(table=='devices')_deleteDevice(r);else _deleteGeneric(table,r);}
-          if(v=='attach'&&table=='devices'){
+          if(v=='edit'&&_canWrite){if(table=='devices')_editDevice(r);else _editGeneric(table,_fieldsFor(table),r);}
+          if(v=='delete'&&_canWrite){if(table=='devices')_deleteDevice(r);else _deleteGeneric(table,r);}
+          if(v=='attach'&&table=='devices'&&_canWrite){
             try{final added=await _attachments.addFiles(entityType:'device',entityId:r['id'].toString());_msg('تمت إضافة ${added.length} مرفق.');}
             catch(e){_msg('تعذرت إضافة المرفق: $e');}
           }
@@ -714,7 +714,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
               _msg(v=='approve'?'تم اعتماد الطلب وتنفيذ التعديل محلياً.':'تم رفض الطلب.');await _reload();
             }catch(e){_msg('تعذرت مراجعة الطلب: $e');}
           }
-          if(v=='view_attach'&&table=='devices'){
+          if(v=='view_attach'&&table=='devices'&&_canWrite){
             try{final items=await _attachments.list(entityType:'device',entityId:r['id'].toString());if(!mounted)return;showDialog(context:context,builder:(ctx)=>AlertDialog(title:const Text('مرفقات الأصل'),content:SizedBox(width:420,child:items.isEmpty?const Text('لا توجد مرفقات'):Column(mainAxisSize:MainAxisSize.min,children:items.map((a)=>ListTile(title:Text(a.originalName),subtitle:Text('${a.sizeBytes} bytes'),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()async{await _attachments.delete(a.id);if(ctx.mounted)Navigator.pop(ctx);_msg('تم حذف المرفق.');}))).toList())),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]));}
             catch(e){_msg('تعذر عرض المرفقات: $e');}
           }
@@ -723,10 +723,10 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           if(table=='pending_requests'&&_admin&&r['status']=='pending')const PopupMenuItem(value:'reject',child:Text('رفض الطلب')),
           if(table!='pending_requests'&&widget.user.role=='viewer')const PopupMenuItem(value:'edit_request',child:Text('طلب تعديل')),
           if(table!='pending_requests'&&widget.user.role=='viewer')const PopupMenuItem(value:'delete_request',child:Text('طلب حذف')),
-          if(table=='devices')const PopupMenuItem(value:'attach',child:Text('إضافة مرفق')),
-          if(table=='devices')const PopupMenuItem(value:'view_attach',child:Text('عرض المرفقات')),
-          if(table!='pending_requests')const PopupMenuItem(value:'edit',child:Text('تعديل')),
-          if(table!='pending_requests')const PopupMenuItem(value:'delete',child:Text('حذف')),
+          if(table=='devices'&&_canWrite)const PopupMenuItem(value:'attach',child:Text('إضافة مرفق')),
+          if(table=='devices'&&_canWrite)const PopupMenuItem(value:'view_attach',child:Text('عرض المرفقات')),
+          if(table!='pending_requests'&&_canWrite)const PopupMenuItem(value:'edit',child:Text('تعديل')),
+          if(table!='pending_requests'&&_canWrite)const PopupMenuItem(value:'delete',child:Text('حذف')),
         ]):null,
       );
     })),
