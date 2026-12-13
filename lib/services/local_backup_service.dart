@@ -37,10 +37,10 @@ class LocalBackupService {
     archive.addFile(ArchiveFile(_databaseEntry, databaseBytes.length, databaseBytes));
 
     final databaseKey = await _database.readEncryptionKey();
-    if (_database.encryptionEnabled && databaseKey == null) {
-      throw StateError('قاعدة البيانات مشفرة لكن مفتاحها غير متاح؛ أُوقف إنشاء النسخة لحماية إمكانية الاستعادة.');
-    }
-    if (databaseKey != null) {
+    if (_database.encryptionEnabled) {
+      if (databaseKey == null) {
+        throw StateError('قاعدة البيانات مشفرة لكن مفتاحها غير متاح؛ أُوقف إنشاء النسخة لحماية إمكانية الاستعادة.');
+      }
       final keyBytes = utf8.encode(databaseKey);
       archive.addFile(ArchiveFile(_databaseKeyEntry, keyBytes.length, keyBytes));
     }
