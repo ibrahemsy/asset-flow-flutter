@@ -141,7 +141,14 @@ class LocalBackupService {
     final dataDirectory = Directory(p.join(root.path, 'data'));
     await dataDirectory.create(recursive: true);
     final staging = Directory(p.join(dataDirectory.path, 'restore_staging'));
-    if (await staging.exists()) await staging.delete(recursive: true);
+    // Never erase an earlier recovery workspace automatically. It may contain
+    // the only rollback copy after a crash or a partially failed file swap.
+    if (await staging.exists()) {
+      throw StateError(
+        'يوجد مجلد استرداد سابق في: ${staging.path}. '
+        'أوقفنا الاستعادة الجديدة حفاظاً على ملفات الاسترداد؛ لا تحذف المجلد يدوياً.',
+      );
+    }
     await staging.create(recursive: true);
 
     final liveDatabase = File(p.join(dataDirectory.path, 'asset_flow.sqlite3'));
