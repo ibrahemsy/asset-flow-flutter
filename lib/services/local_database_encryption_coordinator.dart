@@ -226,6 +226,15 @@ class LocalDatabaseEncryptionCoordinator {
     }
 
     if (await recovery.exists()) {
+      // A recovery file is not trusted merely because it exists. Verify it
+      // as a complete plaintext SQLite database before restoring it or
+      // discarding the encryption keys.
+      if (!await _validateDatabase(recovery.path, null)) {
+        throw StateError(
+          'ملف الاسترداد موجود لكنه لم يجتز فحص سلامة SQLite. '
+          'تم الاحتفاظ به وبالمفاتيح دون استبدال أي ملف.',
+        );
+      }
       await recovery.rename(live.path);
       await _keyStore.clearAllKeys();
       return;
