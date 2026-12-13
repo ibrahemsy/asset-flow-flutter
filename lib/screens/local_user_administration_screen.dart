@@ -39,6 +39,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
     final username = TextEditingController();
     final name = TextEditingController();
     final password = TextEditingController();
+    final confirmation = TextEditingController();
     var role = 'technician';
     final accepted = await showDialog<bool>(
       context: context,
@@ -50,6 +51,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
               TextField(controller: name, autofocus: true, decoration: const InputDecoration(labelText: 'الاسم الكامل')),
               TextField(controller: username, decoration: const InputDecoration(labelText: 'اسم المستخدم')),
               TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة المرور (10 محارف على الأقل)')),
+              TextField(controller: confirmation, obscureText: true, decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور')),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 value: role,
@@ -71,7 +73,17 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
       ),
     );
     if (accepted != true) {
-      username.dispose(); name.dispose(); password.dispose();
+      username.dispose(); name.dispose(); password.dispose(); confirmation.dispose();
+      return;
+    }
+    if (password.text.length < 10) {
+      _message('كلمة المرور يجب ألا تقل عن 10 محارف.');
+      username.dispose(); name.dispose(); password.dispose(); confirmation.dispose();
+      return;
+    }
+    if (password.text != confirmation.text) {
+      _message('تأكيد كلمة المرور غير مطابق.');
+      username.dispose(); name.dispose(); password.dispose(); confirmation.dispose();
       return;
     }
     try {
@@ -87,7 +99,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
     } catch (error) {
       _message('تعذر إنشاء المستخدم: ' + error.toString());
     } finally {
-      username.dispose(); name.dispose(); password.dispose();
+      username.dispose(); name.dispose(); password.dispose(); confirmation.dispose();
     }
   }
 
