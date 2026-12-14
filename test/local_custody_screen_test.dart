@@ -1,0 +1,179 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:asset_flow_flutter/screens/local_custody_screen.dart';
+import 'package:asset_flow_flutter/services/local_auth_service.dart';
+import 'package:asset_flow_flutter/services/local_custody_service.dart';
+import 'package:asset_flow_flutter/services/local_database.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory temp;
+  late LocalDatabase database;
+  late LocalAuthService auth;
+  late LocalCustodyService custody;
+  late LocalUser director;
+  late LocalUser viewer;
+
+  setUp(() async {
+    temp = await Directory.systemTemp.createTemp('asset_flow_custody_ui_');
+    database = LocalDatabase.forTesting('${temp.path}/custody-ui.sqlite3');
+    auth = LocalAuthService(database: database);
+    custody = LocalCustodyService(database: database);
+    director = await auth.createFirstAdministrator(
+      username: 'ui.director',
+      displayName: 'مدير اختبار الواجهات',
+      password: 'StrongPass123!',
+    );
+    viewer = await auth.createUser(
+      username: 'ui.viewer',
+      displayName: 'مستخدم عرض',
+      password: 'ViewerPass123!',
+      role: 'viewer',
+      actingAdministratorId: director.id,
+    );
+
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    for (final employee in [
+      {'id': 'employee-ahmad', 'employee_number': 'EMP-UI-01', 'full_name': 'أحمد'},
+      {'id': 'employee-sara', 'employee_number': 'EMP-UI-02', 'full_name': 'سارة'},
+    ]) {
+      await db.insert('employees', {
+        ...employee,
+        'department': 'تقنية المعلومات',
+        'job_title': 'موظف',
+        'status': 'active',
+        'data_json': '{}',
+        'created_at': now,
+        'updated_at': now,
+      });
+    }
+    for (final device in [
+      {'id': 'device-1', 'name': 'حاسوب 1', 'asset_number': 'UI-001', 'status': 'متاح', 'assigned_employee': null},
+      {'id': 'device-2', 'name': 'حاسوب 2', 'asset_number': 'UI-002', 'status': 'متاح', 'assigned_employee': null},
+    ]) {
+      await db.insert('devices', {
+        ...device,
+        'barcode': null,
+        'serial_number': null,
+        'category': 'حاسوب',
+        'location': 'المكتب',
+        'data_json': '{}',
+        'created_at': now,
+        'updated_at': now,
+      });
+    }
+  });
+
+  tearDown(() async {
+    await database.close();
+    if (await temp.exists()) await temp.delete(recursive: true);
+  });
+
+  Future<void> openScreen(WidgetTester tester, LocalUser user) async {
+    tester.view.physicalSize = const Size(1400, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(useMaterial3: true),
+      home: LocalCustodyScreen(user: user, service: custody),
+    ));
+    // The screen may keep an indeterminate progress animation alive while
+    // its asynchronous SQLite reload completes. Pump bounded frames instead
+    // of waiting for every animation in the whole tree to become idle.
+    // Wait for the actual screen actions, not just the first spinner frame:
+    // the initial SQLite query can complete after the first scheduled frame.
+    // SQLite FFI performs real asynchronous work; allow it to complete
+    // outside the widget test's fake-async clock before pumping the result.
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    for (var attempt = 0; attempt < 10; attempt++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(
+      find.text('تسليم عهدة').evaluate().isNotEmpty ||
+          find.textContaining('صلاحية عرض المحاضر فقط').evaluate().isNotEmpty,
+      isTrue,
+      reason: 'Custody screen did not finish loading.',
+    );
+    await tester.pump();
+  }
+
+  test('custody service completes multi-device handover, transfer, return and replacement', () async {
+    final handover = await custody.handover(
+      employee: 'أحمد',
+      deviceIds: ['device-1', 'device-2'],
+      actorId: director.id,
+      actorUsername: director.username,
+      accessoriesByDevice: {
+        'device-1': 'شاحن وحقيبة',
+        'device-2': 'فأرة ولوحة مفاتيح',
+      },
+    );
+    expect(handover, startsWith('HND-'));
+    var rows = await custody.devices();
+    expect(rows.firstWhere((d) => d['id'] == 'device-1')['assigned_employee'], 'أحمد');
+    expect(rows.firstWhere((d) => d['id'] == 'device-2')['assigned_employee'], 'أحمد');
+    var documents = await custody.documents();
+    expect(documents, hasLength(1));
+    var items = await custody.documentItems(documents.first['id'].toString());
+    expect(items, hasLength(2));
+    expect(items.firstWhere((i) => i['device_id'] == 'device-1')['accessories'], 'شاحن وحقيبة');
+    expect(items.firstWhere((i) => i['device_id'] == 'device-2')['accessories'], 'فأرة ولوحة مفاتيح');
+
+    await custody.transfer(
+      fromEmployee: 'أحمد',
+      toEmployee: 'سارة',
+      deviceIds: ['device-1'],
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    rows = await custody.devices();
+    expect(rows.firstWhere((d) => d['id'] == 'device-1')['assigned_employee'], 'سارة');
+
+    await custody.returnDevices(
+      employee: 'سارة',
+      deviceIds: ['device-1'],
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    rows = await custody.devices();
+    expect(rows.firstWhere((d) => d['id'] == 'device-1')['assigned_employee'], isNull);
+    expect(rows.firstWhere((d) => d['id'] == 'device-1')['status'], 'متاح');
+
+    await custody.replaceDevice(
+      employee: 'أحمد',
+      oldDeviceId: 'device-2',
+      newDeviceId: 'device-1',
+      actorId: director.id,
+      actorUsername: director.username,
+      oldAccessories: 'ملحقات قديمة',
+      newAccessories: 'ملحقات بديلة',
+    );
+    rows = await custody.devices();
+    expect(rows.firstWhere((d) => d['id'] == 'device-2')['assigned_employee'], isNull);
+    expect(rows.firstWhere((d) => d['id'] == 'device-2')['status'], 'متاح');
+    expect(rows.firstWhere((d) => d['id'] == 'device-1')['assigned_employee'], 'أحمد');
+    documents = await custody.documents();
+    expect(documents, hasLength(4));
+  });
+
+  testWidgets('viewer sees custody records but cannot activate write operations',
+      (tester) async {
+    await openScreen(tester, viewer);
+    expect(find.text('تسليم عهدة'), findsOneWidget);
+    for (final label in ['تسليم عهدة', 'إرجاع أجهزة', 'نقل عهدة', 'استبدال جهاز']) {
+      final button = find.ancestor(
+        of: find.text(label),
+        matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton),
+      ).first;
+      expect((tester.widget(button) as ButtonStyleButton).onPressed, isNull);
+    }
+  });
+
+}

@@ -6,18 +6,19 @@ import '../services/local_auth_service.dart';
 import '../utils/local_custody_document_html.dart';
 
 class LocalCustodyScreen extends StatefulWidget {
-  const LocalCustodyScreen({super.key,required this.user});
+  const LocalCustodyScreen({super.key,required this.user,this.service});
   final LocalUser user;
+  final LocalCustodyService? service;
   @override
   State<LocalCustodyScreen> createState()=>_LocalCustodyScreenState();
 }
 class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
-  final _service=LocalCustodyService();
+  late final LocalCustodyService _service;
   List<Map<String,Object?>> _documents=[];
   bool _loading=true;
   bool get _canOperate=>widget.user.isAdministrator||widget.user.role=='technician';
   @override
-  void initState(){super.initState();_reload();}
+  void initState(){super.initState();_service=widget.service??LocalCustodyService();_reload();}
   Future<void> _reload() async {
     setState(()=>_loading=true);
     try{final rows=await _service.documents();if(mounted)setState(()=>_documents=rows);}
