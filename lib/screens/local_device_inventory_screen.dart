@@ -1,12 +1,15 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../services/device_inventory_service.dart';
 import '../services/local_repository.dart';
+import '../services/local_auth_service.dart';
 
 class LocalDeviceInventoryScreen extends StatefulWidget {
   const LocalDeviceInventoryScreen({super.key, required this.user});
-  final dynamic user;
+  final LocalUser user;
 
   @override
   State<LocalDeviceInventoryScreen> createState() => _LocalDeviceInventoryScreenState();
@@ -25,6 +28,7 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
   String? _programName;
   bool _busy = false;
   String _query = '';
+  bool get _canScan => widget.user.role == 'director' || widget.user.role == 'technician';
 
   @override
   void initState() { super.initState(); _loadDevices(); }
@@ -58,7 +62,24 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
   }
 
   Future<void> _collectPrograms() async {
-    if (_deviceId == null) return;
+    if (_deviceId == null || !_canScan) return;
+    final host = Platform.localHostname;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تأكيد جرد البرامج'),
+        content: Text(
+          'سيتم جمع قائمة البرامج من هذا الكمبيوتر: $host\\n'
+          'الأصل المحدد: ${_devices.firstWhere((d) => d['id']?.toString() == _deviceId)['name']}\\n'
+          'تابع فقط إذا كان الأصل المحدد هو هذا الكمبيوتر نفسه.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('متابعة الجرد')),
+        ],
+      ),
+    );
+    if (accepted != true) return;
     setState(() => _busy = true);
     try {
       final found = await _inventory.installedSoftware();
@@ -154,7 +175,7 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
 
 
   Future<void> _scanFiles() async {
-    if (_deviceId == null) return;
+    if (_deviceId == null || !_canScan) return;
     final rootPath = await FilePicker.platform.getDirectoryPath(
       dialogTitle: 'اختر مجلداً لفهرسة ملفاته',
     );
@@ -164,6 +185,8 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
       builder: (ctx) => AlertDialog(
         title: const Text('تأكيد فهرسة الملفات'),
         content: Text(
+          'الكمبيوتر الجاري فحصه: ${Platform.localHostname}\\n'
+          'الأصل المحدد: ${_devices.firstWhere((d) => d['id']?.toString() == _deviceId)['name']}\\n'
           'سيتم فهرسة أسماء الملفات وامتداداتها وأحجامها ومساراتها داخل:\\n'
           '$rootPath\\n'
           'لن يتم فتح الملفات أو نسخ محتوياتها. الحد الأقصى 20,000 ملف.',
@@ -224,7 +247,9 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('دليل البرامج ووثائقها', style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 6),
-          const Text('قائمة برامج جاهزة، ووثائقها المهمة والنسخة الأساسية وموقع كل ملف على الجهاز.'),
+          const Text('جرد البرامج المسجلة في Windows، مع شرح وظيفتها وربط وثائقها وفهرسة بيانات الملفات في مجلدات تختارها.'),
+          const SizedBox(height: 4),
+          Text('الكمبيوتر الذي ينفذ الفحص: ${Platform.localHostname}', style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 14),
           DropdownButtonFormField<String>(
             value: _deviceId,
@@ -242,7 +267,7 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
           const SizedBox(height: 10),
           Wrap(spacing: 8, children: [
             FilledButton.icon(
-              onPressed: _busy || _deviceId == null ? null : _collectPrograms,
+              onPressed: _busy || _deviceId == null || !_canScan ? null : _collectPrograms,
               icon: const Icon(Icons.refresh),
               label: const Text('تحديث حالة البرامج على الجهاز'),
             ),
@@ -264,7 +289,7 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
           const SizedBox(height: 10),
           if (_section == 'files')
             Align(alignment: Alignment.centerRight, child: FilledButton.icon(
-              onPressed: _busy || _deviceId == null ? null : _scanFiles,
+              onPressed: _busy || _deviceId == null || !_canScan ? null : _scanFiles,
               icon: const Icon(Icons.folder_search_outlined),
               label: const Text('فهرسة مجلد من الجهاز'),
             )),
@@ -315,7 +340,12 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
                       selected: name == _programName,
                       leading: Icon(installed ? Icons.check_circle : Icons.apps, color: installed ? Colors.green : null),
                       title: Text(name),
-                      subtitle: Text(installed ? 'مثبت على الجهاز' : 'غير مثبت / لم يتم التحقق'),
+                      subtitle: Text([
+                        installed ? 'مثبت على الجهاز' : 'غير مثبت ضمن القائمة المرجعية',
+                        if ((p['publisher'] ?? '').toString().isNotEmpty) p['publisher'],
+                        if ((p['version'] ?? '').toString().isNotEmpty) 'الإصدار ${p['version']}',
+                        (p['purpose'] ?? 'الغرض غير محدد').toString(),
+                      ].join(' • ')),
                       onTap: () => _selectProgram(name),
                     );
                   },
