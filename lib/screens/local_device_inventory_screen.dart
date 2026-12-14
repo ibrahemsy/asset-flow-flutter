@@ -2,12 +2,11 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../services/device_inventory_service.dart';
-import '../services/local_auth_service.dart';
 import '../services/local_repository.dart';
 
 class LocalDeviceInventoryScreen extends StatefulWidget {
   const LocalDeviceInventoryScreen({super.key, required this.user});
-  final LocalUser user;
+  final dynamic user;
 
   @override
   State<LocalDeviceInventoryScreen> createState() => _LocalDeviceInventoryScreenState();
@@ -18,12 +17,12 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
   final _repo = LocalRepository();
   final _search = TextEditingController();
   List<Map<String, Object?>> _devices = [];
-  List<Map<String, Object?>> _software = [];
-  List<Map<String, Object?>> _files = [];
+  List<Map<String, Object?>> _programs = [];
+  List<Map<String, Object?>> _documents = [];
   String? _deviceId;
+  String? _programName;
   bool _busy = false;
   String _query = '';
-  String _section = 'software';
 
   @override
   void initState() { super.initState(); _loadDevices(); }
@@ -42,91 +41,130 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
 
   Future<void> _selectDevice(Map<String, Object?> device) async {
     final id = device['id'].toString();
-    final software = await _inventory.softwareFor(id);
-    final files = await _inventory.filesFor(id);
+    final programs = await _inventory.softwareFor(id);
     if (!mounted) return;
     setState(() {
       _deviceId = id;
-      _software = software;
-      _files = files;
+      _programs = programs;
+      _programName = null;
+      _documents = [];
       _query = '';
       _search.clear();
     });
   }
 
-  Future<void> _collectSoftware() async {
+  Future<void> _collectPrograms() async {
     if (_deviceId == null) return;
     setState(() => _busy = true);
     try {
       final found = await _inventory.installedSoftware();
-      final count = await _inventory.saveSoftware(deviceId: _deviceId!, items: found);
+      await _inventory.saveSoftware(deviceId: _deviceId!, items: found);
       final refreshed = await _inventory.softwareFor(_deviceId!);
       if (!mounted) return;
-      setState(() { _software = refreshed; _section = 'software'; });
-      _message('تم تسجيل $count برنامجاً من سجل البرامج المثبتة في Windows.');
-    } catch (e) { _message('تعذر جمع البرامج: $e'); }
+      setState(() { _programs = refreshed; _programName = null; _documents = []; });
+      final installed = found.where((p) => p['installed'] == true).length;
+      _message('تم تحديث القائمة الجاهزة. البرامج المكتشفة على الجهاز: $installed من ${found.length}.');
+    } catch (e) { _message('تعذر فحص البرامج: $e'); }
     finally { if (mounted) setState(() => _busy = false); }
   }
 
-  Future<void> _scanFiles() async {
-    if (_deviceId == null) return;
-    final selected = await FilePicker.platform.getDirectoryPath(dialogTitle: 'اختر مجلداً لفهرسة ملفاته');
-    if (selected == null || selected.isEmpty) return;
-    final approved = await showDialog<bool>(
+  Future<void> _selectProgram(String name) async {
+    final docs = await _inventory.documentsFor(_deviceId!, name);
+    if (!mounted) return;
+    setState(() { _programName = name; _documents = docs; });
+  }
+
+  Future<void> _addDocument() async {
+    if (_deviceId == null || _programName == null) return;
+    final picked = await FilePicker.platform.pickFiles(
+      dialogTitle: 'اختر الوثيقة المرتبطة بـ $_programName',
+      type: FileType.any,
+      allowMultiple: false,
+    );
+    if (picked == null || picked.files.isEmpty) return;
+    final path = picked.files.single.path;
+    if (path == null || path.isEmpty) {
+      _message('تعذر الحصول على مسار الملف.');
+      return;
+    }
+    final nameController = TextEditingController(text: picked.files.single.name);
+    final descriptionController = TextEditingController();
+    var primary = _documents.isEmpty;
+    final save = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('تأكيد فهرسة الملفات'),
-        content: Text('سيتم فهرسة أسماء الملفات وامتداداتها وأحجامها ومساراتها داخل:\n$selected\nلن يتم فتح الملفات أو نسخ محتوياتها. الحد الأقصى 20,000 ملف لكل عملية.'),
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialogState) => AlertDialog(
+        title: const Text('إضافة وثيقة للبرنامج'),
+        content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: nameController, decoration: const InputDecoration(labelText: 'اسم الملف أو الوثيقة')),
+            const SizedBox(height: 10),
+            TextField(controller: descriptionController, maxLines: 3,
+              decoration: const InputDecoration(labelText: 'ما المعلومات المهمة التي تحتويها؟', hintText: 'مثال: ملف قوالب المراسلات الرسمية وإعدادات الطباعة')),
+            const SizedBox(height: 8),
+            SelectableText(path, textDirection: TextDirection.ltr),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: primary,
+              onChanged: (v) => setDialogState(() => primary = v ?? false),
+              title: const Text('هذه هي النسخة الأساسية المعتمدة'),
+            ),
+          ],
+        ))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('بدء الفهرسة')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
         ],
-      ),
+      )),
     );
-    if (approved != true) return;
-    setState(() => _busy = true);
-    try {
-      final count = await _inventory.scanFolder(deviceId: _deviceId!, rootPath: selected);
-      final refreshed = await _inventory.filesFor(_deviceId!);
-      if (!mounted) return;
-      setState(() { _files = refreshed; _section = 'files'; });
-      _message('اكتملت فهرسة $count ملفاً. لم يتم نسخ أي ملف.');
-    } catch (e) { _message('تعذرت فهرسة المجلد: $e'); }
-    finally { if (mounted) setState(() => _busy = false); }
+    if (save == true && nameController.text.trim().isNotEmpty) {
+      await _inventory.saveDocument(
+        deviceId: _deviceId!,
+        softwareName: _programName!,
+        documentName: nameController.text.trim(),
+        filePath: path,
+        description: descriptionController.text.trim().isEmpty ? null : descriptionController.text.trim(),
+        isPrimary: primary,
+      );
+      await _selectProgram(_programName!);
+      _message('تم تسجيل الوثيقة وموقعها محلياً.');
+    }
+    nameController.dispose();
+    descriptionController.dispose();
   }
 
-  Future<void> _refresh() async {
-    if (_deviceId == null) return;
-    final software = await _inventory.softwareFor(_deviceId!);
-    final files = await _inventory.filesFor(_deviceId!, query: _query);
-    if (mounted) setState(() { _software = software; _files = files; });
+  Future<void> _deleteDocument(Map<String, Object?> row) async {
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('حذف سجل الوثيقة؟'),
+      content: const Text('سيُحذف سجلها من الدليل فقط، ولن يُحذف الملف الأصلي من الجهاز.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف السجل')),
+      ],
+    ));
+    if (ok == true) {
+      await _inventory.deleteDocument(row['id'].toString());
+      await _selectProgram(_programName!);
+    }
   }
 
   void _message(String value) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   }
 
-  String _size(Object? raw) {
-    final bytes = (raw as num?)?.toInt() ?? 0;
-    if (bytes < 1024) return '$bytes بايت';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} كيلوبايت';
-    if (bytes < 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} ميغابايت';
-    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} غيغابايت';
-  }
-
   @override
   Widget build(BuildContext context) {
-    final visibleFiles = _query.isEmpty ? _files : _files.where((f) =>
-      ['file_name', 'full_path', 'extension'].any((k) => (f[k] ?? '').toString().toLowerCase().contains(_query.toLowerCase()))
-    ).toList();
+    final filtered = _programs.where((p) =>
+      (p['name'] ?? '').toString().toLowerCase().contains(_query.toLowerCase())).toList();
+    final selectedDevice = _devices.where((d) => d['id']?.toString() == _deviceId);
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('برامج وملفات الأجهزة', style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 8),
-          const Text('جرد محلي اختياري للبرامج المثبتة وفهرسة بيانات الملفات دون نسخ محتوياتها.'),
+          Text('دليل البرامج ووثائقها', style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 6),
+          const Text('قائمة برامج جاهزة، ووثائقها المهمة والنسخة الأساسية وموقع كل ملف على الجهاز.'),
           const SizedBox(height: 14),
           DropdownButtonFormField<String>(
             value: _deviceId,
@@ -136,79 +174,85 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
               child: Text('${d['name']} • ${d['asset_number'] ?? d['id']}'),
             )).toList(),
             onChanged: (id) {
-              final device = _devices.where((d) => d['id']?.toString() == id).firstOrNull;
-              if (device != null) _selectDevice(device);
+              for (final device in _devices) {
+                if (device['id']?.toString() == id) { _selectDevice(device); break; }
+              }
             },
           ),
-          const SizedBox(height: 12),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            FilledButton.icon(onPressed: _busy || _deviceId == null ? null : _collectSoftware,
-              icon: const Icon(Icons.install_desktop), label: const Text('جرد البرامج المثبتة')),
-            OutlinedButton.icon(onPressed: _busy || _deviceId == null ? null : _scanFiles,
-              icon: const Icon(Icons.folder_search_outlined), label: const Text('فهرسة مجلد ملفات')),
-            IconButton(onPressed: _busy ? null : _refresh, tooltip: 'تحديث', icon: const Icon(Icons.refresh)),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, children: [
+            FilledButton.icon(
+              onPressed: _busy || _deviceId == null ? null : _collectPrograms,
+              icon: const Icon(Icons.refresh),
+              label: const Text('تحديث حالة البرامج على الجهاز'),
+            ),
+            if (_busy) const Padding(padding: EdgeInsets.all(8), child: SizedBox(width: 20,height: 20,child:CircularProgressIndicator(strokeWidth:2))),
           ]),
-          if (_busy) const LinearProgressIndicator(),
-          const SizedBox(height: 12),
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'software', label: Text('البرامج'), icon: Icon(Icons.apps)),
-              ButtonSegment(value: 'files', label: Text('الملفات'), icon: Icon(Icons.folder_outlined)),
-            ],
-            selected: {_section},
-            onSelectionChanged: (v) => setState(() => _section = v.first),
-          ),
           const SizedBox(height: 10),
           TextField(
             controller: _search,
-            decoration: InputDecoration(
-              labelText: _section == 'software' ? 'بحث باسم البرنامج أو الشركة أو الوظيفة' : 'بحث باسم الملف أو المسار أو الامتداد',
-              prefixIcon: const Icon(Icons.search),
-              border: const OutlineInputBorder(),
-              suffixIcon: IconButton(onPressed: () { _search.clear(); setState(() => _query = ''); _refresh(); }, icon: const Icon(Icons.clear)),
-            ),
+            decoration: const InputDecoration(labelText: 'ابحث عن برنامج', prefixIcon: Icon(Icons.search), border: OutlineInputBorder()),
             onChanged: (v) => setState(() => _query = v),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Expanded(child: _deviceId == null
-            ? const Center(child: Text('أضف أصلاً أولاً من قسم الأصول والأجهزة.'))
-            : _section == 'software'
-              ? _software.isEmpty
-                ? const Center(child: Text('لم يتم جرد البرامج بعد. اضغط «جرد البرامج المثبتة».'))
-                : ListView.separated(
-                    itemCount: _software.where((s) => [s['name'], s['publisher'], s['purpose']].any((v) => (v ?? '').toString().toLowerCase().contains(_query.toLowerCase()))).length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
-                    itemBuilder: (ctx, i) {
-                      final rows = _software.where((s) => [s['name'], s['publisher'], s['purpose']].any((v) => (v ?? '').toString().toLowerCase().contains(_query.toLowerCase()))).toList();
-                      final row = rows[i];
-                      return ListTile(
-                        leading: const CircleAvatar(child: Icon(Icons.apps)),
-                        title: Text((row['name'] ?? '').toString()),
-                        subtitle: Text([
-                          if ((row['publisher'] ?? '').toString().isNotEmpty) row['publisher'],
-                          if ((row['version'] ?? '').toString().isNotEmpty) 'الإصدار ${row['version']}',
-                          row['purpose'],
-                          if ((row['install_location'] ?? '').toString().isNotEmpty) row['install_location'],
-                        ].join(' • ')),
-                      );
-                    },
-                  )
-              : visibleFiles.isEmpty
-                ? const Center(child: Text('لا توجد ملفات مفهرسة ضمن هذا النطاق.'))
-                : ListView.separated(
-                    itemCount: visibleFiles.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
-                    itemBuilder: (ctx, i) {
-                      final row = visibleFiles[i];
-                      return ListTile(
-                        leading: const CircleAvatar(child: Icon(Icons.insert_drive_file_outlined)),
-                        title: Text((row['file_name'] ?? '').toString()),
-                        subtitle: Text('${row['extension'] ?? 'بدون امتداد'} • ${_size(row['size_bytes'])}\n${row['full_path']}'),
-                        isThreeLine: true,
-                        trailing: Text(_size(row['size_bytes'])),
-                      );
-                    },
-                  )),
+            ? const Center(child: Text('أضف جهازاً أولاً من قسم الأصول والأجهزة.'))
+            : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SizedBox(width: 290, child: Card(child: Column(children: [
+                const ListTile(title: Text('البرامج المعروفة'), subtitle: Text('اختر برنامجاً لعرض وثائقه')),
+                Expanded(child: ListView.separated(
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (ctx, i) {
+                    final p = filtered[i];
+                    final name = p['name'].toString();
+                    final installed = p['installed'] == 1 || p['installed'] == true;
+                    return ListTile(
+                      selected: name == _programName,
+                      leading: Icon(installed ? Icons.check_circle : Icons.apps, color: installed ? Colors.green : null),
+                      title: Text(name),
+                      subtitle: Text(installed ? 'مثبت على الجهاز' : 'غير مثبت / لم يتم التحقق'),
+                      onTap: () => _selectProgram(name),
+                    );
+                  },
+                )),
+              ]))),
+              const SizedBox(width: 12),
+              Expanded(child: Card(child: _programName == null
+                ? const Center(child: Text('اختر برنامجاً من القائمة لعرض الوثائق المرتبطة به.'))
+                : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    ListTile(
+                      title: Text(_programName!, style: Theme.of(context).textTheme.titleLarge),
+                      subtitle: Text('الوثائق والملفات المهمة • ${_documents.length}'),
+                      trailing: FilledButton.icon(onPressed: _addDocument, icon: const Icon(Icons.add), label: const Text('إضافة وثيقة')),
+                    ),
+                    const Divider(height: 1),
+                    Expanded(child: _documents.isEmpty
+                      ? const Center(child: Text('لا توجد وثائق مسجلة لهذا البرنامج. أضف الوثيقة وحدد النسخة الأساسية.'))
+                      : ListView.separated(
+                        itemCount: _documents.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (ctx, i) {
+                          final row = _documents[i];
+                          final primary = row['is_primary'] == 1;
+                          return ListTile(
+                            leading: Icon(primary ? Icons.verified : Icons.description_outlined, color: primary ? Colors.green : null),
+                            title: Text((row['document_name'] ?? '').toString()),
+                            subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              if ((row['description'] ?? '').toString().isNotEmpty) Text(row['description'].toString()),
+                              SelectableText((row['file_path'] ?? '').toString(), textDirection: TextDirection.ltr),
+                            ]),
+                            isThreeLine: true,
+                            trailing: PopupMenuButton<String>(
+                              onSelected: (v) { if (v == 'delete') _deleteDocument(row); },
+                              itemBuilder: (_) => const [PopupMenuItem(value: 'delete', child: Text('حذف السجل'))],
+                            ),
+                          );
+                        },
+                      )),
+                  ]))),
+            ]),
+          ),
         ]),
       ),
     );
