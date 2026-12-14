@@ -43,7 +43,7 @@ void main() {
     ]);
     final programs = await inventory.softwareFor('device-1');
     expect(programs, hasLength(2));
-    expect(programs.first['installed'], 1);
+    expect(programs.singleWhere((p) => p['name'] == 'Microsoft Word')['installed'], 1);
 
     await inventory.saveDocument(
       deviceId: 'device-1',
