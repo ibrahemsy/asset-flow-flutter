@@ -70,8 +70,7 @@ $items | ConvertTo-Json -Compress
     final installed=(decoded is List?decoded:[decoded]).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();
     return knownPrograms.map((program) {
       final match=installed.where((item)=>
-        (item['name']??'').toString().toLowerCase().contains(program.toLowerCase()) ||
-        program.toLowerCase().contains((item['name']??'').toString().toLowerCase()) && (item['name']??'').toString().length>4
+        matchesInstalledProgram(program, (item['name'] ?? '').toString())
       ).firstOrNull;
       return <String,Object?>{
         'name':program,
@@ -82,6 +81,19 @@ $items | ConvertTo-Json -Compress
         'purpose':_purpose(program,''),
       };
     }).toList();
+  }
+
+  /// Match the complete catalog name inside a Windows display name.
+  /// Do not match a shorter publisher/vendor name (for example "Microsoft")
+  /// against every Microsoft product in the catalog.
+  static bool matchesInstalledProgram(String program, String installedName) {
+    final catalogName = program.trim().toLowerCase().replaceAll(RegExp(r'\\s+'), ' ');
+    final displayName = installedName.trim().toLowerCase().replaceAll(RegExp(r'\\s+'), ' ');
+    if (catalogName.isEmpty || displayName.isEmpty) return false;
+    if (catalogName == 'visual studio' && RegExp(r'\\bcode\\b').hasMatch(displayName)) {
+      return false;
+    }
+    return displayName.contains(catalogName);
   }
 
   String _purpose(String name, String publisher) {
