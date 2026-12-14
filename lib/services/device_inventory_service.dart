@@ -110,6 +110,7 @@ $items | ConvertTo-Json -Compress
           'id': _uuid.v4(),
           'device_id': deviceId,
           ...item,
+          'installed': item['installed'] == true ? 1 : 0,
           'collected_at': now,
         }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
