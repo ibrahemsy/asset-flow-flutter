@@ -103,4 +103,30 @@ void main() {
     expect(documents.single['document_name'], 'نسخة بديلة.xlsx');
   });
 
+
+  test('rejects the same document path even with Windows case and separator differences', () async {
+    await inventory.saveDocument(
+      deviceId: 'device-1',
+      softwareName: 'Microsoft Word',
+      documentName: 'دليل المستخدم.pdf',
+      filePath: r'C:\\Office\\Docs\\Guide.pdf',
+      isPrimary: true,
+    );
+
+    await expectLater(
+      inventory.saveDocument(
+        deviceId: 'device-1',
+        softwareName: 'Microsoft Word',
+        documentName: 'نسخة مكررة.pdf',
+        filePath: 'c:/office/docs/guide.pdf',
+        isPrimary: false,
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    final documents = await inventory.documentsFor('device-1', 'Microsoft Word');
+    expect(documents, hasLength(1));
+    expect(documents.single['document_name'], 'دليل المستخدم.pdf');
+  });
+
 }
