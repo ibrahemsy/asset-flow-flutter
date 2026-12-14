@@ -48,6 +48,7 @@ class DeviceInventoryService {
       throw UnsupportedError('قراءة البرامج المثبتة متاحة في Windows فقط.');
     }
     const script = r"""
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 $keys = @(
  'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
  'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
@@ -55,46 +56,113 @@ $keys = @(
 )
 $items = foreach ($key in $keys) {
  Get-ItemProperty -Path $key -ErrorAction SilentlyContinue |
- Where-Object { $_.DisplayName } |
- ForEach-Object { [PSCustomObject]@{name=[string]$_.DisplayName; publisher=[string]$_.Publisher; version=[string]$_.DisplayVersion; installLocation=[string]$_.InstallLocation} }
+ Where-Object { $_.DisplayName -and $_.DisplayName.Trim().Length -gt 0 } |
+ ForEach-Object {
+   [PSCustomObject]@{
+     name = [string]$_.DisplayName
+     publisher = [string]$_.Publisher
+     version = [string]$_.DisplayVersion
+     installDate = [string]$_.InstallDate
+     installLocation = [string]$_.InstallLocation
+   }
+ }
 }
-$items | ConvertTo-Json -Compress
+$items | Sort-Object name -Unique | ConvertTo-Json -Depth 3 -Compress
 """;
-    final result = await Process.run('powershell.exe',
-      ['-NoLogo','-NoProfile','-NonInteractive','-Command',script],
-      runInShell:false, stdoutEncoding:utf8, stderrEncoding:utf8);
-    if (result.exitCode != 0) throw StateError('تعذرت قراءة قائمة البرامج المثبتة.');
-    final output=result.stdout.toString().trim();
-    if(output.isEmpty)return [];
-    final decoded=jsonDecode(output);
-    final installed=(decoded is List?decoded:[decoded]).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();
-    return knownPrograms.map((program) {
-      final match=installed.where((item)=>
-        (item['name']??'').toString().toLowerCase().contains(program.toLowerCase()) ||
-        program.toLowerCase().contains((item['name']??'').toString().toLowerCase()) && (item['name']??'').toString().length>4
-      ).firstOrNull;
-      return <String,Object?>{
-        'name':program,
-        'installed':match!=null,
-        'publisher':match==null?null:_emptyToNull(match['publisher']),
-        'version':match==null?null:_emptyToNull(match['version']),
-        'install_location':match==null?null:_emptyToNull(match['installLocation']),
-        'purpose':_purpose(program,''),
+    final result = await Process.run(
+      'powershell.exe',
+      ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script],
+      runInShell: false,
+      stdoutEncoding: utf8,
+      stderrEncoding: utf8,
+    );
+    if (result.exitCode != 0) {
+      throw StateError('تعذرت قراءة قائمة البرامج المثبتة: ${result.stderr}');
+    }
+    final output = result.stdout.toString().trim();
+    final decoded = output.isEmpty ? <dynamic>[] : jsonDecode(output);
+    final actual = (decoded is List ? decoded : [decoded])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    final rows = <String, Map<String, Object?>>{};
+    for (final item in actual) {
+      final name = _emptyToNull(item['name']);
+      if (name == null) continue;
+      final key = name.toLowerCase();
+      rows[key] = {
+        'name': name,
+        'installed': true,
+        'publisher': _emptyToNull(item['publisher']),
+        'version': _emptyToNull(item['version']),
+        'install_date': _emptyToNull(item['installDate']),
+        'install_location': _emptyToNull(item['installLocation']),
+        'purpose': _purpose(name, (item['publisher'] ?? '').toString()),
       };
-    }).toList();
+    }
+    // Keep a curated checklist alongside the complete registry inventory so
+    // operators can see important expected applications that are not found.
+    for (final program in knownPrograms) {
+      final exists = rows.values.any((row) {
+        final installedName = (row['name'] ?? '').toString().toLowerCase();
+        final expected = program.toLowerCase();
+        return installedName.contains(expected) ||
+            (expected.contains(installedName) && installedName.length > 4);
+      });
+      if (!exists) {
+        rows[program.toLowerCase()] = {
+          'name': program,
+          'installed': false,
+          'publisher': null,
+          'version': null,
+          'install_date': null,
+          'install_location': null,
+          'purpose': _purpose(program, ''),
+        };
+      }
+    }
+    final resultRows = rows.values.toList()
+      ..sort((a, b) => (a['name'] ?? '').toString().toLowerCase()
+          .compareTo((b['name'] ?? '').toString().toLowerCase()));
+    return resultRows;
   }
 
   String _purpose(String name, String publisher) {
     final value = '$name $publisher'.toLowerCase();
-    if (RegExp(r'windows|microsoft update|runtime|redistributable|driver').hasMatch(value)) return 'مكوّن نظام أو تعريفات';
-    if (RegExp(r'antivirus|defender|security| eset|kaspersky|avast|malware').hasMatch(value)) return 'حماية وأمن معلومات';
-    if (RegExp(r'office|word|excel|powerpoint|libreoffice|adobe acrobat').hasMatch(value)) return 'إنتاجية ومكتبية';
-    if (RegExp(r'visual studio|vscode|python|java|git|node.js|dotnet|android studio').hasMatch(value)) return 'تطوير وبرمجة';
-    if (RegExp(r'sql|mysql|postgres|oracle|database').hasMatch(value)) return 'قواعد بيانات';
-    if (RegExp(r'photoshop|illustrator|autocad|premiere|blender|design').hasMatch(value)) return 'تصميم ووسائط';
-    if (RegExp(r'chrome|firefox|edge|opera|browser').hasMatch(value)) return 'متصفح إنترنت';
-    if (RegExp(r'zoom|teams|skype|meet|webex').hasMatch(value)) return 'اتصالات واجتماعات';
-    return 'غير مصنّف — يحتاج مراجعة';
+    if (RegExp(r'windows|microsoft update|runtime|redistributable|driver').hasMatch(value)) {
+      return 'مكونات النظام والتعريفات — تشغيل Windows والأجهزة وتوفير بيئات التشغيل اللازمة.';
+    }
+    if (RegExp(r'antivirus|defender|security| eset|kaspersky|avast|malware').hasMatch(value)) {
+      return 'الحماية وأمن المعلومات — مكافحة البرمجيات الضارة ومراقبة التهديدات وحماية الجهاز.';
+    }
+    if (RegExp(r'word|excel|powerpoint|outlook|access|onenote|office|libreoffice').hasMatch(value)) {
+      return 'الإنتاجية والمكاتب — إعداد المستندات والجداول والعروض وقواعد البيانات والمراسلات.';
+    }
+    if (RegExp(r'visual studio|vscode|python|java|git|node.js|dotnet|android studio').hasMatch(value)) {
+      return 'التطوير والبرمجة — كتابة الشيفرات وبناء التطبيقات وإدارة الإصدارات وبيئات التطوير.';
+    }
+    if (RegExp(r'sql|mysql|postgres|oracle|database').hasMatch(value)) {
+      return 'قواعد البيانات — إنشاء قواعد البيانات وتخزينها وإدارتها والاستعلام عن بياناتها.';
+    }
+    if (RegExp(r'photoshop|illustrator|autocad|premiere|blender|design').hasMatch(value)) {
+      return 'التصميم والوسائط — تحرير الصور والرسوم والفيديو والتصميم الهندسي أو ثلاثي الأبعاد.';
+    }
+    if (RegExp(r'chrome|firefox|edge|opera|browser').hasMatch(value)) {
+      return 'متصفح إنترنت — الوصول إلى مواقع الويب وتطبيقات الويب.';
+    }
+    if (RegExp(r'zoom|teams|skype|meet|webex').hasMatch(value)) {
+      return 'الاتصالات والاجتماعات — المكالمات الصوتية والمرئية والاجتماعات ومشاركة الشاشة.';
+    }
+    if (RegExp(r'7-zip|winrar|zip|archive').hasMatch(value)) {
+      return 'ضغط وفك ضغط الملفات — إنشاء الأرشيفات واستخراج الملفات المضغوطة.';
+    }
+    if (RegExp(r'vlc|media player|audio|video').hasMatch(value)) {
+      return 'تشغيل الوسائط — تشغيل ملفات الصوت والفيديو.';
+    }
+    if (RegExp(r'anydesk|teamviewer|remote desktop').hasMatch(value)) {
+      return 'الدعم والتحكم عن بعد — الوصول إلى أجهزة أخرى عند توفر الصلاحيات.';
+    }
+    return 'برنامج مثبت أو معروف — لم يُحدد غرضه تلقائياً، ويحتاج إلى مراجعة مسؤول التقنية.';
   }
 
   Future<int> saveSoftware({
