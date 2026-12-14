@@ -16,6 +16,8 @@ class LocalRepository {
 
   static const Map<String, Set<String>> _allowedColumns = {
     'employees': {'employee_number','full_name','department','job_title','phone','email','status','data_json'},
+    'device_software': {'device_id','name','publisher','version','install_date','install_location','purpose','collected_at'},
+    'device_files': {'device_id','root_path','file_name','extension','full_path','size_bytes','modified_at','indexed_at'},
     'devices': {
       'asset_number','barcode','serial_number','name','category','status',
       'location','assigned_employee','data_json',
