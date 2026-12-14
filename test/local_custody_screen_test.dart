@@ -1,0 +1,213 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:asset_flow_flutter/screens/local_custody_screen.dart';
+import 'package:asset_flow_flutter/services/local_auth_service.dart';
+import 'package:asset_flow_flutter/services/local_custody_service.dart';
+import 'package:asset_flow_flutter/services/local_database.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory temp;
+  late LocalDatabase database;
+  late LocalAuthService auth;
+  late LocalCustodyService custody;
+  late LocalUser director;
+  late LocalUser viewer;
+
+  setUp(() async {
+    temp = await Directory.systemTemp.createTemp('asset_flow_custody_ui_');
+    database = LocalDatabase.forTesting('${temp.path}/custody-ui.sqlite3');
+    auth = LocalAuthService(database: database);
+    custody = LocalCustodyService(database: database);
+    director = await auth.createFirstAdministrator(
+      username: 'ui.director',
+      displayName: 'مدير اختبار الواجهات',
+      password: 'StrongPass123!',
+    );
+    viewer = await auth.createUser(
+      username: 'ui.viewer',
+      displayName: 'مستخدم عرض',
+      password: 'ViewerPass123!',
+      role: 'viewer',
+      actingAdministratorId: director.id,
+    );
+
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    for (final employee in [
+      {'id': 'employee-ahmad', 'employee_number': 'EMP-UI-01', 'full_name': 'أحمد'},
+      {'id': 'employee-sara', 'employee_number': 'EMP-UI-02', 'full_name': 'سارة'},
+    ]) {
+      await db.insert('employees', {
+        ...employee,
+        'department': 'تقنية المعلومات',
+        'job_title': 'موظف',
+        'status': 'active',
+        'data_json': '{}',
+        'created_at': now,
+        'updated_at': now,
+      });
+    }
+    for (final device in [
+      {'id': 'device-1', 'name': 'حاسوب 1', 'asset_number': 'UI-001', 'status': 'متاح', 'assigned_employee': null},
+      {'id': 'device-2', 'name': 'حاسوب 2', 'asset_number': 'UI-002', 'status': 'متاح', 'assigned_employee': null},
+    ]) {
+      await db.insert('devices', {
+        ...device,
+        'barcode': null,
+        'serial_number': null,
+        'category': 'حاسوب',
+        'location': 'المكتب',
+        'data_json': '{}',
+        'created_at': now,
+        'updated_at': now,
+      });
+    }
+  });
+
+  tearDown(() async {
+    await database.close();
+    if (await temp.exists()) await temp.delete(recursive: true);
+  });
+
+  Future<void> openScreen(WidgetTester tester, LocalUser user) async {
+    tester.view.physicalSize = const Size(1400, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(useMaterial3: true),
+      home: LocalCustodyScreen(user: user, service: custody),
+    ));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> selectDropdownItem(
+    WidgetTester tester, {
+    required int dropdownIndex,
+    required String item,
+  }) async {
+    final dropdowns = find.byType(DropdownButtonFormField<String>);
+    await tester.ensureVisible(dropdowns.at(dropdownIndex));
+    await tester.tap(dropdowns.at(dropdownIndex));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(item).last);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> selectDevice(WidgetTester tester, String deviceName) async {
+    final tile = find.ancestor(
+      of: find.text(deviceName),
+      matching: find.byType(CheckboxListTile),
+    ).first;
+    await tester.ensureVisible(tile);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> submitDialog(WidgetTester tester, String button) async {
+    await tester.tap(find.widgetWithText(FilledButton, button).last);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('director can complete handover, transfer, return and replacement from UI',
+      (tester) async {
+    await openScreen(tester, director);
+
+    // Hand over two devices in one operation and attach different accessories.
+    await tester.tap(find.widgetWithText(FilledButton, 'تسليم عهدة'));
+    await tester.pumpAndSettle();
+    await selectDropdownItem(tester, dropdownIndex: 0, item: 'أحمد');
+    await selectDevice(tester, 'حاسوب 1');
+    await selectDevice(tester, 'حاسوب 2');
+    final accessoryFields = find.byType(TextField);
+    expect(accessoryFields, findsNWidgets(3)); // two device accessories + notes
+    await tester.enterText(accessoryFields.at(0), 'شاحن وحقيبة');
+    await tester.enterText(accessoryFields.at(1), 'فأرة ولوحة مفاتيح');
+    await submitDialog(tester, 'إنشاء المحضر');
+
+    var rows = await custody.devices();
+    expect(rows.firstWhere((d) => d['id'] == 'device-1')['assigned_employee'], 'أحمد');
+    expect(rows.firstWhere((d) => d['id'] == 'device-2')['assigned_employee'], 'أحمد');
+    var documents = await custody.documents();
+    expect(documents, hasLength(1));
+    var items = await custody.documentItems(documents.first['id'].toString());
+    expect(items, hasLength(2));
+    expect(items.firstWhere((i) => i['device_id'] == 'device-1')['accessories'], 'شاحن وحقيبة');
+    expect(items.firstWhere((i) => i['device_id'] == 'device-2')['accessories'], 'فأرة ولوحة مفاتيح');
+
+    // Transfer the first device to another active employee.
+    await tester.tap(find.widgetWithText(OutlinedButton, 'نقل عهدة'));
+    await tester.pumpAndSettle();
+    await selectDropdownItem(tester, dropdownIndex: 0, item: 'أحمد');
+    await selectDropdownItem(tester, dropdownIndex: 1, item: 'سارة');
+    await selectDevice(tester, 'حاسوب 1');
+    await submitDialog(tester, 'إنشاء المحضر');
+    rows = await custody.devices();
+    expect(rows.firstWhere((d) => d['id'] == 'device-1')['assigned_employee'], 'سارة');
+
+    // Return the transferred device.
+    await tester.tap(find.widgetWithText(OutlinedButton, 'إرجاع أجهزة'));
+    await tester.pumpAndSettle();
+    await selectDropdownItem(tester, dropdownIndex: 0, item: 'سارة');
+    await selectDevice(tester, 'حاسوب 1');
+    await submitDialog(tester, 'إنشاء المحضر');
+    rows = await custody.devices();
+    expect(rows.firstWhere((d) => d['id'] == 'device-1')['assigned_employee'], isNull);
+    expect(rows.firstWhere((d) => d['id'] == 'device-1')['status'], 'متاح');
+
+    // Replace the second device with the now-available first device.
+    await tester.tap(find.widgetWithText(OutlinedButton, 'استبدال جهاز'));
+    await tester.pumpAndSettle();
+    await selectDropdownItem(tester, dropdownIndex: 0, item: 'حاسوب 2 — أحمد');
+    await selectDropdownItem(tester, dropdownIndex: 1, item: 'حاسوب 1 — UI-001');
+    await tester.enterText(find.byType(TextField).at(0), 'ملحقات قديمة');
+    await tester.enterText(find.byType(TextField).at(1), 'ملحقات بديلة');
+    await submitDialog(tester, 'تنفيذ الاستبدال');
+
+    rows = await custody.devices();
+    expect(rows.firstWhere((d) => d['id'] == 'device-2')['assigned_employee'], isNull);
+    expect(rows.firstWhere((d) => d['id'] == 'device-2')['status'], 'متاح');
+    expect(rows.firstWhere((d) => d['id'] == 'device-1')['assigned_employee'], 'أحمد');
+    documents = await custody.documents();
+    expect(documents, hasLength(4));
+
+    // Open a saved custody document and verify the printable signature section.
+    await tester.tap(find.byTooltip('عرض المحضر وتصديره').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('توقيع المسلم'), findsOneWidget);
+    expect(find.textContaining('توقيع المستلم'), findsOneWidget);
+  });
+
+  testWidgets('viewer sees custody records but cannot activate write operations',
+      (tester) async {
+    await openScreen(tester, viewer);
+    expect(find.textContaining('صلاحية عرض المحاضر فقط'), findsOneWidget);
+    expect(tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'تسليم عهدة'),
+    ).onPressed, isNull);
+    expect(tester.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, 'إرجاع أجهزة'),
+    ).onPressed, isNull);
+    expect(tester.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, 'نقل عهدة'),
+    ).onPressed, isNull);
+    expect(tester.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, 'استبدال جهاز'),
+    ).onPressed, isNull);
+  });
+
+  testWidgets('handover form blocks submission without a device selection',
+      (tester) async {
+    await openScreen(tester, director);
+    await tester.tap(find.widgetWithText(FilledButton, 'تسليم عهدة'));
+    await tester.pumpAndSettle();
+    await selectDropdownItem(tester, dropdownIndex: 0, item: 'أحمد');
+    await submitDialog(tester, 'إنشاء المحضر');
+    expect(find.text('اختر جهازاً واحداً على الأقل.'), findsOneWidget);
+    expect(await custody.documents(), isEmpty);
+  });
+}
