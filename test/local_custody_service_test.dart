@@ -124,6 +124,25 @@ void main() {
     expect(await db.query('movements',where:'device_id = ?',whereArgs:['assigned-1']),hasLength(2));
   });
 
+  test('custody employee matching ignores Latin letter case', () async {
+    final db = await database.database;
+    await db.insert('employees', {
+      'id': 'employee-alex', 'employee_number': 'EMP-003',
+      'full_name': 'Alex', 'department': 'IT', 'job_title': 'Staff',
+      'phone': null, 'email': null, 'status': 'active', 'data_json': '{}',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    await db.update('devices', {'assigned_employee': 'Alex', 'status': 'بعهدة موظف'},
+      where: 'id = ?', whereArgs: ['assigned-1']);
+    await custody.transfer(
+      fromEmployee: 'aLeX', toEmployee: 'سارة', deviceIds: ['assigned-1'],
+      actorId: director.id, actorUsername: director.username,
+    );
+    final moved = (await db.query('devices', where: 'id = ?', whereArgs: ['assigned-1'])).single;
+    expect(moved['assigned_employee'], 'سارة');
+  });
+
   test('viewer cannot perform custody operations', () async {
     final viewer=await auth.createUser(username:'viewer.test',displayName:'مشاهد اختبار',password:'ViewerPass123!',role:'viewer',actingAdministratorId:director.id);
     await expectLater(custody.handover(employee:'أحمد',deviceIds:['available-1'],actorId:viewer.id,actorUsername:viewer.username),throwsA(isA<StateError>()));
