@@ -159,7 +159,6 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
   Widget build(BuildContext context) {
     final filtered = _programs.where((p) =>
       (p['name'] ?? '').toString().toLowerCase().contains(_query.toLowerCase())).toList();
-    final selectedDevice = _devices.where((d) => d['id']?.toString() == _deviceId);
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Padding(
