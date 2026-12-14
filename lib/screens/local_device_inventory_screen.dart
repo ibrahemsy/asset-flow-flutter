@@ -1,14 +1,13 @@
-import 'dart:io';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../services/device_inventory_service.dart';
+import '../services/local_auth_service.dart';
 import '../services/local_repository.dart';
 
 class LocalDeviceInventoryScreen extends StatefulWidget {
   const LocalDeviceInventoryScreen({super.key, required this.user});
-  final dynamic user;
+  final LocalUser user;
 
   @override
   State<LocalDeviceInventoryScreen> createState() => _LocalDeviceInventoryScreenState();
@@ -22,7 +21,6 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
   List<Map<String, Object?>> _software = [];
   List<Map<String, Object?>> _files = [];
   String? _deviceId;
-  String? _deviceName;
   bool _busy = false;
   String _query = '';
   String _section = 'software';
@@ -49,7 +47,6 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
     if (!mounted) return;
     setState(() {
       _deviceId = id;
-      _deviceName = device['name']?.toString() ?? 'جهاز';
       _software = software;
       _files = files;
       _query = '';
@@ -119,7 +116,6 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
 
   @override
   Widget build(BuildContext context) {
-    final selected = _devices.where((d) => d['id']?.toString() == _deviceId).firstOrNull;
     final visibleFiles = _query.isEmpty ? _files : _files.where((f) =>
       ['file_name', 'full_path', 'extension'].any((k) => (f[k] ?? '').toString().toLowerCase().contains(_query.toLowerCase()))
     ).toList();
