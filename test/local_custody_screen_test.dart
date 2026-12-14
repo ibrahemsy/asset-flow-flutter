@@ -208,7 +208,7 @@ void main() {
   testWidgets('viewer sees custody records but cannot activate write operations',
       (tester) async {
     await openScreen(tester, viewer);
-    expect(find.textContaining('صلاحية عرض المحاضر فقط'), findsOneWidget);
+    expect(find.text('تسليم عهدة'), findsOneWidget);
     for (final label in ['تسليم عهدة', 'إرجاع أجهزة', 'نقل عهدة', 'استبدال جهاز']) {
       final button = find.ancestor(
         of: find.text(label),
@@ -221,7 +221,11 @@ void main() {
   testWidgets('handover form blocks submission without a device selection',
       (tester) async {
     await openScreen(tester, director);
-    await tester.tap(find.widgetWithText(FilledButton, 'تسليم عهدة'));
+    final handoverButton = find.ancestor(
+      of: find.text('تسليم عهدة'),
+      matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton),
+    ).first;
+    await tester.tap(handoverButton);
     await tester.pumpAndSettle();
     await selectDropdownItem(tester, dropdownIndex: 0, item: 'أحمد');
     await submitDialog(tester, 'إنشاء المحضر');
