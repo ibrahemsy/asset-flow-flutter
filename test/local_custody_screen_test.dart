@@ -137,7 +137,7 @@ void main() {
     await tester.tap(dropdowns.at(dropdownIndex));
     await pumpBounded(tester);
     await tester.tap(find.text(item).last);
-    await tester.pumpAndSettle();
+    await pumpBounded(tester);
   }
 
   Future<void> selectDevice(WidgetTester tester, String deviceName) async {
@@ -147,13 +147,13 @@ void main() {
     ).first;
     await tester.ensureVisible(tile);
     await tester.tap(tile);
-    await tester.pumpAndSettle();
+    await pumpBounded(tester);
   }
 
   Future<void> submitDialog(WidgetTester tester, String button) async {
     await tester.ensureVisible(find.text(button).last);
     await tester.tap(find.text(button).last);
-    await tester.pumpAndSettle();
+    await pumpBounded(tester);
   }
 
   testWidgets('director can complete handover, transfer, return and replacement from UI',
@@ -163,7 +163,7 @@ void main() {
     // Hand over two devices in one operation and attach different accessories.
     await tester.ensureVisible(find.text('تسليم عهدة'));
     await tester.tap(find.text('تسليم عهدة'));
-    await tester.pumpAndSettle();
+    await pumpBounded(tester);
     await selectDropdownItem(tester, dropdownIndex: 0, item: 'أحمد');
     await selectDevice(tester, 'حاسوب 1');
     await selectDevice(tester, 'حاسوب 2');
@@ -186,7 +186,7 @@ void main() {
     // Transfer the first device to another active employee.
     await tester.ensureVisible(find.text('نقل عهدة'));
     await tester.tap(find.text('نقل عهدة'));
-    await tester.pumpAndSettle();
+    await pumpBounded(tester);
     await selectDropdownItem(tester, dropdownIndex: 0, item: 'أحمد');
     await selectDropdownItem(tester, dropdownIndex: 1, item: 'سارة');
     await selectDevice(tester, 'حاسوب 1');
@@ -197,7 +197,7 @@ void main() {
     // Return the transferred device.
     await tester.ensureVisible(find.text('إرجاع أجهزة'));
     await tester.tap(find.text('إرجاع أجهزة'));
-    await tester.pumpAndSettle();
+    await pumpBounded(tester);
     await selectDropdownItem(tester, dropdownIndex: 0, item: 'سارة');
     await selectDevice(tester, 'حاسوب 1');
     await submitDialog(tester, 'إنشاء المحضر');
@@ -208,7 +208,7 @@ void main() {
     // Replace the second device with the now-available first device.
     await tester.ensureVisible(find.text('استبدال جهاز'));
     await tester.tap(find.text('استبدال جهاز'));
-    await tester.pumpAndSettle();
+    await pumpBounded(tester);
     await selectDropdownItem(tester, dropdownIndex: 0, item: 'حاسوب 2 — أحمد');
     await selectDropdownItem(tester, dropdownIndex: 1, item: 'حاسوب 1 — UI-001');
     await tester.enterText(find.byType(TextField).at(0), 'ملحقات قديمة');
@@ -224,7 +224,7 @@ void main() {
 
     // Open a saved custody document and verify the printable signature section.
     await tester.tap(find.byTooltip('عرض المحضر وتصديره').first);
-    await tester.pumpAndSettle();
+    await pumpBounded(tester);
     expect(find.textContaining('توقيع المسلم'), findsOneWidget);
     expect(find.textContaining('توقيع المستلم'), findsOneWidget);
   });
@@ -250,7 +250,7 @@ void main() {
       matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton),
     ).first;
     await tester.tap(handoverButton);
-    await tester.pumpAndSettle();
+    await pumpBounded(tester);
     await selectDropdownItem(tester, dropdownIndex: 0, item: 'أحمد');
     await submitDialog(tester, 'إنشاء المحضر');
     expect(find.text('اختر جهازاً واحداً على الأقل.'), findsOneWidget);
