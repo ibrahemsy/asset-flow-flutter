@@ -17,7 +17,8 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
   final _repo = LocalRepository();
   final _search = TextEditingController();
   List<Map<String, Object?>> _devices = [];
-  List<Map<String, Object?>> _programs = [];
+  List<Map<String, Object?>> _programs = DeviceInventoryService.knownPrograms
+      .map((name) => <String, Object?>{'name': name, 'installed': null}).toList();
   List<Map<String, Object?>> _documents = [];
   String? _deviceId;
   String? _programName;
@@ -45,7 +46,9 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
     if (!mounted) return;
     setState(() {
       _deviceId = id;
-      _programs = programs;
+      _programs = programs.isEmpty
+          ? DeviceInventoryService.knownPrograms.map((name) => <String, Object?>{'name': name, 'installed': null}).toList()
+          : programs;
       _programName = null;
       _documents = [];
       _query = '';
@@ -206,12 +209,14 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
                   itemBuilder: (ctx, i) {
                     final p = filtered[i];
                     final name = p['name'].toString();
-                    final installed = p['installed'] == 1 || p['installed'] == true;
+                    final status = p['installed'];
+                    final installed = status == 1 || status == true;
+                    final checked = status != null;
                     return ListTile(
                       selected: name == _programName,
                       leading: Icon(installed ? Icons.check_circle : Icons.apps, color: installed ? Colors.green : null),
                       title: Text(name),
-                      subtitle: Text(installed ? 'مثبت على الجهاز' : 'غير مثبت / لم يتم التحقق'),
+                      subtitle: Text(!checked ? 'لم يتم التحقق بعد' : installed ? 'مثبت على الجهاز' : 'غير مثبت على الجهاز'),
                       onTap: () => _selectProgram(name),
                     );
                   },
@@ -239,6 +244,7 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
                             leading: Icon(primary ? Icons.verified : Icons.description_outlined, color: primary ? Colors.green : null),
                             title: Text((row['document_name'] ?? '').toString()),
                             subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(primary ? 'النسخة الأساسية المعتمدة' : 'نسخة إضافية'),
                               if ((row['description'] ?? '').toString().isNotEmpty) Text(row['description'].toString()),
                               SelectableText((row['file_path'] ?? '').toString(), textDirection: TextDirection.ltr),
                             ]),
