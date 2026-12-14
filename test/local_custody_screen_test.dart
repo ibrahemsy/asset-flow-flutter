@@ -87,12 +87,13 @@ void main() {
     // of waiting for every animation in the whole tree to become idle.
     // Wait for the actual screen actions, not just the first spinner frame:
     // the initial SQLite query can complete after the first scheduled frame.
-    for (var attempt = 0; attempt < 100; attempt++) {
+    // SQLite FFI performs real asynchronous work; allow it to complete
+    // outside the widget test's fake-async clock before pumping the result.
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    for (var attempt = 0; attempt < 10; attempt++) {
       await tester.pump(const Duration(milliseconds: 100));
-      if (find.text('تسليم عهدة').evaluate().isNotEmpty ||
-          find.textContaining('صلاحية عرض المحاضر فقط').evaluate().isNotEmpty) {
-        break;
-      }
     }
     expect(
       find.text('تسليم عهدة').evaluate().isNotEmpty ||
