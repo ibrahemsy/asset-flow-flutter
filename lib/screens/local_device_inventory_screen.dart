@@ -19,6 +19,8 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
   List<Map<String, Object?>> _devices = [];
   List<Map<String, Object?>> _programs = [];
   List<Map<String, Object?>> _documents = [];
+  List<Map<String, Object?>> _files = [];
+  String _section = 'programs';
   String? _deviceId;
   String? _programName;
   bool _busy = false;
@@ -42,12 +44,14 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
   Future<void> _selectDevice(Map<String, Object?> device) async {
     final id = device['id'].toString();
     final programs = await _inventory.softwareFor(id);
+    final files = await _inventory.filesFor(id);
     if (!mounted) return;
     setState(() {
       _deviceId = id;
       _programs = programs;
       _programName = null;
       _documents = [];
+      _files = files;
       _query = '';
       _search.clear();
     });
@@ -148,6 +152,59 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
     }
   }
 
+
+  Future<void> _scanFiles() async {
+    if (_deviceId == null) return;
+    final rootPath = await FilePicker.platform.getDirectoryPath(
+      dialogTitle: 'اختر مجلداً لفهرسة ملفاته',
+    );
+    if (rootPath == null || rootPath.isEmpty) return;
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تأكيد فهرسة الملفات'),
+        content: Text(
+          'سيتم فهرسة أسماء الملفات وامتداداتها وأحجامها ومساراتها داخل:\\n'
+          '$rootPath\\n'
+          'لن يتم فتح الملفات أو نسخ محتوياتها. الحد الأقصى 20,000 ملف.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('بدء الفهرسة')),
+        ],
+      ),
+    );
+    if (approved != true) return;
+    setState(() => _busy = true);
+    try {
+      final count = await _inventory.scanFolder(
+        deviceId: _deviceId!,
+        rootPath: rootPath,
+      );
+      final refreshed = await _inventory.filesFor(_deviceId!);
+      if (!mounted) return;
+      setState(() {
+        _files = refreshed;
+        _section = 'files';
+        _query = '';
+        _search.clear();
+      });
+      _message('اكتملت فهرسة $count ملفاً ضمن المجلد المحدد.');
+    } catch (e) {
+      _message('تعذرت فهرسة الملفات: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _formatSize(Object? raw) {
+    final bytes = (raw as num?)?.toInt() ?? 0;
+    if (bytes < 1024) return '$bytes بايت';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} كيلوبايت';
+    if (bytes < 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} ميغابايت';
+    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} غيغابايت';
+  }
+
   void _message(String value) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   }
@@ -156,7 +213,10 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
   Widget build(BuildContext context) {
     final filtered = _programs.where((p) =>
       (p['name'] ?? '').toString().toLowerCase().contains(_query.toLowerCase())).toList();
-    final selectedDevice = _devices.where((d) => d['id']?.toString() == _deviceId);
+    final filteredFiles = _files.where((file) =>
+      [file['file_name'], file['full_path'], file['extension']]
+        .any((value) => (value ?? '').toString().toLowerCase().contains(_query.toLowerCase()))
+    ).toList();
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Padding(
@@ -189,15 +249,59 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
             if (_busy) const Padding(padding: EdgeInsets.all(8), child: SizedBox(width: 20,height: 20,child:CircularProgressIndicator(strokeWidth:2))),
           ]),
           const SizedBox(height: 10),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'programs', label: Text('البرامج ووثائقها'), icon: Icon(Icons.apps)),
+              ButtonSegment(value: 'files', label: Text('ملفات الجهاز'), icon: Icon(Icons.folder_outlined)),
+            ],
+            selected: {_section},
+            onSelectionChanged: (value) => setState(() {
+              _section = value.first;
+              _query = '';
+              _search.clear();
+            }),
+          ),
+          const SizedBox(height: 10),
+          if (_section == 'files')
+            Align(alignment: Alignment.centerRight, child: FilledButton.icon(
+              onPressed: _busy || _deviceId == null ? null : _scanFiles,
+              icon: const Icon(Icons.folder_search_outlined),
+              label: const Text('فهرسة مجلد من الجهاز'),
+            )),
           TextField(
             controller: _search,
-            decoration: const InputDecoration(labelText: 'ابحث عن برنامج', prefixIcon: Icon(Icons.search), border: OutlineInputBorder()),
+            decoration: InputDecoration(
+              labelText: _section == 'programs' ? 'ابحث عن برنامج' : 'ابحث باسم الملف أو مساره أو امتداده',
+              prefixIcon: const Icon(Icons.search),
+              border: const OutlineInputBorder(),
+            ),
             onChanged: (v) => setState(() => _query = v),
           ),
           const SizedBox(height: 10),
           Expanded(child: _deviceId == null
             ? const Center(child: Text('أضف جهازاً أولاً من قسم الأصول والأجهزة.'))
-            : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            : _section == 'files'
+              ? filteredFiles.isEmpty
+                ? const Center(child: Text('لا توجد ملفات مفهرسة. اختر مجلداً واضغط «فهرسة مجلد من الجهاز».'))
+                : ListView.separated(
+                    itemCount: filteredFiles.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (ctx, i) {
+                      final file = filteredFiles[i];
+                      return ListTile(
+                        leading: const CircleAvatar(child: Icon(Icons.insert_drive_file_outlined)),
+                        title: Text((file['file_name'] ?? '').toString()),
+                        subtitle: Text(
+                          '${file['extension'] ?? 'بدون امتداد'} • ${_formatSize(file['size_bytes'])}\\n'
+                          '${file['full_path']}\\n'
+                          'آخر تعديل: ${file['modified_at'] ?? 'غير متوفر'}',
+                        ),
+                        isThreeLine: true,
+                        trailing: Text(_formatSize(file['size_bytes'])),
+                      );
+                    },
+                  )
+              : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               SizedBox(width: 290, child: Card(child: Column(children: [
                 const ListTile(title: Text('البرامج المعروفة'), subtitle: Text('اختر برنامجاً لعرض وثائقه')),
                 Expanded(child: ListView.separated(
