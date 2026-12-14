@@ -70,8 +70,7 @@ $items | ConvertTo-Json -Compress
     final installed=(decoded is List?decoded:[decoded]).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();
     return knownPrograms.map((program) {
       final match=installed.where((item)=>
-        (item['name']??'').toString().toLowerCase().contains(program.toLowerCase()) ||
-        program.toLowerCase().contains((item['name']??'').toString().toLowerCase()) && (item['name']??'').toString().length>4
+        matchesInstalledProgram(program, (item['name'] ?? '').toString())
       ).firstOrNull;
       return <String,Object?>{
         'name':program,
@@ -82,6 +81,19 @@ $items | ConvertTo-Json -Compress
         'purpose':_purpose(program,''),
       };
     }).toList();
+  }
+
+  /// Match the complete catalog name inside a Windows display name.
+  /// Do not match a shorter publisher/vendor name (for example "Microsoft")
+  /// against every Microsoft product in the catalog.
+  static bool matchesInstalledProgram(String program, String installedName) {
+    final catalogName = program.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    final displayName = installedName.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    if (catalogName.isEmpty || displayName.isEmpty) return false;
+    if (catalogName == 'visual studio' && RegExp(r'\bcode\b').hasMatch(displayName)) {
+      return false;
+    }
+    return displayName.contains(catalogName);
   }
 
   String _purpose(String name, String publisher) {
@@ -136,6 +148,19 @@ $items | ConvertTo-Json -Compress
   }) async {
     final db = await _database.database;
     await db.transaction((txn) async {
+      final normalizedPath = _normalizeDocumentPath(filePath);
+      final duplicate = await txn.query(
+        'software_documents',
+        columns: ['id', 'file_path'],
+        where: 'device_id = ? AND software_name = ?',
+        whereArgs: [deviceId, softwareName],
+      );
+      final alreadyRegistered = duplicate.any(
+        (row) => _normalizeDocumentPath(row['file_path']?.toString() ?? '') == normalizedPath,
+      );
+      if (alreadyRegistered) {
+        throw StateError('هذا الملف مسجل مسبقاً ضمن وثائق هذا البرنامج على الجهاز نفسه.');
+      }
       final existing = await txn.query(
         'software_documents',
         columns: ['id', 'is_primary'],
@@ -204,6 +229,15 @@ $items | ConvertTo-Json -Compress
   Future<List<Map<String, Object?>>> softwareFor(String deviceId) async {
     final db = await _database.database;
     return db.query('device_software', where: 'device_id = ?', whereArgs: [deviceId], orderBy: 'name COLLATE NOCASE');
+  }
+
+  String _normalizeDocumentPath(String path) {
+    final withWindowsSeparators = path.trim().replaceAll('/', '\\');
+    // Collapse repeated separators while preserving a UNC network prefix.
+    final isUnc = withWindowsSeparators.startsWith('\\\\');
+    final collapsed = withWindowsSeparators.replaceAll(RegExp(r'\\+'), '\\');
+    final normalized = isUnc ? '\\\\${collapsed.substring(1)}' : collapsed;
+    return normalized.toLowerCase();
   }
 
   String? _emptyToNull(Object? value) {

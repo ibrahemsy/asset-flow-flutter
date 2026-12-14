@@ -32,7 +32,8 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
     late final List<Map<String,Object?>> all, employees;
     try{all=await _service.devices();employees=await _service.employees();}catch(e){_message('تعذر تحميل قوائم الأجهزة والموظفين: '+e.toString());return;}
     if(!mounted)return;
-    final accessories=TextEditingController(),notes=TextEditingController();
+    final accessoriesByDevice=<String,TextEditingController>{};
+    final notes=TextEditingController();
     final selected=<String>{};
     String? fromEmployee,toEmployee;var condition='سليم';
     final employeeNames=employees.map((e)=>e['full_name']?.toString().trim()??'').where((n)=>n.isNotEmpty).toSet().toList();
@@ -43,13 +44,13 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
       content:SizedBox(width:590,height:550,child:Column(children:[
         if(type=='return'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButtonFormField<String>(value:fromEmployee,decoration:const InputDecoration(labelText:'اختيار الموظف الحالي من دليل الموظفين',border:OutlineInputBorder()),items:employeeNames.map((n)=>DropdownMenuItem(value:n,child:Text(n))).toList(),onChanged:(v)=>setLocal(()=>fromEmployee=v))),
         if(type=='handover'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButtonFormField<String>(value:toEmployee,decoration:const InputDecoration(labelText:'اختيار الموظف المستلم من دليل الموظفين',border:OutlineInputBorder()),items:activeEmployeeNames.map((n)=>DropdownMenuItem(value:n,child:Text(n))).toList(),onChanged:(v)=>setLocal(()=>toEmployee=v))),
-        if(type=='handover'||type=='return'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:accessories,decoration:InputDecoration(labelText:type=='handover'?'الملحقات المسلّمة':type=='return'?'الملحقات المُعادة':'الملحقات المنقولة مع العهدة',border:const OutlineInputBorder()))),
         if(type=='return')Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButtonFormField<String>(value:condition,decoration:const InputDecoration(labelText:'حالة الجهاز عند الإرجاع',border:OutlineInputBorder()),items:['سليم','يحتاج فحص','متضرر'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??'سليم'))),
+        if(selected.isNotEmpty) SizedBox(height:160,child:ListView(children:selected.map((id){final device=options.firstWhere((d)=>d['id'].toString()==id);final controller=accessoriesByDevice.putIfAbsent(id,()=>TextEditingController());return Padding(padding:const EdgeInsets.only(bottom:8),child:TextField(controller:controller,decoration:InputDecoration(labelText:'ملحقات هذا الجهاز: '+(device['name']?.toString()??'الجهاز'),hintText:'مثال: شاحن، حقيبة، فأرة',border:const OutlineInputBorder())));}).toList())),
         Align(alignment:Alignment.centerRight,child:Text('الأجهزة المختارة: '+selected.length.toString())),
         Expanded(child:options.isEmpty?const Center(child:Text('لا توجد أجهزة متاحة.')):ListView.builder(itemCount:options.length,itemBuilder:(_,i){
           final d=options[i],id=d['id'].toString(),assigned=d['assigned_employee']?.toString()??'';
           final eligible=type=='handover'||(assigned.trim().isNotEmpty&&((type!='return'&&type!='transfer')||fromEmployee==null||assigned==fromEmployee));
-          return CheckboxListTile(value:selected.contains(id),onChanged:eligible?(v)=>setLocal(()=>v==true?selected.add(id):selected.remove(id)):null,
+          return CheckboxListTile(value:selected.contains(id),onChanged:eligible?(v)=>setLocal((){if(v==true){selected.add(id);accessoriesByDevice.putIfAbsent(id,()=>TextEditingController());}else{selected.remove(id);accessoriesByDevice.remove(id)?.dispose();}}):null,
             title:Text(d['name']?.toString()??'جهاز'),
             subtitle:Text((d['asset_number']??'بلا رقم').toString()+' • '+(assigned.isEmpty?'متاح':'بعهدة '+assigned)),dense:true);
         })),
@@ -65,13 +66,13 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
     if(ok==true){
       try{
         String number;
-        if(type=='handover')number=await _service.handover(employee:toEmployee!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,accessories:accessories.text.trim(),notes:notes.text.trim());
-        else if(type=='return')number=await _service.returnDevices(employee:fromEmployee!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,condition:condition,accessories:accessories.text.trim(),notes:notes.text.trim());
-        else number=await _service.transfer(fromEmployee:fromEmployee!,toEmployee:toEmployee!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,accessories:accessories.text.trim(),notes:notes.text.trim());
+        if(type=='handover')number=await _service.handover(employee:toEmployee!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,accessoriesByDevice:{for(final entry in accessoriesByDevice.entries)entry.key:entry.value.text.trim()},notes:notes.text.trim());
+        else if(type=='return')number=await _service.returnDevices(employee:fromEmployee!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,condition:condition,accessoriesByDevice:{for(final entry in accessoriesByDevice.entries)entry.key:entry.value.text.trim()},notes:notes.text.trim());
+        else number=await _service.transfer(fromEmployee:fromEmployee!,toEmployee:toEmployee!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,accessoriesByDevice:{for(final entry in accessoriesByDevice.entries)entry.key:entry.value.text.trim()},notes:notes.text.trim());
         _message('تم تنفيذ العملية وإنشاء المحضر '+number);await _reload();
       }catch(e){_message('لم تتم العملية: '+e.toString());}
     }
-    accessories.dispose();notes.dispose();
+    for(final controller in accessoriesByDevice.values){controller.dispose();}notes.dispose();
   }
 
   Future<void> _replace() async {

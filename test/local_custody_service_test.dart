@@ -72,6 +72,23 @@ void main() {
     expect(await custody.documentItems(doc['id'].toString()),hasLength(2));
   });
 
+  test('multi-device handover records accessories independently for each device', () async {
+    await custody.handover(
+      employee: 'أحمد',
+      deviceIds: ['available-1', 'available-2'],
+      actorId: director.id,
+      actorUsername: director.username,
+      accessoriesByDevice: {
+        'available-1': 'شاحن أصلي وحقيبة',
+        'available-2': 'فأرة ولوحة مفاتيح',
+      },
+    );
+    final doc = (await custody.documents()).single;
+    final items = await custody.documentItems(doc['id'].toString());
+    expect(items.firstWhere((item) => item['device_id'] == 'available-1')['accessories'], 'شاحن أصلي وحقيبة');
+    expect(items.firstWhere((item) => item['device_id'] == 'available-2')['accessories'], 'فأرة ولوحة مفاتيح');
+  });
+
   test('unknown status fails closed and creates no custody document', () async {
     await expectLater(custody.handover(employee:'أحمد',deviceIds:['unknown-1'],actorId:director.id,actorUsername:director.username),throwsA(isA<StateError>()));
     expect(await custody.documents(),isEmpty);
@@ -105,6 +122,25 @@ void main() {
       throwsA(isA<StateError>()),
     );
     expect(await db.query('movements',where:'device_id = ?',whereArgs:['assigned-1']),hasLength(2));
+  });
+
+  test('custody employee matching ignores Latin letter case', () async {
+    final db = await database.database;
+    await db.insert('employees', {
+      'id': 'employee-alex', 'employee_number': 'EMP-003',
+      'full_name': 'Alex', 'department': 'IT', 'job_title': 'Staff',
+      'phone': null, 'email': null, 'status': 'active', 'data_json': '{}',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    await db.update('devices', {'assigned_employee': 'Alex', 'status': 'بعهدة موظف'},
+      where: 'id = ?', whereArgs: ['assigned-1']);
+    await custody.transfer(
+      fromEmployee: 'aLeX', toEmployee: 'سارة', deviceIds: ['assigned-1'],
+      actorId: director.id, actorUsername: director.username,
+    );
+    final moved = (await db.query('devices', where: 'id = ?', whereArgs: ['assigned-1'])).single;
+    expect(moved['assigned_employee'], 'سارة');
   });
 
   test('viewer cannot perform custody operations', () async {
