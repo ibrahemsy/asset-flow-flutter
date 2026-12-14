@@ -2,9 +2,9 @@ name: Local Windows validation
 
 on:
   push:
-    branches: [feature/local-only-sqlite, feature/local-sqlite-encryption-integration, fix/employee-linked-custody-and-asset-metadata, feature/device-software-file-inventory]
+    branches: [feature/local-only-sqlite, feature/local-sqlite-encryption-integration, fix/employee-linked-custody-and-asset-metadata, feature/device-software-file-inventory, feature/software-document-deduplication]
   pull_request:
-    branches: [main, fix/employee-linked-custody-and-asset-metadata]
+    branches: [main, fix/employee-linked-custody-and-asset-metadata, feature/device-software-file-inventory]
   workflow_dispatch:
 
 concurrency:
