@@ -5,6 +5,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:uuid/uuid.dart';
 import '../services/local_auth_service.dart';
 import '../services/local_repository.dart';
+import 'local_device_inventory_screen.dart';
 import '../services/local_approval_service.dart';
 import '../services/local_backup_service.dart';
 import '../services/local_attachment_service.dart';
@@ -889,6 +890,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       if(_admin)(title:'سجل التدقيق',icon:Icons.history),
       if(_admin)(title:'طلبات الموافقة',icon:Icons.approval_outlined),
       if(_admin)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
+      (title:'برامج وملفات الأجهزة',icon:Icons.folder_special_outlined),
       (title:'دليل الموظفين',icon:Icons.badge_outlined),
       (title:'المساعدة',icon:Icons.help_outline),
     ];
@@ -1021,6 +1023,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_admin&&_tab==12)return _list('سجل التدقيق',_auditLogs,table:'audit_logs');
     if(_admin&&_tab==13)return _list('طلبات الموافقة',_requests,table:'pending_requests');
     if(_admin&&_tab==14)return LocalUserAdministrationScreen(administrator:widget.user);
+    if(_tab==tabCount-3)return LocalDeviceInventoryScreen(user:widget.user);
     if(_tab==tabCount-2)return _list('دليل الموظفين',_employees,table:'employees',editable:true);
     if(_tab==tabCount-1)return const LocalHelpScreen();
     return const Center(child:Text('القسم غير متاح'));
