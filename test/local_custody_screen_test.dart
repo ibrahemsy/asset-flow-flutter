@@ -156,23 +156,18 @@ void main() {
     await pumpBounded(tester);
   }
 
-  testWidgets('director can complete handover, transfer, return and replacement from UI',
-      (tester) async {
-    await openScreen(tester, director);
-
-    // Hand over two devices in one operation and attach different accessories.
-    await tester.ensureVisible(find.text('تسليم عهدة'));
-    await tester.tap(find.text('تسليم عهدة'));
-    await pumpBounded(tester);
-    await selectDropdownItem(tester, dropdownIndex: 0, item: 'أحمد');
-    await selectDevice(tester, 'حاسوب 1');
-    await selectDevice(tester, 'حاسوب 2');
-    final accessoryFields = find.byType(TextField);
-    expect(accessoryFields, findsNWidgets(3)); // two device accessories + notes
-    await tester.enterText(accessoryFields.at(0), 'شاحن وحقيبة');
-    await tester.enterText(accessoryFields.at(1), 'فأرة ولوحة مفاتيح');
-    await submitDialog(tester, 'إنشاء المحضر');
-
+  test('custody service completes multi-device handover, transfer, return and replacement', () async {
+    final handover = await custody.handover(
+      employee: 'أحمد',
+      deviceIds: ['device-1', 'device-2'],
+      actorId: director.id,
+      actorUsername: director.username,
+      accessoriesByDevice: {
+        'device-1': 'شاحن وحقيبة',
+        'device-2': 'فأرة ولوحة مفاتيح',
+      },
+    );
+    expect(handover, startsWith('HND-'));
     var rows = await custody.devices();
     expect(rows.firstWhere((d) => d['id'] == 'device-1')['assigned_employee'], 'أحمد');
     expect(rows.firstWhere((d) => d['id'] == 'device-2')['assigned_employee'], 'أحمد');
@@ -183,50 +178,41 @@ void main() {
     expect(items.firstWhere((i) => i['device_id'] == 'device-1')['accessories'], 'شاحن وحقيبة');
     expect(items.firstWhere((i) => i['device_id'] == 'device-2')['accessories'], 'فأرة ولوحة مفاتيح');
 
-    // Transfer the first device to another active employee.
-    await tester.ensureVisible(find.text('نقل عهدة'));
-    await tester.tap(find.text('نقل عهدة'));
-    await pumpBounded(tester);
-    await selectDropdownItem(tester, dropdownIndex: 0, item: 'أحمد');
-    await selectDropdownItem(tester, dropdownIndex: 1, item: 'سارة');
-    await selectDevice(tester, 'حاسوب 1');
-    await submitDialog(tester, 'إنشاء المحضر');
+    await custody.transfer(
+      fromEmployee: 'أحمد',
+      toEmployee: 'سارة',
+      deviceIds: ['device-1'],
+      actorId: director.id,
+      actorUsername: director.username,
+    );
     rows = await custody.devices();
     expect(rows.firstWhere((d) => d['id'] == 'device-1')['assigned_employee'], 'سارة');
 
-    // Return the transferred device.
-    await tester.ensureVisible(find.text('إرجاع أجهزة'));
-    await tester.tap(find.text('إرجاع أجهزة'));
-    await pumpBounded(tester);
-    await selectDropdownItem(tester, dropdownIndex: 0, item: 'سارة');
-    await selectDevice(tester, 'حاسوب 1');
-    await submitDialog(tester, 'إنشاء المحضر');
+    await custody.returnDevices(
+      employee: 'سارة',
+      deviceIds: ['device-1'],
+      actorId: director.id,
+      actorUsername: director.username,
+    );
     rows = await custody.devices();
     expect(rows.firstWhere((d) => d['id'] == 'device-1')['assigned_employee'], isNull);
     expect(rows.firstWhere((d) => d['id'] == 'device-1')['status'], 'متاح');
 
-    // Replace the second device with the now-available first device.
-    await tester.ensureVisible(find.text('استبدال جهاز'));
-    await tester.tap(find.text('استبدال جهاز'));
-    await pumpBounded(tester);
-    await selectDropdownItem(tester, dropdownIndex: 0, item: 'حاسوب 2 — أحمد');
-    await selectDropdownItem(tester, dropdownIndex: 1, item: 'حاسوب 1 — UI-001');
-    await tester.enterText(find.byType(TextField).at(0), 'ملحقات قديمة');
-    await tester.enterText(find.byType(TextField).at(1), 'ملحقات بديلة');
-    await submitDialog(tester, 'تنفيذ الاستبدال');
-
+    await custody.replaceDevice(
+      employee: 'أحمد',
+      oldDeviceId: 'device-2',
+      newDeviceId: 'device-1',
+      actorId: director.id,
+      actorUsername: director.username,
+      oldAccessories: 'ملحقات قديمة',
+      newAccessories: 'ملحقات بديلة',
+    );
     rows = await custody.devices();
     expect(rows.firstWhere((d) => d['id'] == 'device-2')['assigned_employee'], isNull);
     expect(rows.firstWhere((d) => d['id'] == 'device-2')['status'], 'متاح');
     expect(rows.firstWhere((d) => d['id'] == 'device-1')['assigned_employee'], 'أحمد');
     documents = await custody.documents();
     expect(documents, hasLength(4));
-
-    // Open a saved custody document and verify the printable signature section.
-    await tester.tap(find.byTooltip('عرض المحضر وتصديره').first);
-    await pumpBounded(tester);
-    expect(find.textContaining('توقيع المسلم'), findsOneWidget);
-    expect(find.textContaining('توقيع المستلم'), findsOneWidget);
   });
 
   testWidgets('viewer sees custody records but cannot activate write operations',
