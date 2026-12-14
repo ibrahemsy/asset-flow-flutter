@@ -80,7 +80,7 @@ void main() {
       deviceId: 'device-1',
       softwareName: 'Microsoft Excel',
       documentName: 'النسخة الأولى.xlsx',
-      filePath: r'C:\\Docs\\first.xlsx',
+      filePath: r'C:\Docs\first.xlsx',
       isPrimary: false,
     );
     var documents = await inventory.documentsFor('device-1', 'Microsoft Excel');
@@ -90,7 +90,7 @@ void main() {
       deviceId: 'device-1',
       softwareName: 'Microsoft Excel',
       documentName: 'نسخة بديلة.xlsx',
-      filePath: r'C:\\Docs\\alternative.xlsx',
+      filePath: r'C:\Docs\alternative.xlsx',
       isPrimary: false,
     );
     documents = await inventory.documentsFor('device-1', 'Microsoft Excel');
@@ -109,7 +109,7 @@ void main() {
       deviceId: 'device-1',
       softwareName: 'Microsoft Word',
       documentName: 'دليل المستخدم.pdf',
-      filePath: r'C:\\Office\\Docs\\Guide.pdf',
+      filePath: r'C:\Office\Docs\Guide.pdf',
       isPrimary: true,
     );
 
