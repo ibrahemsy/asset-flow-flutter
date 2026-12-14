@@ -164,6 +164,96 @@ $items | ConvertTo-Json -Compress
     return db.query('device_software', where: 'device_id = ?', whereArgs: [deviceId], orderBy: 'name COLLATE NOCASE');
   }
 
+
+  Future<int> scanFolder({
+    required String deviceId,
+    required String rootPath,
+    int maxFiles = 20000,
+  }) async {
+    final root = Directory(rootPath);
+    if (!await root.exists()) throw ArgumentError('المجلد المحدد غير موجود.');
+    if (maxFiles < 1 || maxFiles > 20000) {
+      throw ArgumentError('الحد الأقصى للفهرسة هو 20,000 ملف في العملية الواحدة.');
+    }
+    final db = await _database.database;
+    final indexedAt = DateTime.now().toUtc().toIso8601String();
+    var count = 0;
+    await db.transaction((txn) async {
+      await txn.delete(
+        'device_files',
+        where: 'device_id = ? AND root_path = ?',
+        whereArgs: [deviceId, rootPath],
+      );
+      await for (final entity in root.list(recursive: true, followLinks: false)) {
+        if (count >= maxFiles) break;
+        if (entity is! File) continue;
+        final name = entity.uri.pathSegments.isEmpty
+            ? ''
+            : entity.uri.pathSegments.last;
+        if (name.isEmpty || name.startsWith('.')) continue;
+        final parentParts = entity.parent.path
+            .toLowerCase()
+            .split(Platform.pathSeparator);
+        if (parentParts.any((part) => const {
+          'appdata', 'application data', 'cookies', 'cache', 'caches',
+          'temporary internet files', 'system volume information',
+          r'$recycle.bin', 'node_modules', '.git',
+        }.contains(part))) {
+          continue;
+        }
+        try {
+          final stat = await entity.stat();
+          await txn.insert('device_files', {
+            'id': _uuid.v4(),
+            'device_id': deviceId,
+            'root_path': rootPath,
+            'file_name': name,
+            'extension': _extension(name),
+            'full_path': entity.path,
+            'size_bytes': stat.size,
+            'modified_at': stat.modified.toUtc().toIso8601String(),
+            'indexed_at': indexedAt,
+          });
+          count++;
+        } on FileSystemException {
+          // Skip inaccessible files; never elevate privileges.
+        }
+      }
+    });
+    return count;
+  }
+
+  Future<List<Map<String, Object?>>> filesFor(
+    String deviceId, {
+    String? query,
+    int limit = 5000,
+  }) async {
+    final db = await _database.database;
+    final term = query?.trim() ?? '';
+    if (term.isEmpty) {
+      return db.query(
+        'device_files',
+        where: 'device_id = ?',
+        whereArgs: [deviceId],
+        orderBy: 'file_name COLLATE NOCASE',
+        limit: limit.clamp(1, 20000).toInt(),
+      );
+    }
+    return db.query(
+      'device_files',
+      where: 'device_id = ? AND (file_name LIKE ? OR full_path LIKE ? OR extension LIKE ?)',
+      whereArgs: [deviceId, '%$term%', '%$term%', '%$term%'],
+      orderBy: 'file_name COLLATE NOCASE',
+      limit: limit.clamp(1, 20000).toInt(),
+    );
+  }
+
+  String? _extension(String name) {
+    final index = name.lastIndexOf('.');
+    if (index <= 0 || index == name.length - 1) return null;
+    return name.substring(index + 1).toLowerCase();
+  }
+
   String? _emptyToNull(Object? value) {
     final text = value?.toString().trim() ?? '';
     return text.isEmpty ? null : text;
