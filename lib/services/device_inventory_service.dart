@@ -87,10 +87,10 @@ $items | ConvertTo-Json -Compress
   /// Do not match a shorter publisher/vendor name (for example "Microsoft")
   /// against every Microsoft product in the catalog.
   static bool matchesInstalledProgram(String program, String installedName) {
-    final catalogName = program.trim().toLowerCase().replaceAll(RegExp(r'\\s+'), ' ');
+    final catalogName = program.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
     final displayName = installedName.trim().toLowerCase().replaceAll(RegExp(r'\\s+'), ' ');
     if (catalogName.isEmpty || displayName.isEmpty) return false;
-    if (catalogName == 'visual studio' && RegExp(r'\\bcode\\b').hasMatch(displayName)) {
+    if (catalogName == 'visual studio' && RegExp(r'\bcode\b').hasMatch(displayName)) {
       return false;
     }
     return displayName.contains(catalogName);
