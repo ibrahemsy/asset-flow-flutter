@@ -450,11 +450,41 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       if(decoded is Map) oldMetadata=Map<String,dynamic>.from(decoded);
     } catch (_) {}
     const metadataFields=<String,String>{
+      'asset_type':'نوع الأصل / الجهاز',
       'manufacturer':'الشركة المصنعة',
       'model':'الطراز / الموديل',
       'processor':'المعالج',
-      'ram':'الذاكرة RAM',
+      'cpu_manufacturer':'شركة المعالج',
+      'cpu_model':'طراز المعالج',
+      'cpu_cores':'عدد أنوية المعالج',
+      'ram':'الذاكرة RAM / السعة',
+      'ram_type':'نوع الذاكرة RAM',
+      'ram_modules':'عدد وحدات الذاكرة',
       'storage':'سعة التخزين',
+      'storage_type':'نوع التخزين HDD / SSD',
+      'storage_capacity':'سعة القرص الداخلي',
+      'storage_location':'داخلي / خارجي',
+      'external_drive_type':'نوع القرص الخارجي',
+      'external_drive_capacity':'سعة القرص الخارجي',
+      'gpu_manufacturer':'شركة كرت الشاشة',
+      'gpu_model':'طراز كرت الشاشة',
+      'gpu_memory':'ذاكرة كرت الشاشة',
+      'monitor_manufacturer':'شركة الشاشة',
+      'monitor_model':'موديل الشاشة',
+      'monitor_serial':'الرقم التسلسلي للشاشة',
+      'keyboard_manufacturer':'شركة لوحة المفاتيح',
+      'keyboard_model':'موديل لوحة المفاتيح',
+      'keyboard_serial':'الرقم التسلسلي للوحة المفاتيح',
+      'mouse_manufacturer':'شركة الفأرة',
+      'mouse_model':'موديل الفأرة',
+      'mouse_serial':'الرقم التسلسلي للفأرة',
+      'camera':'كاميرا مدمجة / خارجية / لا يوجد',
+      'camera_model':'موديل الكاميرا',
+      'camera_serial':'الرقم التسلسلي للكاميرا',
+      'printer_capability':'إمكانية الطباعة',
+      'scanner_capability':'إمكانية المسح الضوئي',
+      'operational_status':'حالة التشغيل: يعمل / لا يعمل / قيد الإصلاح / خارج الخدمة',
+      'accessories':'الملحقات والمكونات الإضافية',
       'operating_system':'نظام التشغيل',
       'ip_address':'عنوان IP',
       'mac_address':'عنوان MAC',
@@ -471,14 +501,26 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       title:Text(row==null?'إضافة أصل':'تعديل أصل'),
       content:SizedBox(width:460,child:SingleChildScrollView(child:Form(key:form,child:Column(mainAxisSize:MainAxisSize.min,children:fields.entries.map((e)=>Padding(
         padding:const EdgeInsets.only(bottom:10),
-        child:TextFormField(controller:e.value, textInputAction:TextInputAction.next, decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()), validator:e.key=='name'?(v)=>(v?.trim().isEmpty??true)?'اسم الأصل مطلوب':null:null),
+        child:e.key=='operational_status'
+            ? DropdownButtonFormField<String>(
+                value:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].contains(e.value.text)?e.value.text:null,
+                decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
+                items:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
+                onChanged:(v)=>e.value.text=v??'',
+              )
+            : TextFormField(controller:e.value, textInputAction:TextInputAction.next, decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()), validator:e.key=='name'?(v)=>(v?.trim().isEmpty??true)?'اسم الأصل مطلوب':null:null),
       )).toList())))),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('حفظ'))],
     ));
     if(ok==true) {
       try {
-        await _repo.save('devices',id:row?['id']?.toString()??_uuid.v4(),actorId:widget.user.id,actorUsername:widget.user.username,values:{
-          for(final e in fields.entries)e.key:e.key=='name'?e.value.text.trim():_nullIfEmpty(e.value.text),
+        final baseValues=<String,Object?>{
+          'name':fields['name']!.text.trim(),
+          'asset_number':_nullIfEmpty(fields['asset_number']!.text),
+          'barcode':_nullIfEmpty(fields['barcode']!.text),
+          'serial_number':_nullIfEmpty(fields['serial_number']!.text),
+          'category':_nullIfEmpty(fields['category']!.text),
+          'location':_nullIfEmpty(fields['location']!.text),
           'status':row==null?'متاح':row['status'],
           'data_json':jsonEncode({
             ...oldMetadata,
@@ -486,7 +528,14 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
               entry.key:_nullIfEmpty(fields[entry.key]!.text),
             'origin':oldMetadata['origin']??'windows_local',
           }),
-        });
+        };
+        await _repo.save(
+          'devices',
+          id:row?['id']?.toString()??_uuid.v4(),
+          actorId:widget.user.id,
+          actorUsername:widget.user.username,
+          values:baseValues,
+        );
         _msg('تم حفظ الأصل في SQLite على هذا الجهاز.'); await _reload();
       } catch(e) {_msg('فشل الحفظ: $e');}
     }
@@ -499,11 +548,36 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       if(decoded is Map) meta=Map<String,dynamic>.from(decoded);
     } catch (_) {}
     const fields=<String,String>{
+      'asset_type':'نوع الأصل / الجهاز',
       'manufacturer':'الشركة المصنعة',
       'model':'الطراز / الموديل',
       'processor':'المعالج',
-      'ram':'الذاكرة RAM',
+      'cpu_manufacturer':'شركة المعالج',
+      'cpu_model':'طراز المعالج',
+      'cpu_cores':'عدد أنوية المعالج',
+      'ram':'الذاكرة RAM / السعة',
+      'ram_type':'نوع الذاكرة RAM',
+      'ram_modules':'عدد وحدات الذاكرة',
       'storage':'سعة التخزين',
+      'storage_type':'نوع التخزين HDD / SSD',
+      'storage_capacity':'سعة القرص الداخلي',
+      'storage_location':'داخلي / خارجي',
+      'external_drive_type':'نوع القرص الخارجي',
+      'external_drive_capacity':'سعة القرص الخارجي',
+      'gpu_manufacturer':'شركة كرت الشاشة',
+      'gpu_model':'طراز كرت الشاشة',
+      'gpu_memory':'ذاكرة كرت الشاشة',
+      'monitor_manufacturer':'شركة الشاشة',
+      'monitor_model':'موديل الشاشة',
+      'keyboard_manufacturer':'شركة لوحة المفاتيح',
+      'keyboard_model':'موديل لوحة المفاتيح',
+      'mouse_manufacturer':'شركة الفأرة',
+      'mouse_model':'موديل الفأرة',
+      'camera':'كاميرا مدمجة / خارجية / لا يوجد',
+      'printer_capability':'إمكانية الطباعة',
+      'scanner_capability':'إمكانية المسح الضوئي',
+      'operational_status':'حالة التشغيل: يعمل / لا يعمل / قيد الإصلاح / خارج الخدمة',
+      'accessories':'الملحقات والمكونات الإضافية',
       'operating_system':'نظام التشغيل',
       'ip_address':'عنوان IP',
       'mac_address':'عنوان MAC',
