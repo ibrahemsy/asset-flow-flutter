@@ -73,18 +73,6 @@ void main() {
     if (await temp.exists()) await temp.delete(recursive: true);
   });
 
-  Future<void> pumpBounded(WidgetTester tester) async {
-    // Never use pumpAndSettle on this screen: the page reload indicator is
-    // intentionally indeterminate while SQLite work is in flight.
-    await tester.pump();
-    await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 150));
-    });
-    for (var frame = 0; frame < 5; frame++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-  }
-
   Future<void> openScreen(WidgetTester tester, LocalUser user) async {
     tester.view.physicalSize = const Size(1400, 1100);
     tester.view.devicePixelRatio = 1;
