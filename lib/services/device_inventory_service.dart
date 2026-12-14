@@ -220,7 +220,7 @@ $items | ConvertTo-Json -Compress
   }
 
   String _normalizeDocumentPath(String path) =>
-      path.trim().replaceAll('/', r'\\').toLowerCase();
+      path.trim().replaceAll('/', '\\').toLowerCase();
 
   String? _emptyToNull(Object? value) {
     final text = value?.toString().trim() ?? '';
