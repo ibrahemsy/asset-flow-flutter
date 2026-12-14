@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
@@ -246,6 +248,26 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
                               Text(primary ? 'النسخة الأساسية المعتمدة' : 'نسخة إضافية'),
                               if ((row['description'] ?? '').toString().isNotEmpty) Text(row['description'].toString()),
                               SelectableText((row['file_path'] ?? '').toString(), textDirection: TextDirection.ltr),
+                              FutureBuilder<bool>(
+                                future: File((row['file_path'] ?? '').toString()).exists(),
+                                builder: (context, snapshot) {
+                                  if (snapshot.connectionState != ConnectionState.done) {
+                                    return const Text('جارٍ التحقق من وجود الملف…');
+                                  }
+                                  if (snapshot.data == true) {
+                                    return const Row(mainAxisSize: MainAxisSize.min, children: [
+                                      Icon(Icons.check_circle_outline, size: 16, color: Colors.green),
+                                      SizedBox(width: 4),
+                                      Text('الملف موجود في هذا المسار'),
+                                    ]);
+                                  }
+                                  return const Row(mainAxisSize: MainAxisSize.min, children: [
+                                    Icon(Icons.warning_amber_rounded, size: 16, color: Colors.orange),
+                                    SizedBox(width: 4),
+                                    Flexible(child: Text('المسار غير متاح حالياً على هذا الجهاز؛ تحقق من القرص أو مسار الشبكة.')),
+                                  ]);
+                                },
+                              ),
                             ]),
                             isThreeLine: true,
                             trailing: PopupMenuButton<String>(
