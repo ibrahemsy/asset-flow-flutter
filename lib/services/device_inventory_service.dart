@@ -219,8 +219,14 @@ $items | ConvertTo-Json -Compress
     return db.query('device_software', where: 'device_id = ?', whereArgs: [deviceId], orderBy: 'name COLLATE NOCASE');
   }
 
-  String _normalizeDocumentPath(String path) =>
-      path.trim().replaceAll('/', '\\').toLowerCase();
+  String _normalizeDocumentPath(String path) {
+    final withWindowsSeparators = path.trim().replaceAll('/', '\\');
+    // Collapse repeated separators while preserving a UNC network prefix.
+    final isUnc = withWindowsSeparators.startsWith('\\\\');
+    final collapsed = withWindowsSeparators.replaceAll(RegExp(r'\\+'), '\\');
+    final normalized = isUnc ? '\\\\${collapsed.substring(1)}' : collapsed;
+    return normalized.toLowerCase();
+  }
 
   String? _emptyToNull(Object? value) {
     final text = value?.toString().trim() ?? '';
