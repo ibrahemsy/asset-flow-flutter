@@ -2,7 +2,7 @@ name: Local Windows validation
 
 on:
   push:
-    branches: [feature/local-only-sqlite, feature/local-sqlite-encryption-integration, fix/employee-linked-custody-and-asset-metadata, feature/device-software-file-inventory, feature/software-document-deduplication, test/custody-ui-workflows]
+    branches: [feature/local-only-sqlite, feature/local-sqlite-encryption-integration, fix/employee-linked-custody-and-asset-metadata, feature/device-software-file-inventory, feature/software-document-deduplication]
   pull_request:
     branches: [main, fix/employee-linked-custody-and-asset-metadata, feature/device-software-file-inventory, feature/software-document-deduplication]
   workflow_dispatch:
@@ -37,7 +37,7 @@ jobs:
         with:
           channel: stable
           flutter-version: 3.50.3
-          cache: false
+          cache: true
 
       - name: Enable Windows desktop
         run: flutter config --enable-windows-desktop
