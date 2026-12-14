@@ -154,4 +154,52 @@ void main() {
     expect(documents, hasLength(1));
     expect(documents.single['document_name'], 'دليل الشبكة.pdf');
   });
+
+  test('a duplicate attempt cannot replace the primary document', () async {
+    await inventory.saveDocument(
+      deviceId: 'device-1',
+      softwareName: 'Microsoft Word',
+      documentName: 'الدليل الأساسي.pdf',
+      filePath: r'C:\\Office\\Docs\\Guide.pdf',
+      isPrimary: true,
+    );
+
+    await expectLater(
+      inventory.saveDocument(
+        deviceId: 'device-1',
+        softwareName: 'Microsoft Word',
+        documentName: 'محاولة تكرار.pdf',
+        filePath: 'c:/office/docs/guide.pdf',
+        isPrimary: true,
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    final documents = await inventory.documentsFor('device-1', 'Microsoft Word');
+    expect(documents, hasLength(1));
+    expect(documents.single['document_name'], 'الدليل الأساسي.pdf');
+    expect(documents.single['is_primary'], 1);
+  });
+
+  test('the same path may be registered for a different program', () async {
+    const sharedPath = r'C:\\Office\\Docs\\Guide.pdf';
+    await inventory.saveDocument(
+      deviceId: 'device-1',
+      softwareName: 'Microsoft Word',
+      documentName: 'دليل Word.pdf',
+      filePath: sharedPath,
+      isPrimary: true,
+    );
+    await inventory.saveDocument(
+      deviceId: 'device-1',
+      softwareName: 'Microsoft Excel',
+      documentName: 'دليل Excel.pdf',
+      filePath: sharedPath,
+      isPrimary: true,
+    );
+
+    expect(await inventory.documentsFor('device-1', 'Microsoft Word'), hasLength(1));
+    expect(await inventory.documentsFor('device-1', 'Microsoft Excel'), hasLength(1));
+  });
+
 }
