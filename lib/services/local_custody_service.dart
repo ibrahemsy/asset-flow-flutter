@@ -26,17 +26,17 @@ class LocalCustodyService {
     return db.query('employees',orderBy:'full_name COLLATE NOCASE');
   }
   Future<String> handover({required String employee,required List<String> deviceIds,
-    required String actorId,required String actorUsername,String accessories='',String notes=''}) =>
+    required String actorId,required String actorUsername,String accessories='',Map<String,String> accessoriesByDevice=const {},String notes=''}) =>
     _create(type:'handover',employeeTo:employee,deviceIds:deviceIds,actorId:actorId,
-      actorUsername:actorUsername,accessories:accessories,notes:notes);
+      actorUsername:actorUsername,accessories:accessories,accessoriesByDevice:accessoriesByDevice,notes:notes);
   Future<String> returnDevices({required String employee,required List<String> deviceIds,
-    required String actorId,required String actorUsername,String condition='سليم',String accessories='',String notes=''}) =>
+    required String actorId,required String actorUsername,String condition='سليم',String accessories='',Map<String,String> accessoriesByDevice=const {},String notes=''}) =>
     _create(type:'return',employeeFrom:employee,deviceIds:deviceIds,actorId:actorId,
-      actorUsername:actorUsername,condition:condition,accessories:accessories,notes:notes);
+      actorUsername:actorUsername,condition:condition,accessories:accessories,accessoriesByDevice:accessoriesByDevice,notes:notes);
   Future<String> transfer({required String fromEmployee,required String toEmployee,
-    required List<String> deviceIds,required String actorId,required String actorUsername,String accessories='',String notes=''}) =>
+    required List<String> deviceIds,required String actorId,required String actorUsername,String accessories='',Map<String,String> accessoriesByDevice=const {},String notes=''}) =>
     _create(type:'transfer',employeeFrom:fromEmployee,employeeTo:toEmployee,deviceIds:deviceIds,
-      actorId:actorId,actorUsername:actorUsername,accessories:accessories,notes:notes);
+      actorId:actorId,actorUsername:actorUsername,accessories:accessories,accessoriesByDevice:accessoriesByDevice,notes:notes);
 
   Future<String> replaceDevice({required String employee,required String oldDeviceId,
     required String newDeviceId,required String actorId,required String actorUsername,String condition='سليم',String oldAccessories='',String newAccessories='',String notes=''}) async {
@@ -68,7 +68,7 @@ class LocalCustodyService {
 
   Future<String> _create({required String type,required List<String> deviceIds,
     required String actorId,required String actorUsername,String? employeeFrom,String? employeeTo,
-    String accessories='',String condition='سليم',String notes=''}) async {
+    String accessories='',Map<String,String> accessoriesByDevice=const {},String condition='سليم',String notes=''}) async {
     final normalizedFrom = employeeFrom?.trim();
     final normalizedTo = employeeTo?.trim();
     final employee = type == 'return' ? (normalizedFrom ?? '') : (normalizedTo ?? '');
@@ -98,25 +98,26 @@ class LocalCustodyService {
       await txn.insert('custody_documents',{'id':docId,'document_number':number,'document_type':type,
         'employee_from':normalizedFrom,'employee_to':normalizedTo,'document_date':now,'status':'completed',
         'notes':notes,'issued_by':actorUsername,'received_by':employee,
-        'data_json':jsonEncode({'accessories':accessories,'condition':condition}),'created_at':now});
+        'data_json':jsonEncode({'accessories':accessories,'accessories_by_device':accessoriesByDevice,'condition':condition}),'created_at':now});
       for(final id in deviceIds) {
         final d=await _device(txn,id);
+        final deviceAccessories=accessoriesByDevice[id] ?? accessories;
         if(type=='handover') {
           _requireAvailable(d);
           await txn.update('devices',{'assigned_employee':normalizedTo,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[id]);
-          await _item(txn,docId,d,'handed_over',condition,accessories,notes);
-          await _movement(txn,id,'handover',now,number,actorId,actorUsername,{'employee':normalizedTo,'accessories':accessories});
+          await _item(txn,docId,d,'handed_over',condition,deviceAccessories,notes);
+          await _movement(txn,id,'handover',now,number,actorId,actorUsername,{'employee':normalizedTo,'accessories':deviceAccessories});
         } else if(type=='return') {
           _requireAssigned(d,normalizedFrom!);
           final returnedStatus = condition == 'سليم' ? 'متاح' : condition;
           await txn.update('devices',{'assigned_employee':null,'status':returnedStatus,'updated_at':now},where:'id=?',whereArgs:[id]);
-          await _item(txn,docId,d,'returned',condition,accessories,notes);
-          await _movement(txn,id,'return',now,number,actorId,actorUsername,{'employee':normalizedFrom,'condition':condition});
+          await _item(txn,docId,d,'returned',condition,deviceAccessories,notes);
+          await _movement(txn,id,'return',now,number,actorId,actorUsername,{'employee':normalizedFrom,'condition':condition,'accessories':deviceAccessories});
         } else {
           _requireAssigned(d,normalizedFrom!);
           await txn.update('devices',{'assigned_employee':normalizedTo,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[id]);
-          await _item(txn,docId,d,'transferred',condition,accessories,notes);
-          await _movement(txn,id,'transfer',now,number,actorId,actorUsername,{'from':normalizedFrom,'to':normalizedTo,'accessories':accessories});
+          await _item(txn,docId,d,'transferred',condition,deviceAccessories,notes);
+          await _movement(txn,id,'transfer',now,number,actorId,actorUsername,{'from':normalizedFrom,'to':normalizedTo,'accessories':deviceAccessories});
         }
       }
       return number;
