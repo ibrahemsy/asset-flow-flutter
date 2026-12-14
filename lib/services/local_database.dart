@@ -360,7 +360,10 @@ class LocalDatabase {
     }
     if (oldVersion < 7) await _createDeviceInventorySchema(db);
     if (oldVersion < 8) {
-      await db.execute('ALTER TABLE device_software ADD COLUMN installed INTEGER NOT NULL DEFAULT 0');
+      final softwareColumns = await db.rawQuery('PRAGMA table_info(device_software)');
+      if (!softwareColumns.any((column) => column['name'] == 'installed')) {
+        await db.execute('ALTER TABLE device_software ADD COLUMN installed INTEGER NOT NULL DEFAULT 0');
+      }
       await db.execute('CREATE TABLE IF NOT EXISTS software_documents (id TEXT PRIMARY KEY, device_id TEXT NOT NULL, software_name TEXT NOT NULL, document_name TEXT NOT NULL, description TEXT, file_path TEXT NOT NULL, is_primary INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE CASCADE)');
       await db.execute('CREATE INDEX IF NOT EXISTS software_documents_device_idx ON software_documents(device_id, software_name)');
     }
