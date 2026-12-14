@@ -21,6 +21,10 @@ class LocalCustodyService {
     final db=await _database.database;
     return db.query('devices',orderBy:'name COLLATE NOCASE');
   }
+  Future<List<Map<String,Object?>>> employees() async {
+    final db=await _database.database;
+    return db.query('employees',orderBy:'full_name COLLATE NOCASE');
+  }
   Future<String> handover({required String employee,required List<String> deviceIds,
     required String actorId,required String actorUsername,String accessories='',String notes=''}) =>
     _create(type:'handover',employeeTo:employee,deviceIds:deviceIds,actorId:actorId,
@@ -43,6 +47,7 @@ class LocalCustodyService {
     final db=await _database.database, now=DateTime.now().toUtc().toIso8601String();
     return db.transaction((txn) async {
       await _requireOperator(txn,actorId,actorUsername);
+      await _requireEmployee(txn,normalizedEmployee,requireActive:true);
       final oldD=await _device(txn,oldDeviceId), newD=await _device(txn,newDeviceId);
       _requireAssigned(oldD,normalizedEmployee); _requireAvailable(newD);
       final number=await _nextNumber(txn,'REP'), docId=_uuid.v4();
@@ -80,6 +85,14 @@ class LocalCustodyService {
     final db=await _database.database, now=DateTime.now().toUtc().toIso8601String();
     return db.transaction((txn) async {
       await _requireOperator(txn,actorId,actorUsername);
+      if(type=='handover') {
+        await _requireEmployee(txn,normalizedTo!,requireActive:true);
+      } else if(type=='return') {
+        await _requireEmployee(txn,normalizedFrom!);
+      } else {
+        await _requireEmployee(txn,normalizedFrom!);
+        await _requireEmployee(txn,normalizedTo!,requireActive:true);
+      }
       final prefix=type=='handover'?'HND':type=='return'?'RTN':'TRF';
       final number=await _nextNumber(txn,prefix), docId=_uuid.v4();
       await txn.insert('custody_documents',{'id':docId,'document_number':number,'document_type':type,
@@ -108,6 +121,16 @@ class LocalCustodyService {
       }
       return number;
     });
+  }
+  Future<void> _requireEmployee(Transaction txn,String fullName,{bool requireActive=false}) async {
+    final normalized=fullName.trim();
+    if(normalized.isEmpty) throw ArgumentError('اختر موظفاً من دليل الموظفين.');
+    final rows=await txn.query('employees',columns:['full_name','status'],
+      where:'full_name = ? COLLATE NOCASE',whereArgs:[normalized],limit:1);
+    if(rows.isEmpty) throw StateError('الموظف غير مسجل في دليل الموظفين: $normalized');
+    if(requireActive && rows.first['status']?.toString()!='active') {
+      throw StateError('لا يمكن تسليم عهدة إلى موظف غير نشط: $normalized');
+    }
   }
   Future<void> _requireOperator(Transaction txn,String actorId,String actorUsername) async {
     final rows=await txn.query('app_users',columns:['username','role'],
