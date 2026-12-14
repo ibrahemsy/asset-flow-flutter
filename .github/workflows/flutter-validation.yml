@@ -2,7 +2,7 @@ name: Local Windows validation
 
 on:
   push:
-    branches: [feature/local-only-sqlite, feature/local-sqlite-encryption-integration]
+    branches: [feature/local-only-sqlite, feature/local-sqlite-encryption-integration, fix/employee-linked-custody-and-asset-metadata]
   pull_request:
     branches: [main]
   workflow_dispatch:
