@@ -123,16 +123,22 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
       )),
     );
     if (save == true && nameController.text.trim().isNotEmpty) {
-      await _inventory.saveDocument(
-        deviceId: _deviceId!,
-        softwareName: _programName!,
-        documentName: nameController.text.trim(),
-        filePath: path,
-        description: descriptionController.text.trim().isEmpty ? null : descriptionController.text.trim(),
-        isPrimary: primary,
-      );
-      await _selectProgram(_programName!);
-      _message('تم تسجيل الوثيقة وموقعها محلياً.');
+      try {
+        await _inventory.saveDocument(
+          deviceId: _deviceId!,
+          softwareName: _programName!,
+          documentName: nameController.text.trim(),
+          filePath: path,
+          description: descriptionController.text.trim().isEmpty ? null : descriptionController.text.trim(),
+          isPrimary: primary,
+        );
+        await _selectProgram(_programName!);
+        _message('تم تسجيل الوثيقة وموقعها محلياً.');
+      } on StateError catch (error) {
+        _message(error.message);
+      } catch (error) {
+        _message('تعذر تسجيل الوثيقة: $error');
+      }
     }
     nameController.dispose();
     descriptionController.dispose();
