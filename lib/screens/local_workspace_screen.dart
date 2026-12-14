@@ -471,11 +471,16 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       'gpu_memory':'ذاكرة كرت الشاشة',
       'monitor_manufacturer':'شركة الشاشة',
       'monitor_model':'موديل الشاشة',
+      'monitor_serial':'الرقم التسلسلي للشاشة',
       'keyboard_manufacturer':'شركة لوحة المفاتيح',
       'keyboard_model':'موديل لوحة المفاتيح',
+      'keyboard_serial':'الرقم التسلسلي للوحة المفاتيح',
       'mouse_manufacturer':'شركة الفأرة',
       'mouse_model':'موديل الفأرة',
+      'mouse_serial':'الرقم التسلسلي للفأرة',
       'camera':'كاميرا مدمجة / خارجية / لا يوجد',
+      'camera_model':'موديل الكاميرا',
+      'camera_serial':'الرقم التسلسلي للكاميرا',
       'printer_capability':'إمكانية الطباعة',
       'scanner_capability':'إمكانية المسح الضوئي',
       'operational_status':'حالة التشغيل: يعمل / لا يعمل / قيد الإصلاح / خارج الخدمة',
@@ -496,7 +501,14 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       title:Text(row==null?'إضافة أصل':'تعديل أصل'),
       content:SizedBox(width:460,child:SingleChildScrollView(child:Form(key:form,child:Column(mainAxisSize:MainAxisSize.min,children:fields.entries.map((e)=>Padding(
         padding:const EdgeInsets.only(bottom:10),
-        child:TextFormField(controller:e.value, textInputAction:TextInputAction.next, decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()), validator:e.key=='name'?(v)=>(v?.trim().isEmpty??true)?'اسم الأصل مطلوب':null:null),
+        child:e.key=='operational_status'
+            ? DropdownButtonFormField<String>(
+                value:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].contains(e.value.text)?e.value.text:null,
+                decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
+                items:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
+                onChanged:(v)=>e.value.text=v??'',
+              )
+            : TextFormField(controller:e.value, textInputAction:TextInputAction.next, decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()), validator:e.key=='name'?(v)=>(v?.trim().isEmpty??true)?'اسم الأصل مطلوب':null:null),
       )).toList())))),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('حفظ'))],
     ));
