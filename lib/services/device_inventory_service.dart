@@ -43,7 +43,7 @@ $items | Sort-Object name -Unique | ConvertTo-Json -Depth 3 -Compress
       'powershell.exe',
       ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script],
       runInShell: false,
-      stdoutEncoding: const SystemEncoding(),
+      stdoutEncoding: utf8, stderrEncoding: utf8,
     );
     if (result.exitCode != 0) {
       throw StateError('تعذر قراءة سجل البرامج المثبتة: ${result.stderr}');
