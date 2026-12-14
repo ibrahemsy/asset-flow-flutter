@@ -48,7 +48,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
         Align(alignment:Alignment.centerRight,child:Text('الأجهزة المختارة: '+selected.length.toString())),
         Expanded(child:options.isEmpty?const Center(child:Text('لا توجد أجهزة متاحة.')):ListView.builder(itemCount:options.length,itemBuilder:(_,i){
           final d=options[i],id=d['id'].toString(),assigned=d['assigned_employee']?.toString()??'';
-          final eligible=type=='handover'||(assigned.trim().isNotEmpty&&((type!='return'&&type!='transfer')||from.text.trim().isEmpty||assigned==fromEmployee));
+          final eligible=type=='handover'||(assigned.trim().isNotEmpty&&((type!='return'&&type!='transfer')||fromEmployee==null||assigned==fromEmployee));
           return CheckboxListTile(value:selected.contains(id),onChanged:eligible?(v)=>setLocal(()=>v==true?selected.add(id):selected.remove(id)):null,
             title:Text(d['name']?.toString()??'جهاز'),
             subtitle:Text((d['asset_number']??'بلا رقم').toString()+' • '+(assigned.isEmpty?'متاح':'بعهدة '+assigned)),dense:true);
