@@ -116,36 +116,6 @@ void main() {
     await tester.pump();
   }
 
-  Future<void> selectDropdownItem(
-    WidgetTester tester, {
-    required int dropdownIndex,
-    required String item,
-  }) async {
-    final dropdowns = find.byWidgetPredicate(
-      (widget) => widget is DropdownButtonFormField,
-    );
-    // Wait for the SQLite-backed dialog to mount, alternating real async time
-    // outside the test clock with frame delivery until its dropdown is present.
-    for (var attempt = 0; attempt < 30; attempt++) {
-      if (dropdowns.evaluate().length > dropdownIndex) break;
-      await tester.runAsync(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      });
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(dropdowns, findsAtLeastNWidgets(dropdownIndex + 1));
-    await tester.tap(dropdowns.at(dropdownIndex));
-    await pumpBounded(tester);
-    await tester.tap(find.text(item).last);
-    await pumpBounded(tester);
-  }
-
-  Future<void> submitDialog(WidgetTester tester, String button) async {
-    await tester.ensureVisible(find.text(button).last);
-    await tester.tap(find.text(button).last);
-    await pumpBounded(tester);
-  }
-
   test('custody service completes multi-device handover, transfer, return and replacement', () async {
     final handover = await custody.handover(
       employee: 'أحمد',
