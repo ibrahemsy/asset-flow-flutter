@@ -136,6 +136,19 @@ $items | ConvertTo-Json -Compress
   }) async {
     final db = await _database.database;
     await db.transaction((txn) async {
+      final normalizedPath = _normalizeDocumentPath(filePath);
+      final duplicate = await txn.query(
+        'software_documents',
+        columns: ['id'],
+        where: 'device_id = ? AND software_name = ?',
+        whereArgs: [deviceId, softwareName],
+      );
+      final alreadyRegistered = duplicate.any(
+        (row) => _normalizeDocumentPath(row['file_path']?.toString() ?? '') == normalizedPath,
+      );
+      if (alreadyRegistered) {
+        throw StateError('هذا الملف مسجل مسبقاً ضمن وثائق هذا البرنامج على الجهاز نفسه.');
+      }
       final existing = await txn.query(
         'software_documents',
         columns: ['id', 'is_primary'],
@@ -205,6 +218,9 @@ $items | ConvertTo-Json -Compress
     final db = await _database.database;
     return db.query('device_software', where: 'device_id = ?', whereArgs: [deviceId], orderBy: 'name COLLATE NOCASE');
   }
+
+  String _normalizeDocumentPath(String path) =>
+      path.trim().replaceAll('/', r'\\').toLowerCase();
 
   String? _emptyToNull(Object? value) {
     final text = value?.toString().trim() ?? '';
