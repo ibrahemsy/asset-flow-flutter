@@ -109,8 +109,10 @@ void main() {
     required int dropdownIndex,
     required String item,
   }) async {
-    final dropdowns = find.byType(DropdownButtonFormField<String>);
-    await tester.ensureVisible(dropdowns.at(dropdownIndex));
+    final dropdowns = find.byWidgetPredicate(
+      (widget) => widget is DropdownButtonFormField<String>,
+    );
+    expect(dropdowns, findsAtLeastNWidgets(dropdownIndex + 1));
     await tester.tap(dropdowns.at(dropdownIndex));
     await tester.pumpAndSettle();
     await tester.tap(find.text(item).last);
