@@ -109,8 +109,15 @@ void main() {
     required int dropdownIndex,
     required String item,
   }) async {
+    // Wait outside fake async for the SQLite-backed dialog to appear.
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+    });
+    for (var attempt = 0; attempt < 5; attempt++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     final dropdowns = find.byWidgetPredicate(
-      (widget) => widget is DropdownButtonFormField<String>,
+      (widget) => widget is DropdownButtonFormField,
     );
     expect(dropdowns, findsAtLeastNWidgets(dropdownIndex + 1));
     await tester.tap(dropdowns.at(dropdownIndex));
