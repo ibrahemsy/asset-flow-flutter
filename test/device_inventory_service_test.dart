@@ -74,4 +74,33 @@ void main() {
     expect(documents.first['document_name'], 'القالب المعتمد الجديد.docx');
     expect(documents.first['file_path'], r'D:\Shared\letter-current.docx');
   });
+
+  test('keeps exactly one primary document and promotes an alternative after deletion', () async {
+    await inventory.saveDocument(
+      deviceId: 'device-1',
+      softwareName: 'Microsoft Excel',
+      documentName: 'النسخة الأولى.xlsx',
+      filePath: r'C:\\Docs\\first.xlsx',
+      isPrimary: false,
+    );
+    var documents = await inventory.documentsFor('device-1', 'Microsoft Excel');
+    expect(documents.single['is_primary'], 1);
+
+    await inventory.saveDocument(
+      deviceId: 'device-1',
+      softwareName: 'Microsoft Excel',
+      documentName: 'نسخة بديلة.xlsx',
+      filePath: r'C:\\Docs\\alternative.xlsx',
+      isPrimary: false,
+    );
+    documents = await inventory.documentsFor('device-1', 'Microsoft Excel');
+    expect(documents.where((d) => d['is_primary'] == 1), hasLength(1));
+
+    await inventory.deleteDocument(documents.first['id'].toString());
+    documents = await inventory.documentsFor('device-1', 'Microsoft Excel');
+    expect(documents, hasLength(1));
+    expect(documents.single['is_primary'], 1);
+    expect(documents.single['document_name'], 'نسخة بديلة.xlsx');
+  });
+
 }
