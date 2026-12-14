@@ -514,8 +514,13 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     ));
     if(ok==true) {
       try {
-        await _repo.save('devices',id:row?['id']?.toString()??_uuid.v4(),actorId:widget.user.id,actorUsername:widget.user.username,values:{
-          for(final e in fields.entries)e.key:e.key=='name'?e.value.text.trim():_nullIfEmpty(e.value.text),
+        final baseValues=<String,Object?>{
+          'name':fields['name']!.text.trim(),
+          'asset_number':_nullIfEmpty(fields['asset_number']!.text),
+          'barcode':_nullIfEmpty(fields['barcode']!.text),
+          'serial_number':_nullIfEmpty(fields['serial_number']!.text),
+          'category':_nullIfEmpty(fields['category']!.text),
+          'location':_nullIfEmpty(fields['location']!.text),
           'status':row==null?'متاح':row['status'],
           'data_json':jsonEncode({
             ...oldMetadata,
@@ -523,7 +528,14 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
               entry.key:_nullIfEmpty(fields[entry.key]!.text),
             'origin':oldMetadata['origin']??'windows_local',
           }),
-        });
+        };
+        await _repo.save(
+          'devices',
+          id:row?['id']?.toString()??_uuid.v4(),
+          actorId:widget.user.id,
+          actorUsername:widget.user.username,
+          values:baseValues,
+        );
         _msg('تم حفظ الأصل في SQLite على هذا الجهاز.'); await _reload();
       } catch(e) {_msg('فشل الحفظ: $e');}
     }
