@@ -140,16 +140,6 @@ void main() {
     await pumpBounded(tester);
   }
 
-  Future<void> selectDevice(WidgetTester tester, String deviceName) async {
-    final tile = find.ancestor(
-      of: find.text(deviceName),
-      matching: find.byType(CheckboxListTile),
-    ).first;
-    await tester.ensureVisible(tile);
-    await tester.tap(tile);
-    await pumpBounded(tester);
-  }
-
   Future<void> submitDialog(WidgetTester tester, String button) async {
     await tester.ensureVisible(find.text(button).last);
     await tester.tap(find.text(button).last);
