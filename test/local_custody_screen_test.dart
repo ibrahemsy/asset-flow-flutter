@@ -109,16 +109,18 @@ void main() {
     required int dropdownIndex,
     required String item,
   }) async {
-    // Wait outside fake async for the SQLite-backed dialog to appear.
-    await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 350));
-    });
-    for (var attempt = 0; attempt < 5; attempt++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
     final dropdowns = find.byWidgetPredicate(
       (widget) => widget is DropdownButtonFormField,
     );
+    // Wait for the SQLite-backed dialog to mount, alternating real async time
+    // outside the test clock with frame delivery until its dropdown is present.
+    for (var attempt = 0; attempt < 30; attempt++) {
+      if (dropdowns.evaluate().length > dropdownIndex) break;
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(dropdowns, findsAtLeastNWidgets(dropdownIndex + 1));
     await tester.tap(dropdowns.at(dropdownIndex));
     await tester.pumpAndSettle();
