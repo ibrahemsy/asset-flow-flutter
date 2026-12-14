@@ -139,7 +139,7 @@ $items | ConvertTo-Json -Compress
       final normalizedPath = _normalizeDocumentPath(filePath);
       final duplicate = await txn.query(
         'software_documents',
-        columns: ['id'],
+        columns: ['id', 'file_path'],
         where: 'device_id = ? AND software_name = ?',
         whereArgs: [deviceId, softwareName],
       );
