@@ -36,6 +36,8 @@ void main() {
     expect(DeviceInventoryService.matchesInstalledProgram('Microsoft Word', 'Microsoft Word 2021'), isTrue);
     expect(DeviceInventoryService.matchesInstalledProgram('Visual Studio', 'Microsoft Visual Studio Code'), isFalse);
     expect(DeviceInventoryService.matchesInstalledProgram('Visual Studio Code', 'Microsoft Visual Studio Code'), isTrue);
+    expect(DeviceInventoryService.matchesInstalledProgram('Microsoft Word', '  Microsoft   Word 2021  '), isTrue);
+    expect(DeviceInventoryService.matchesInstalledProgram('Microsoft Excel', 'Microsoft\tExcel 365'), isTrue);
   });
 
   test('catalog includes common office programs', () {
