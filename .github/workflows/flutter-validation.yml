@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: local-validation-${{ github.ref }}
+  group: local-validation-${{ github.event.pull_request.head.ref || github.ref }}
   cancel-in-progress: true
 
 permissions:
