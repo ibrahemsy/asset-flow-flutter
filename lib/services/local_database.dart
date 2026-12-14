@@ -90,7 +90,7 @@ class LocalDatabase {
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
-        schemaVersion: 8,
+        schemaVersion: 9,
       );
       return coordinator.open(filePath);
     }
@@ -98,7 +98,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
-        version: 8,
+        version: 9,
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
@@ -306,7 +306,7 @@ class LocalDatabase {
     await db.execute('CREATE INDEX audit_created_at_idx ON audit_logs(created_at)');
     await _createCustodySchema(db);
     await _createDeviceInventorySchema(db);
-    await db.execute('PRAGMA user_version = 8');
+    await db.execute('PRAGMA user_version = 9');
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -367,6 +367,7 @@ class LocalDatabase {
       await db.execute('CREATE TABLE IF NOT EXISTS software_documents (id TEXT PRIMARY KEY, device_id TEXT NOT NULL, software_name TEXT NOT NULL, document_name TEXT NOT NULL, description TEXT, file_path TEXT NOT NULL, is_primary INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE CASCADE)');
       await db.execute('CREATE INDEX IF NOT EXISTS software_documents_device_idx ON software_documents(device_id, software_name)');
     }
+    if (oldVersion < 9) await _createDeviceFilesSchema(db);
     await db.execute('PRAGMA user_version = $newVersion');
   }
 
@@ -444,6 +445,26 @@ class LocalDatabase {
     await db.execute('CREATE INDEX IF NOT EXISTS software_documents_device_idx ON software_documents(device_id, software_name)');
 
 
+  }
+
+
+  Future<void> _createDeviceFilesSchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS device_files (
+        id TEXT PRIMARY KEY,
+        device_id TEXT NOT NULL,
+        root_path TEXT NOT NULL,
+        file_name TEXT NOT NULL,
+        extension TEXT,
+        full_path TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL DEFAULT 0 CHECK (size_bytes >= 0),
+        modified_at TEXT,
+        indexed_at TEXT NOT NULL,
+        FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS device_files_device_idx ON device_files(device_id, file_name COLLATE NOCASE)');
+    await db.execute('CREATE INDEX IF NOT EXISTS device_files_extension_idx ON device_files(device_id, extension)');
   }
 
   Future<T> transaction<T>(Future<T> Function(Transaction txn) action) async {
