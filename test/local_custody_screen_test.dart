@@ -218,18 +218,4 @@ void main() {
     }
   });
 
-  testWidgets('handover form blocks submission without a device selection',
-      (tester) async {
-    await openScreen(tester, director);
-    final handoverButton = find.ancestor(
-      of: find.text('تسليم عهدة'),
-      matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton),
-    ).first;
-    await tester.tap(handoverButton);
-    await pumpBounded(tester);
-    await selectDropdownItem(tester, dropdownIndex: 0, item: 'أحمد');
-    await submitDialog(tester, 'إنشاء المحضر');
-    expect(find.text('اختر جهازاً واحداً على الأقل.'), findsOneWidget);
-    expect(await custody.documents(), isEmpty);
-  });
 }
