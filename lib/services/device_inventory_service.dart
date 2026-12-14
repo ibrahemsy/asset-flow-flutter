@@ -136,10 +136,23 @@ $items | ConvertTo-Json -Compress
   }) async {
     final db = await _database.database;
     await db.transaction((txn) async {
-      if (isPrimary) {
-        await txn.update('software_documents', {'is_primary': 0},
+      final existing = await txn.query(
+        'software_documents',
+        columns: ['id', 'is_primary'],
+        where: 'device_id = ? AND software_name = ?',
+        whereArgs: [deviceId, softwareName],
+        limit: 1,
+      );
+      // The first document is always the primary copy, even if the checkbox
+      // was cleared in the form. Later documents can be marked as alternatives.
+      final makePrimary = isPrimary || existing.isEmpty;
+      if (makePrimary) {
+        await txn.update(
+          'software_documents',
+          {'is_primary': 0},
           where: 'device_id = ? AND software_name = ?',
-          whereArgs: [deviceId, softwareName]);
+          whereArgs: [deviceId, softwareName],
+        );
       }
       await txn.insert('software_documents', {
         'id': _uuid.v4(),
@@ -148,7 +161,7 @@ $items | ConvertTo-Json -Compress
         'document_name': documentName,
         'description': description,
         'file_path': filePath,
-        'is_primary': isPrimary ? 1 : 0,
+        'is_primary': makePrimary ? 1 : 0,
         'created_at': DateTime.now().toUtc().toIso8601String(),
       });
     });
@@ -156,7 +169,36 @@ $items | ConvertTo-Json -Compress
 
   Future<void> deleteDocument(String id) async {
     final db = await _database.database;
-    await db.delete('software_documents', where: 'id = ?', whereArgs: [id]);
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'software_documents',
+        columns: ['device_id', 'software_name', 'is_primary'],
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (rows.isEmpty) return;
+      final row = rows.first;
+      await txn.delete('software_documents', where: 'id = ?', whereArgs: [id]);
+      if (row['is_primary'] == 1) {
+        final remaining = await txn.query(
+          'software_documents',
+          columns: ['id'],
+          where: 'device_id = ? AND software_name = ?',
+          whereArgs: [row['device_id'], row['software_name']],
+          orderBy: 'created_at ASC, document_name COLLATE NOCASE ASC',
+          limit: 1,
+        );
+        if (remaining.isNotEmpty) {
+          await txn.update(
+            'software_documents',
+            {'is_primary': 1},
+            where: 'id = ?',
+            whereArgs: [remaining.first['id']],
+          );
+        }
+      }
+    });
   }
 
   Future<List<Map<String, Object?>>> softwareFor(String deviceId) async {
