@@ -31,46 +31,47 @@ void main() {
     await temp.delete(recursive: true);
   });
 
-  test('stores installed software metadata against the selected device', () async {
-    final count = await inventory.saveSoftware(deviceId: 'device-1', items: [
-      {'name': 'LibreOffice', 'publisher': 'The Document Foundation',
-       'version': '25.2', 'install_date': '20261201',
-       'install_location': r'C:\Program Files\LibreOffice',
-       'purpose': 'إنتاجية ومكتبية'},
+  test('catalog includes common office programs', () {
+    expect(DeviceInventoryService.knownPrograms, contains('Microsoft Word'));
+    expect(DeviceInventoryService.knownPrograms, contains('Microsoft Excel'));
+  });
+
+  test('stores software metadata and linked documents locally', () async {
+    await inventory.saveSoftware(deviceId: 'device-1', items: [
+      {'name': 'Microsoft Word', 'installed': true, 'purpose': 'إنتاجية ومكتبية'},
+      {'name': 'Microsoft Excel', 'installed': false, 'purpose': 'إنتاجية ومكتبية'},
     ]);
-    expect(count, 1);
-    final rows = await inventory.softwareFor('device-1');
-    expect(rows, hasLength(1));
-    expect(rows.single['name'], 'LibreOffice');
-    expect(rows.single['purpose'], 'إنتاجية ومكتبية');
-  });
+    final programs = await inventory.softwareFor('device-1');
+    expect(programs, hasLength(2));
+    expect(programs.first['installed'], 1);
 
-  test('indexes file metadata only within a chosen directory', () async {
-    final root = Directory('${temp.path}/documents');
-    await root.create();
-    final sample = File('${root.path}/report.txt');
-    await sample.writeAsString('private document contents');
-    final count = await inventory.scanFolder(
+    await inventory.saveDocument(
       deviceId: 'device-1',
-      rootPath: root.path,
+      softwareName: 'Microsoft Word',
+      documentName: 'قالب المراسلات الرسمي.docx',
+      filePath: r'C:\Office\Templates\letter.docx',
+      description: 'القالب المعتمد للمراسلات.',
+      isPrimary: true,
     );
-    expect(count, 1);
-    final rows = await inventory.filesFor('device-1');
-    expect(rows, hasLength(1));
-    expect(rows.single['file_name'], 'report.txt');
-    expect(rows.single['size_bytes'], greaterThan(0));
-    expect(rows.single['full_path'], sample.path);
-    // The database stores metadata and never stores the file body.
-    expect(rows.single.containsKey('contents'), isFalse);
-  });
+    await inventory.saveDocument(
+      deviceId: 'device-1',
+      softwareName: 'Microsoft Word',
+      documentName: 'نسخة سابقة.docx',
+      filePath: r'C:\Archive\letter-old.docx',
+      isPrimary: false,
+    );
+    await inventory.saveDocument(
+      deviceId: 'device-1',
+      softwareName: 'Microsoft Word',
+      documentName: 'القالب المعتمد الجديد.docx',
+      filePath: r'D:\Shared\letter-current.docx',
+      isPrimary: true,
+    );
 
-  test('file search filters by name and extension', () async {
-    final root = Directory('${temp.path}/search');
-    await root.create();
-    await File('${root.path}/report.pdf').writeAsBytes([1, 2, 3]);
-    await File('${root.path}/photo.jpg').writeAsBytes([4, 5, 6]);
-    await inventory.scanFolder(deviceId: 'device-1', rootPath: root.path);
-    expect(await inventory.filesFor('device-1', query: 'pdf'), hasLength(1));
-    expect(await inventory.filesFor('device-1', query: 'photo'), hasLength(1));
+    final documents = await inventory.documentsFor('device-1', 'Microsoft Word');
+    expect(documents, hasLength(3));
+    expect(documents.where((d) => d['is_primary'] == 1), hasLength(1));
+    expect(documents.first['document_name'], 'القالب المعتمد الجديد.docx');
+    expect(documents.first['file_path'], r'D:\Shared\letter-current.docx');
   });
 }
