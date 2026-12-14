@@ -31,6 +31,13 @@ void main() {
     await temp.delete(recursive: true);
   });
 
+  test('software detection requires a product name, not only its publisher', () {
+    expect(DeviceInventoryService.matchesInstalledProgram('Microsoft Word', 'Microsoft'), isFalse);
+    expect(DeviceInventoryService.matchesInstalledProgram('Microsoft Word', 'Microsoft Word 2021'), isTrue);
+    expect(DeviceInventoryService.matchesInstalledProgram('Visual Studio', 'Microsoft Visual Studio Code'), isFalse);
+    expect(DeviceInventoryService.matchesInstalledProgram('Visual Studio Code', 'Microsoft Visual Studio Code'), isTrue);
+  });
+
   test('catalog includes common office programs', () {
     expect(DeviceInventoryService.knownPrograms, contains('Microsoft Word'));
     expect(DeviceInventoryService.knownPrograms, contains('Microsoft Excel'));
