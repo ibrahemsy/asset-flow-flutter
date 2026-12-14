@@ -13,57 +13,75 @@ class DeviceInventoryService {
   final LocalDatabase _database;
   static const _uuid = Uuid();
 
+  static const List<String> knownPrograms = [
+    'Microsoft Word',
+    'Microsoft Excel',
+    'Microsoft PowerPoint',
+    'Microsoft Outlook',
+    'Microsoft Access',
+    'Microsoft OneNote',
+    'Microsoft Project',
+    'Microsoft Visio',
+    'Adobe Acrobat',
+    'Adobe Photoshop',
+    'AutoCAD',
+    'Google Chrome',
+    'Mozilla Firefox',
+    'Microsoft Edge',
+    '7-Zip',
+    'WinRAR',
+    'VLC media player',
+    'Visual Studio Code',
+    'Visual Studio',
+    'Python',
+    'Java',
+    'Git',
+    'AnyDesk',
+    'TeamViewer',
+    'ESET',
+    'Kaspersky',
+    'Windows Defender',
+  ];
+
   Future<List<Map<String, Object?>>> installedSoftware() async {
     if (!Platform.isWindows) {
-      throw UnsupportedError('جمع البرامج المثبتة متاح في نسخة Windows فقط.');
+      throw UnsupportedError('قراءة البرامج المثبتة متاحة في Windows فقط.');
     }
     const script = r"""
 $keys = @(
- 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
- 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
- 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+ 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',
+ 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',
+ 'HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'
 )
 $items = foreach ($key in $keys) {
-  Get-ItemProperty -Path $key -ErrorAction SilentlyContinue |
-    Where-Object { $_.DisplayName -and $_.DisplayName.Trim().Length -gt 0 } |
-    ForEach-Object {
-      [PSCustomObject]@{
-        name = [string]$_.DisplayName
-        publisher = [string]$_.Publisher
-        version = [string]$_.DisplayVersion
-        installDate = [string]$_.InstallDate
-        installLocation = [string]$_.InstallLocation
-        uninstallString = [string]$_.UninstallString
-      }
-    }
+ Get-ItemProperty -Path $key -ErrorAction SilentlyContinue |
+ Where-Object { $_.DisplayName } |
+ ForEach-Object { [PSCustomObject]@{name=[string]$_.DisplayName; publisher=[string]$_.Publisher; version=[string]$_.DisplayVersion; installLocation=[string]$_.InstallLocation} }
 }
-$items | Sort-Object name -Unique | ConvertTo-Json -Depth 3 -Compress
+$items | ConvertTo-Json -Compress
 """;
-    final result = await Process.run(
-      'powershell.exe',
-      ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script],
-      runInShell: false,
-      stdoutEncoding: utf8, stderrEncoding: utf8,
-    );
-    if (result.exitCode != 0) {
-      throw StateError('تعذر قراءة سجل البرامج المثبتة: ${result.stderr}');
-    }
-    final output = result.stdout.toString().trim();
-    if (output.isEmpty) return [];
-    final decoded = jsonDecode(output);
-    final items = decoded is List ? decoded : [decoded];
-    return items.whereType<Map>().map((raw) {
-      final item = Map<String, dynamic>.from(raw);
-      final name = (item['name'] ?? '').toString().trim();
-      return <String, Object?>{
-        'name': name,
-        'publisher': _emptyToNull(item['publisher']),
-        'version': _emptyToNull(item['version']),
-        'install_date': _emptyToNull(item['installDate']),
-        'install_location': _emptyToNull(item['installLocation']),
-        'purpose': _purpose(name, (item['publisher'] ?? '').toString()),
+    final result = await Process.run('powershell.exe',
+      ['-NoLogo','-NoProfile','-NonInteractive','-Command',script],
+      runInShell:false, stdoutEncoding:utf8, stderrEncoding:utf8);
+    if (result.exitCode != 0) throw StateError('تعذرت قراءة قائمة البرامج المثبتة.');
+    final output=result.stdout.toString().trim();
+    if(output.isEmpty)return [];
+    final decoded=jsonDecode(output);
+    final installed=(decoded is List?decoded:[decoded]).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();
+    return knownPrograms.map((program) {
+      final match=installed.where((item)=>
+        (item['name']??'').toString().toLowerCase().contains(program.toLowerCase()) ||
+        program.toLowerCase().contains((item['name']??'').toString().toLowerCase()) && (item['name']??'').toString().length>4
+      ).firstOrNull;
+      return <String,Object?>{
+        'name':program,
+        'installed':match!=null,
+        'publisher':match==null?null:_emptyToNull(match['publisher']),
+        'version':match==null?null:_emptyToNull(match['version']),
+        'install_location':match==null?null:_emptyToNull(match['installLocation']),
+        'purpose':_purpose(program,''),
       };
-    }).where((item) => (item['name'] ?? '').toString().isNotEmpty).toList();
+    }).toList();
   }
 
   String _purpose(String name, String publisher) {
