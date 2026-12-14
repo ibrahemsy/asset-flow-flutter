@@ -1,0 +1,175 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:uuid/uuid.dart';
+
+import 'local_database.dart';
+
+class DeviceInventoryService {
+  DeviceInventoryService({LocalDatabase? database})
+      : _database = database ?? LocalDatabase.instance;
+
+  final LocalDatabase _database;
+  static const _uuid = Uuid();
+
+  Future<List<Map<String, Object?>>> installedSoftware() async {
+    if (!Platform.isWindows) {
+      throw UnsupportedError('جمع البرامج المثبتة متاح في نسخة Windows فقط.');
+    }
+    const script = r"""
+$keys = @(
+ 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+ 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+ 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+)
+$items = foreach ($key in $keys) {
+  Get-ItemProperty -Path $key -ErrorAction SilentlyContinue |
+    Where-Object { $_.DisplayName -and $_.DisplayName.Trim().Length -gt 0 } |
+    ForEach-Object {
+      [PSCustomObject]@{
+        name = [string]$_.DisplayName
+        publisher = [string]$_.Publisher
+        version = [string]$_.DisplayVersion
+        installDate = [string]$_.InstallDate
+        installLocation = [string]$_.InstallLocation
+        uninstallString = [string]$_.UninstallString
+      }
+    }
+}
+$items | Sort-Object name -Unique | ConvertTo-Json -Depth 3 -Compress
+""";
+    final result = await Process.run(
+      'powershell.exe',
+      ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script],
+      runInShell: false,
+      stdoutEncoding: const SystemEncoding(),
+    );
+    if (result.exitCode != 0) {
+      throw StateError('تعذر قراءة سجل البرامج المثبتة: ${result.stderr}');
+    }
+    final output = result.stdout.toString().trim();
+    if (output.isEmpty) return [];
+    final decoded = jsonDecode(output);
+    final items = decoded is List ? decoded : [decoded];
+    return items.whereType<Map>().map((raw) {
+      final item = Map<String, dynamic>.from(raw);
+      final name = (item['name'] ?? '').toString().trim();
+      return <String, Object?>{
+        'name': name,
+        'publisher': _emptyToNull(item['publisher']),
+        'version': _emptyToNull(item['version']),
+        'install_date': _emptyToNull(item['installDate']),
+        'install_location': _emptyToNull(item['installLocation']),
+        'purpose': _purpose(name, (item['publisher'] ?? '').toString()),
+      };
+    }).where((item) => (item['name'] ?? '').toString().isNotEmpty).toList();
+  }
+
+  String _purpose(String name, String publisher) {
+    final value = '$name $publisher'.toLowerCase();
+    if (RegExp(r'windows|microsoft update|runtime|redistributable|driver').hasMatch(value)) return 'مكوّن نظام أو تعريفات';
+    if (RegExp(r'antivirus|defender|security| eset|kaspersky|avast|malware').hasMatch(value)) return 'حماية وأمن معلومات';
+    if (RegExp(r'office|word|excel|powerpoint|libreoffice|adobe acrobat').hasMatch(value)) return 'إنتاجية ومكتبية';
+    if (RegExp(r'visual studio|vscode|python|java|git|node.js|dotnet|android studio').hasMatch(value)) return 'تطوير وبرمجة';
+    if (RegExp(r'sql|mysql|postgres|oracle|database').hasMatch(value)) return 'قواعد بيانات';
+    if (RegExp(r'photoshop|illustrator|autocad|premiere|blender|design').hasMatch(value)) return 'تصميم ووسائط';
+    if (RegExp(r'chrome|firefox|edge|opera|browser').hasMatch(value)) return 'متصفح إنترنت';
+    if (RegExp(r'zoom|teams|skype|meet|webex').hasMatch(value)) return 'اتصالات واجتماعات';
+    return 'غير مصنّف — يحتاج مراجعة';
+  }
+
+  Future<int> saveSoftware({
+    required String deviceId,
+    required List<Map<String, Object?>> items,
+  }) async {
+    final db = await _database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    return db.transaction((txn) async {
+      await txn.delete('device_software', where: 'device_id = ?', whereArgs: [deviceId]);
+      for (final item in items) {
+        await txn.insert('device_software', {
+          'id': _uuid.v4(),
+          'device_id': deviceId,
+          ...item,
+          'collected_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      return items.length;
+    });
+  }
+
+  Future<List<Map<String, Object?>>> softwareFor(String deviceId) async {
+    final db = await _database.database;
+    return db.query('device_software', where: 'device_id = ?', whereArgs: [deviceId], orderBy: 'name COLLATE NOCASE');
+  }
+
+  Future<int> scanFolder({
+    required String deviceId,
+    required String rootPath,
+    int maxFiles = 20000,
+  }) async {
+    final root = Directory(rootPath);
+    if (!await root.exists()) throw ArgumentError('المجلد المحدد غير موجود.');
+    final db = await _database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    var count = 0;
+    await db.transaction((txn) async {
+      await txn.delete('device_files', where: 'device_id = ? AND root_path = ?', whereArgs: [deviceId, rootPath]);
+      await for (final entity in root.list(recursive: true, followLinks: false)) {
+        if (count >= maxFiles) break;
+        final name = entity.uri.pathSegments.isEmpty ? '' : entity.uri.pathSegments.last;
+        if (name.isEmpty || name.startsWith('.')) continue;
+        if (entity is! File) continue;
+        final parentParts = entity.parent.path.toLowerCase().split(Platform.pathSeparator);
+        if (parentParts.any((part) => const {
+          'appdata', 'application data', 'cookies', 'cache', 'caches',
+          'temporary internet files', 'system volume information',
+          r'$recycle.bin', 'node_modules', '.git'
+        }.contains(part))) continue;
+        try {
+          final stat = await entity.stat();
+          await txn.insert('device_files', {
+            'id': _uuid.v4(),
+            'device_id': deviceId,
+            'root_path': rootPath,
+            'file_name': name,
+            'extension': _extension(name),
+            'full_path': entity.path,
+            'size_bytes': stat.size,
+            'modified_at': stat.modified.toUtc().toIso8601String(),
+            'indexed_at': now,
+          });
+          count++;
+        } on FileSystemException {
+          // Ignore inaccessible entries; never attempt to elevate permissions.
+        }
+      }
+    });
+    return count;
+  }
+
+  Future<List<Map<String, Object?>>> filesFor(String deviceId, {String? query}) async {
+    final db = await _database.database;
+    if (query == null || query.trim().isEmpty) {
+      return db.query('device_files', where: 'device_id = ?', whereArgs: [deviceId], orderBy: 'file_name COLLATE NOCASE', limit: 5000);
+    }
+    return db.query(
+      'device_files',
+      where: 'device_id = ? AND (file_name LIKE ? OR full_path LIKE ? OR extension LIKE ?)',
+      whereArgs: [deviceId, '%${query.trim()}%', '%${query.trim()}%', '%${query.trim()}%'],
+      orderBy: 'file_name COLLATE NOCASE',
+      limit: 5000,
+    );
+  }
+
+  String? _emptyToNull(Object? value) {
+    final text = value?.toString().trim() ?? '';
+    return text.isEmpty ? null : text;
+  }
+
+  String? _extension(String name) {
+    final index = name.lastIndexOf('.');
+    return index <= 0 || index == name.length - 1 ? null : name.substring(index + 1).toLowerCase();
+  }
+}
