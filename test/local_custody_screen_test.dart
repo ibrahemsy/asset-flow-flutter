@@ -85,10 +85,21 @@ void main() {
     // The screen may keep an indeterminate progress animation alive while
     // its asynchronous SQLite reload completes. Pump bounded frames instead
     // of waiting for every animation in the whole tree to become idle.
-    for (var attempt = 0; attempt < 40; attempt++) {
+    // Wait for the actual screen actions, not just the first spinner frame:
+    // the initial SQLite query can complete after the first scheduled frame.
+    for (var attempt = 0; attempt < 100; attempt++) {
       await tester.pump(const Duration(milliseconds: 100));
-      if (find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
+      if (find.text('تسليم عهدة').evaluate().isNotEmpty ||
+          find.textContaining('صلاحية عرض المحاضر فقط').evaluate().isNotEmpty) {
+        break;
+      }
     }
+    expect(
+      find.text('تسليم عهدة').evaluate().isNotEmpty ||
+          find.textContaining('صلاحية عرض المحاضر فقط').evaluate().isNotEmpty,
+      isTrue,
+      reason: 'Custody screen did not finish loading.',
+    );
     await tester.pump();
   }
 
@@ -116,7 +127,8 @@ void main() {
   }
 
   Future<void> submitDialog(WidgetTester tester, String button) async {
-    await tester.tap(find.widgetWithText(FilledButton, button).last);
+    await tester.ensureVisible(find.text(button).last);
+    await tester.tap(find.text(button).last);
     await tester.pumpAndSettle();
   }
 
@@ -125,7 +137,8 @@ void main() {
     await openScreen(tester, director);
 
     // Hand over two devices in one operation and attach different accessories.
-    await tester.tap(find.widgetWithText(FilledButton, 'تسليم عهدة'));
+    await tester.ensureVisible(find.text('تسليم عهدة'));
+    await tester.tap(find.text('تسليم عهدة'));
     await tester.pumpAndSettle();
     await selectDropdownItem(tester, dropdownIndex: 0, item: 'أحمد');
     await selectDevice(tester, 'حاسوب 1');
@@ -147,7 +160,8 @@ void main() {
     expect(items.firstWhere((i) => i['device_id'] == 'device-2')['accessories'], 'فأرة ولوحة مفاتيح');
 
     // Transfer the first device to another active employee.
-    await tester.tap(find.widgetWithText(OutlinedButton, 'نقل عهدة'));
+    await tester.ensureVisible(find.text('نقل عهدة'));
+    await tester.tap(find.text('نقل عهدة'));
     await tester.pumpAndSettle();
     await selectDropdownItem(tester, dropdownIndex: 0, item: 'أحمد');
     await selectDropdownItem(tester, dropdownIndex: 1, item: 'سارة');
@@ -157,7 +171,8 @@ void main() {
     expect(rows.firstWhere((d) => d['id'] == 'device-1')['assigned_employee'], 'سارة');
 
     // Return the transferred device.
-    await tester.tap(find.widgetWithText(OutlinedButton, 'إرجاع أجهزة'));
+    await tester.ensureVisible(find.text('إرجاع أجهزة'));
+    await tester.tap(find.text('إرجاع أجهزة'));
     await tester.pumpAndSettle();
     await selectDropdownItem(tester, dropdownIndex: 0, item: 'سارة');
     await selectDevice(tester, 'حاسوب 1');
@@ -167,7 +182,8 @@ void main() {
     expect(rows.firstWhere((d) => d['id'] == 'device-1')['status'], 'متاح');
 
     // Replace the second device with the now-available first device.
-    await tester.tap(find.widgetWithText(OutlinedButton, 'استبدال جهاز'));
+    await tester.ensureVisible(find.text('استبدال جهاز'));
+    await tester.tap(find.text('استبدال جهاز'));
     await tester.pumpAndSettle();
     await selectDropdownItem(tester, dropdownIndex: 0, item: 'حاسوب 2 — أحمد');
     await selectDropdownItem(tester, dropdownIndex: 1, item: 'حاسوب 1 — UI-001');
@@ -193,18 +209,13 @@ void main() {
       (tester) async {
     await openScreen(tester, viewer);
     expect(find.textContaining('صلاحية عرض المحاضر فقط'), findsOneWidget);
-    expect(tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'تسليم عهدة'),
-    ).onPressed, isNull);
-    expect(tester.widget<OutlinedButton>(
-      find.widgetWithText(OutlinedButton, 'إرجاع أجهزة'),
-    ).onPressed, isNull);
-    expect(tester.widget<OutlinedButton>(
-      find.widgetWithText(OutlinedButton, 'نقل عهدة'),
-    ).onPressed, isNull);
-    expect(tester.widget<OutlinedButton>(
-      find.widgetWithText(OutlinedButton, 'استبدال جهاز'),
-    ).onPressed, isNull);
+    for (final label in ['تسليم عهدة', 'إرجاع أجهزة', 'نقل عهدة', 'استبدال جهاز']) {
+      final button = find.ancestor(
+        of: find.text(label),
+        matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton),
+      ).first;
+      expect((tester.widget(button) as ButtonStyleButton).onPressed, isNull);
+    }
   });
 
   testWidgets('handover form blocks submission without a device selection',
