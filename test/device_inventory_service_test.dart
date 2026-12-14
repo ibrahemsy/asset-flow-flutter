@@ -129,4 +129,29 @@ void main() {
     expect(documents.single['document_name'], 'دليل المستخدم.pdf');
   });
 
+
+  test('normalizes UNC network paths without losing the network prefix', () async {
+    await inventory.saveDocument(
+      deviceId: 'device-1',
+      softwareName: 'Microsoft Word',
+      documentName: 'دليل الشبكة.pdf',
+      filePath: r'\\SERVER\Shared\Docs\Guide.pdf',
+      isPrimary: true,
+    );
+
+    await expectLater(
+      inventory.saveDocument(
+        deviceId: 'device-1',
+        softwareName: 'Microsoft Word',
+        documentName: 'نسخة شبكة مكررة.pdf',
+        filePath: '//server/shared/docs/guide.pdf',
+        isPrimary: false,
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    final documents = await inventory.documentsFor('device-1', 'Microsoft Word');
+    expect(documents, hasLength(1));
+    expect(documents.single['document_name'], 'دليل الشبكة.pdf');
+  });
 }
