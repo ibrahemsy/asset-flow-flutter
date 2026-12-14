@@ -79,7 +79,7 @@ class _LocalDeviceInventoryScreenState extends State<LocalDeviceInventoryScreen>
 
   Future<void> _addDocument() async {
     if (_deviceId == null || _programName == null) return;
-    final picked = await FilePicker.platform.pickFiles(
+    final picked = await FilePicker.pickFiles(
       dialogTitle: 'اختر الوثيقة المرتبطة بـ $_programName',
       type: FileType.any,
       allowMultiple: false,
