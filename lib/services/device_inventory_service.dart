@@ -117,6 +117,47 @@ $items | ConvertTo-Json -Compress
     });
   }
 
+  Future<List<Map<String, Object?>>> documentsFor(String deviceId, String softwareName) async {
+    final db = await _database.database;
+    return db.query('software_documents',
+      where: 'device_id = ? AND software_name = ?',
+      whereArgs: [deviceId, softwareName],
+      orderBy: 'is_primary DESC, document_name COLLATE NOCASE');
+  }
+
+  Future<void> saveDocument({
+    required String deviceId,
+    required String softwareName,
+    required String documentName,
+    required String filePath,
+    String? description,
+    required bool isPrimary,
+  }) async {
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      if (isPrimary) {
+        await txn.update('software_documents', {'is_primary': 0},
+          where: 'device_id = ? AND software_name = ?',
+          whereArgs: [deviceId, softwareName]);
+      }
+      await txn.insert('software_documents', {
+        'id': _uuid.v4(),
+        'device_id': deviceId,
+        'software_name': softwareName,
+        'document_name': documentName,
+        'description': description,
+        'file_path': filePath,
+        'is_primary': isPrimary ? 1 : 0,
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    });
+  }
+
+  Future<void> deleteDocument(String id) async {
+    final db = await _database.database;
+    await db.delete('software_documents', where: 'id = ?', whereArgs: [id]);
+  }
+
   Future<List<Map<String, Object?>>> softwareFor(String deviceId) async {
     final db = await _database.database;
     return db.query('device_software', where: 'device_id = ?', whereArgs: [deviceId], orderBy: 'name COLLATE NOCASE');
