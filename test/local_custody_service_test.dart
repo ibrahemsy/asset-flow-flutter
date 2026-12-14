@@ -26,6 +26,17 @@ void main() {
       password: 'StrongPass123!',
     );
     final db = await database.database;
+    for (final employee in [
+      {'id':'employee-ahmad','employee_number':'EMP-001','full_name':'أحمد'},
+      {'id':'employee-sara','employee_number':'EMP-002','full_name':'سارة'},
+    ]) {
+      await db.insert('employees', {
+        ...employee, 'department':'تقنية المعلومات', 'job_title':'موظف',
+        'phone':null, 'email':null, 'status':'active', 'data_json':'{}',
+        'created_at':DateTime.now().toUtc().toIso8601String(),
+        'updated_at':DateTime.now().toUtc().toIso8601String(),
+      });
+    }
     for (final row in [
       {'id':'available-1','name':'حاسوب 1','asset_number':'A-001','status':'متاح','assigned_employee':null},
       {'id':'available-2','name':'حاسوب 2','asset_number':'A-002','status':'متاح','assigned_employee':null},

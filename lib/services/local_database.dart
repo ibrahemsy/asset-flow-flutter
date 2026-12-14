@@ -90,7 +90,7 @@ class LocalDatabase {
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
-        schemaVersion: 6,
+        schemaVersion: 8,
       );
       return coordinator.open(filePath);
     }
@@ -98,7 +98,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
-        version: 6,
+        version: 8,
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
@@ -305,7 +305,8 @@ class LocalDatabase {
     await db.execute('CREATE INDEX pending_status_date_idx ON pending_requests(status, created_at)');
     await db.execute('CREATE INDEX audit_created_at_idx ON audit_logs(created_at)');
     await _createCustodySchema(db);
-    await db.execute('PRAGMA user_version = 4');
+    await _createDeviceInventorySchema(db);
+    await db.execute('PRAGMA user_version = 8');
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -357,6 +358,15 @@ class LocalDatabase {
       ''');
       await db.execute('CREATE INDEX employees_name_idx ON employees(full_name COLLATE NOCASE)');
     }
+    if (oldVersion < 7) await _createDeviceInventorySchema(db);
+    if (oldVersion < 8) {
+      final softwareColumns = await db.rawQuery('PRAGMA table_info(device_software)');
+      if (!softwareColumns.any((column) => column['name'] == 'installed')) {
+        await db.execute('ALTER TABLE device_software ADD COLUMN installed INTEGER NOT NULL DEFAULT 0');
+      }
+      await db.execute('CREATE TABLE IF NOT EXISTS software_documents (id TEXT PRIMARY KEY, device_id TEXT NOT NULL, software_name TEXT NOT NULL, document_name TEXT NOT NULL, description TEXT, file_path TEXT NOT NULL, is_primary INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE CASCADE)');
+      await db.execute('CREATE INDEX IF NOT EXISTS software_documents_device_idx ON software_documents(device_id, software_name)');
+    }
     await db.execute('PRAGMA user_version = $newVersion');
   }
 
@@ -397,6 +407,43 @@ class LocalDatabase {
     await db.execute('CREATE INDEX custody_documents_date_idx ON custody_documents(document_date)');
     await db.execute('CREATE INDEX custody_items_document_idx ON custody_document_items(document_id)');
     await db.execute('CREATE INDEX custody_items_device_idx ON custody_document_items(device_id)');
+  }
+
+
+  Future<void> _createDeviceInventorySchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS device_software (
+        id TEXT PRIMARY KEY,
+        device_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        installed INTEGER NOT NULL DEFAULT 0,
+        publisher TEXT,
+        version TEXT,
+        install_date TEXT,
+        install_location TEXT,
+        purpose TEXT,
+        collected_at TEXT NOT NULL,
+        FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS device_software_device_idx ON device_software(device_id, name COLLATE NOCASE)');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS software_documents (
+        id TEXT PRIMARY KEY,
+        device_id TEXT NOT NULL,
+        software_name TEXT NOT NULL,
+        document_name TEXT NOT NULL,
+        description TEXT,
+        file_path TEXT NOT NULL,
+        is_primary INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS software_documents_device_idx ON software_documents(device_id, software_name)');
+
+
   }
 
   Future<T> transaction<T>(Future<T> Function(Transaction txn) action) async {
