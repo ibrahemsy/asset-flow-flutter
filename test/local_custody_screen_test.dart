@@ -82,7 +82,14 @@ void main() {
       theme: ThemeData(useMaterial3: true),
       home: LocalCustodyScreen(user: user, service: custody),
     ));
-    await tester.pumpAndSettle();
+    // The screen may keep an indeterminate progress animation alive while
+    // its asynchronous SQLite reload completes. Pump bounded frames instead
+    // of waiting for every animation in the whole tree to become idle.
+    for (var attempt = 0; attempt < 40; attempt++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      if (find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
+    }
+    await tester.pump();
   }
 
   Future<void> selectDropdownItem(
