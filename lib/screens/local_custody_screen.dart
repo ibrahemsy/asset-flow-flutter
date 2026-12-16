@@ -42,14 +42,22 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
       title:Text(_type(type)),
       content:SizedBox(width:590,height:550,child:Column(children:[
-        if(type=='return'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButtonFormField<String>(value:fromEmployee,decoration:const InputDecoration(labelText:'اختيار الموظف الحالي من دليل الموظفين',border:OutlineInputBorder()),items:employeeNames.map((n)=>DropdownMenuItem(value:n,child:Text(n))).toList(),onChanged:(v)=>setLocal(()=>fromEmployee=v))),
+        if(type=='return'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButtonFormField<String>(value:fromEmployee,decoration:const InputDecoration(labelText:'اختيار الموظف الحالي من دليل الموظفين',border:OutlineInputBorder()),items:employeeNames.map((n)=>DropdownMenuItem(value:n,child:Text(n))).toList(),onChanged:(v)=>setLocal((){fromEmployee=v;selected.clear();}))),
         if(type=='handover'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButtonFormField<String>(value:toEmployee,decoration:const InputDecoration(labelText:'اختيار الموظف المستلم من دليل الموظفين',border:OutlineInputBorder()),items:activeEmployeeNames.map((n)=>DropdownMenuItem(value:n,child:Text(n))).toList(),onChanged:(v)=>setLocal(()=>toEmployee=v))),
         if(type=='handover'||type=='return'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:accessories,decoration:InputDecoration(labelText:type=='handover'?'الملحقات المسلّمة':type=='return'?'الملحقات المُعادة':'الملحقات المنقولة مع العهدة',border:const OutlineInputBorder()))),
         if(type=='return')Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButtonFormField<String>(value:condition,decoration:const InputDecoration(labelText:'حالة الجهاز عند الإرجاع',border:OutlineInputBorder()),items:['سليم','يحتاج فحص','متضرر'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??'سليم'))),
         Align(alignment:Alignment.centerRight,child:Text('الأجهزة المختارة: '+selected.length.toString())),
-        Expanded(child:options.isEmpty?const Center(child:Text('لا توجد أجهزة متاحة.')):ListView.builder(itemCount:options.length,itemBuilder:(_,i){
-          final d=options[i],id=d['id'].toString(),assigned=d['assigned_employee']?.toString()??'';
-          final eligible=type=='handover'||(assigned.trim().isNotEmpty&&((type!='return'&&type!='transfer')||fromEmployee==null||assigned==fromEmployee));
+        Builder(builder:(context){
+          final eligibleDevices = type=='handover'
+              ? options
+              : options.where((d)=>(d['assigned_employee']?.toString().trim()??'')==fromEmployee && fromEmployee!=null).toList();
+          return Expanded(child:eligibleDevices.isEmpty
+            ? Center(child:Text((type=='return'||type=='transfer')&&fromEmployee==null
+                ? 'اختر الموظف الحالي أولاً لعرض أجهزته.'
+                : 'لا توجد أجهزة مطابقة لهذا الموظف.'))
+            : ListView.builder(itemCount:eligibleDevices.length,itemBuilder:(_,i){
+          final d=eligibleDevices[i],id=d['id'].toString(),assigned=d['assigned_employee']?.toString()??'';
+          final eligible=type=='handover'||(fromEmployee!=null&&assigned.trim().isNotEmpty&&assigned==fromEmployee);
           final isSelected=selected.contains(id);
           return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             CheckboxListTile(value:isSelected,onChanged:eligible?(v)=>setLocal((){
@@ -63,7 +71,8 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
                 child:TextField(controller:accessoryByDevice.putIfAbsent(id,TextEditingController.new),
                   decoration:const InputDecoration(labelText:'ملحقات هذا الجهاز تحديداً',hintText:'مثال: شاحن، حقيبة، فأرة',border:OutlineInputBorder(),isDense:true))),
           ]);
-        })),
+        }));
+        }),
         TextField(controller:notes,maxLines:2,decoration:const InputDecoration(labelText:'ملاحظات المحضر',border:OutlineInputBorder())),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){
