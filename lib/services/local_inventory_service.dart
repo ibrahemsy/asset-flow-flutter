@@ -77,6 +77,11 @@ class LocalInventoryService {
     return db.query('stock_items', orderBy: 'name COLLATE NOCASE');
   }
 
+  Future<List<Map<String, Object?>>> devices() async {
+    final db = await _database.database;
+    return db.query('devices', orderBy: 'name COLLATE NOCASE');
+  }
+
   Future<List<Map<String, Object?>>> balances({String? warehouseId}) async {
     final db = await _database.database;
     return db.query(
