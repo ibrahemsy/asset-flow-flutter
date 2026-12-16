@@ -17,6 +17,17 @@ class LocalCustodyService {
     final db=await _database.database;
     return db.query('custody_document_items',where:'document_id = ?',whereArgs:[documentId],orderBy:'rowid');
   }
+  Future<List<Map<String,Object?>>> documentAccessories(String documentId) async {
+    final db=await _database.database;
+    return db.rawQuery('''
+      SELECT m.*, a.accessory_number, a.name AS accessory_name,
+             a.category, a.manufacturer, a.model, a.serial_number
+      FROM accessory_movements m
+      JOIN asset_accessories a ON a.id = m.accessory_id
+      WHERE m.custody_document_id = ?
+      ORDER BY m.created_at, a.name
+    ''',[documentId]);
+  }
   Future<List<Map<String,Object?>>> devices() async {
     final db=await _database.database;
     return db.query('devices',orderBy:'name COLLATE NOCASE');
