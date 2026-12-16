@@ -90,7 +90,7 @@ class LocalDatabase {
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
-        schemaVersion: 13,
+        schemaVersion: 14,
       );
       return coordinator.open(filePath);
     }
