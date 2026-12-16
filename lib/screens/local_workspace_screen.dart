@@ -70,6 +70,7 @@ Set<String> assetFieldsForType(String type) => _assetTypeMetadataKeys[type] ?? c
 Map<String, dynamic> metadataCompatibleWithAssetType(Map<String, dynamic> source, String selectedType) {
   final allowed = <String>{..._assetCommonMetadataKeys,...assetFieldsForType(selectedType)};
   final result = Map<String, dynamic>.from(source);
+  result['asset_type'] = selectedType;
   final allTypeKeys = _assetTypeMetadataKeys.values.expand((keys) => keys).toSet();
   result.removeWhere((key, value) => allTypeKeys.contains(key) && !allowed.contains(key));
   return result;
