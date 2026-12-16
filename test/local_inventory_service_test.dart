@@ -257,6 +257,104 @@ void main() {
     expect(rows.single['track_serial'], 1);
   });
 
+
+  test('serial-tracked receipts, issues and transfers track each unique unit atomically', () async {
+    await inventory.saveItem(
+      id: 'serial-ssd',
+      code: 'SSD-SERIAL',
+      name: 'قرص SSD',
+      category: 'تخزين',
+      unit: 'قطعة',
+      trackSerial: true,
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+
+    final receipt = await inventory.receiveSerials(
+      itemId: 'serial-ssd',
+      warehouseId: 'main',
+      serialNumbers: ['SSD-A-001', 'SSD-A-002'],
+      actorId: director.id,
+      actorUsername: director.username,
+      referenceNumber: 'SERIAL-RECEIPT-01',
+    );
+    expect(receipt, 'SERIAL-RECEIPT-01');
+    expect((await inventory.balances(warehouseId: 'main')).single['quantity'], 2);
+    expect(await inventory.serials(itemId: 'serial-ssd', warehouseId: 'main', status: 'available'), hasLength(2));
+
+    await inventory.transferSerials(
+      itemId: 'serial-ssd',
+      fromWarehouseId: 'main',
+      toWarehouseId: 'repair',
+      serialNumbers: ['SSD-A-002'],
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    expect((await inventory.balances(warehouseId: 'main')).single['quantity'], 1);
+    expect((await inventory.balances(warehouseId: 'repair')).single['quantity'], 1);
+
+    await inventory.issueSerials(
+      itemId: 'serial-ssd',
+      warehouseId: 'repair',
+      serialNumbers: ['SSD-A-002'],
+      actorId: director.id,
+      actorUsername: director.username,
+      employeeName: 'موظف الاختبار',
+    );
+    final issued = await inventory.serials(itemId: 'serial-ssd', status: 'issued');
+    expect(issued.single['serial_number'], 'SSD-A-002');
+    expect(issued.single['assigned_employee'], 'موظف الاختبار');
+    expect((await inventory.balances(warehouseId: 'repair')).single['quantity'], 0);
+
+    final db = await database.database;
+    final movements = await db.query('stock_movements', where: 'item_id = ?', whereArgs: ['serial-ssd']);
+    expect(movements, hasLength(4)); // receipt, transfer out/in, issue
+    expect(jsonDecode(movements.first['data_json'] as String), contains('serial_numbers'));
+  });
+
+  test('serial tracking rejects duplicates, unknown serials and generic quantity movements', () async {
+    await inventory.saveItem(
+      id: 'serial-ram',
+      code: 'RAM-SERIAL',
+      name: 'ذاكرة برقم تسلسلي',
+      category: 'ذاكرة',
+      unit: 'قطعة',
+      trackSerial: true,
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    await inventory.receiveSerials(
+      itemId: 'serial-ram',
+      warehouseId: 'main',
+      serialNumbers: ['RAM-001'],
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    await expectLater(
+      inventory.receiveSerials(
+        itemId: 'serial-ram', warehouseId: 'main',
+        serialNumbers: ['ram-001'], actorId: director.id, actorUsername: director.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(
+      inventory.issueSerials(
+        itemId: 'serial-ram', warehouseId: 'main',
+        serialNumbers: ['UNKNOWN'], actorId: director.id, actorUsername: director.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(
+      inventory.issue(
+        itemId: 'serial-ram', warehouseId: 'main', quantity: 1,
+        actorId: director.id, actorUsername: director.username, reason: 'محاولة صرف كمي',
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect((await inventory.balances(warehouseId: 'main')).single['quantity'], 1);
+    expect(await inventory.serials(itemId: 'serial-ram'), hasLength(1));
+  });
+
   test('printer cartridge compatibility is explicit and enforced at issue time', () async {
     final db = await database.database;
     final now = DateTime.now().toUtc().toIso8601String();
