@@ -100,7 +100,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   Future<void> _replace() async {
     if (!_canOperate) { _message('استبدال الأجهزة يتطلب صلاحية مدير أو فني.'); return; }
     late final List<Map<String,Object?>> all;
-    try{all=await _service.devices();}catch(e){_message('تعذر تحميل الأجهزة للاستبدال: '+e.toString());return;}
+    try{all=await _service.devices(actorId:widget.user.id,actorUsername:widget.user.username);}catch(e){_message('تعذر تحميل الأجهزة للاستبدال: '+e.toString());return;}
     if(!mounted)return;
     final oldDevices=all.where((d)=>(d['assigned_employee']?.toString().trim().isNotEmpty??false)).toList();
     final newDevices=all.where((d)=>(d['assigned_employee']?.toString().trim().isEmpty??true)&&(d['status']=='متاح')).toList();
@@ -132,7 +132,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   Future<void> _manageAccessories() async {
     if (!_canOperate) { _message('إدارة الملحقات تتطلب صلاحية مدير أو فني.'); return; }
     late final List<Map<String,Object?>> all, devices;
-    try { all=await _accessoryService.accessories(); devices=await _service.devices(); }
+    try { all=await _accessoryService.accessories(); devices=await _service.devices(actorId:widget.user.id,actorUsername:widget.user.username); }
     catch(e) { _message('تعذر تحميل الملحقات: '+e.toString()); return; }
     if(!mounted)return;
     var operation='attach';
