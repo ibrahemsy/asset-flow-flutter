@@ -112,7 +112,15 @@ void main() {
       actorId: admin.id,
       actorUsername: admin.username,
     );
-    expect(await repository.byId('pending_requests', 'request-1'), isNotNull);
+    expect(
+      await repository.byId(
+        'pending_requests',
+        'request-1',
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      isNotNull,
+    );
   });
 
   test('only an active director can read approval requests and audit logs', () async {
