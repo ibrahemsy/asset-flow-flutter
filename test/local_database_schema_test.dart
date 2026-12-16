@@ -1,0 +1,148 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:asset_flow_flutter/services/local_database.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory temporaryDirectory;
+  late LocalDatabase database;
+
+  setUp(() async {
+    temporaryDirectory =
+        await Directory.systemTemp.createTemp('asset_flow_schema_');
+    database = LocalDatabase.forTesting(
+      '${temporaryDirectory.path}/schema.sqlite3',
+    );
+  });
+
+  tearDown(() async {
+    await database.close();
+    if (await temporaryDirectory.exists()) {
+      await temporaryDirectory.delete(recursive: true);
+    }
+  });
+
+  test('fresh SQLite database creates all required domain tables and indexes',
+      () async {
+    final db = await database.database;
+    final version = await db.rawQuery('PRAGMA user_version');
+    expect(version.single.values.single, 12);
+
+    final tableRows = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    );
+    final tables = tableRows.map((row) => row['name'].toString()).toSet();
+
+    const requiredTables = {
+      'app_users',
+      'local_password_recovery',
+      'devices',
+      'employees',
+      'departments',
+      'employee_department_movements',
+      'custody_cards',
+      'custody_documents',
+      'custody_document_items',
+      'movements',
+      'maintenance_tickets',
+      'phone_directory',
+      'telecom_networks',
+      'network_switches',
+      'network_switch_ports',
+      'pending_requests',
+      'audit_logs',
+      'attachments',
+      'device_components',
+      'device_component_movements',
+      'asset_accessories',
+      'accessory_movements',
+      'asset_type_definitions',
+      'warehouses',
+      'stock_items',
+      'stock_balances',
+      'stock_movements',
+      'stock_item_compatibility',
+    };
+
+    expect(tables, containsAll(requiredTables));
+
+    final indexRows = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'index'",
+    );
+    final indexes = indexRows.map((row) => row['name'].toString()).toSet();
+    expect(
+      indexes,
+      containsAll({
+        'employees_name_idx',
+        'employee_department_history_idx',
+        'device_components_device_status_idx',
+        'device_components_serial_idx',
+        'accessories_device_idx',
+        'accessories_status_idx',
+        'accessories_serial_idx',
+        'stock_balances_item_idx',
+        'stock_movements_number_idx',
+        'stock_item_compatibility_item_idx',
+        'stock_item_compatibility_model_idx',
+        'custody_documents_date_idx',
+        'custody_items_document_idx',
+        'custody_items_device_idx',
+      }),
+    );
+  });
+
+  test('fresh SQLite schema passes integrity and foreign-key checks', () async {
+    final db = await database.database;
+    final integrity = await db.rawQuery('PRAGMA integrity_check');
+    expect(integrity.single.values.single, 'ok');
+
+    final foreignKeyViolations = await db.rawQuery('PRAGMA foreign_key_check');
+    expect(foreignKeyViolations, isEmpty);
+
+    final foreignKeys = await db.rawQuery('PRAGMA foreign_keys');
+    expect(foreignKeys.single.values.single, 1);
+  });
+
+  test('stock and custody records persist and can be queried by their keys',
+      () async {
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+
+    await db.insert('warehouses', {
+      'id': 'schema-warehouse',
+      'name': 'مستودع الاختبار',
+      'warehouse_type': 'main',
+      'status': 'active',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+    await db.insert('stock_items', {
+      'id': 'schema-stock-item',
+      'name': 'RAM DDR4',
+      'unit': 'قطعة',
+      'track_serial': 1,
+      'status': 'active',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+
+    final stockItem = await db.query(
+      'stock_items',
+      where: 'id = ?',
+      whereArgs: ['schema-stock-item'],
+    );
+    expect(stockItem, hasLength(1));
+    expect(stockItem.single['track_serial'], 1);
+
+    final warehouse = await db.query(
+      'warehouses',
+      where: 'id = ?',
+      whereArgs: ['schema-warehouse'],
+    );
+    expect(warehouse.single['name'], 'مستودع الاختبار');
+  });
+}
