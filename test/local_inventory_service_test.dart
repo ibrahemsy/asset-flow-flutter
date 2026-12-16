@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -165,5 +166,68 @@ void main() {
       throwsA(isA<StateError>()),
     );
     expect(await inventory.movements(), isEmpty);
+  });
+
+  test('printer cartridge compatibility is explicit and enforced at issue time', () async {
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('devices', {
+      'id': 'printer-01',
+      'asset_number': 'PRN-001',
+      'name': 'HP LaserJet Pro M404dn',
+      'category': 'طابعة ليزر',
+      'status': 'متاح',
+      'data_json': jsonEncode({'manufacturer': 'HP', 'model': 'LaserJet Pro M404dn'}),
+      'created_at': now,
+      'updated_at': now,
+    });
+    await inventory.saveItem(
+      id: 'toner-58a',
+      code: 'TONER-58A',
+      name: 'تونر 58A أسود',
+      category: 'تونر',
+      unit: 'خرطوشة',
+      actorId: director.id,
+      actorUsername: director.username,
+      data: {'color': 'black', 'yield_pages': 3000, 'supply_type': 'toner'},
+    );
+    await inventory.receive(
+      itemId: 'toner-58a',
+      warehouseId: 'main',
+      quantity: 4,
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    await expectLater(
+      inventory.issueForDevice(
+        itemId: 'toner-58a',
+        warehouseId: 'main',
+        deviceId: 'printer-01',
+        quantity: 1,
+        actorId: director.id,
+        actorUsername: director.username,
+        reason: 'اختبار توافق غير معتمد',
+      ),
+      throwsA(isA<StateError>()),
+    );
+    await inventory.saveCompatibility(
+      itemId: 'toner-58a',
+      manufacturer: 'HP',
+      model: 'LaserJet Pro M404dn',
+      actorId: director.id,
+      actorUsername: director.username,
+      source: 'دليل الشركة المصنعة',
+    );
+    expect((await inventory.compatibleItemsForDevice('printer-01')).single['id'], 'toner-58a');
+    await inventory.issueForDevice(
+      itemId: 'toner-58a',
+      warehouseId: 'main',
+      deviceId: 'printer-01',
+      quantity: 1,
+      actorId: director.id,
+      actorUsername: director.username,
+      reason: 'تركيب تونر متوافق',
+    );
+    expect((await inventory.balances(warehouseId: 'main')).single['quantity'], 3);
   });
 }
