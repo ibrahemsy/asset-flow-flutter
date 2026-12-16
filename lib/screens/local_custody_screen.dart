@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../services/local_custody_service.dart';
+import '../services/local_accessory_service.dart';
 import '../services/local_auth_service.dart';
 import '../utils/local_custody_document_html.dart';
 
@@ -13,6 +14,7 @@ class LocalCustodyScreen extends StatefulWidget {
 }
 class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   final _service=LocalCustodyService();
+  final _accessoryService=LocalAccessoryService();
   List<Map<String,Object?>> _documents=[];
   bool _loading=true;
   bool get _canOperate=>widget.user.isAdministrator||widget.user.role=='technician';
@@ -126,10 +128,101 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
     oldAccessories.dispose();newAccessories.dispose();notes.dispose();
   }
 
+
+  Future<void> _manageAccessories() async {
+    if (!_canOperate) { _message('إدارة الملحقات تتطلب صلاحية مدير أو فني.'); return; }
+    late final List<Map<String,Object?>> all, devices;
+    try { all=await _accessoryService.accessories(); devices=await _service.devices(); }
+    catch(e) { _message('تعذر تحميل الملحقات: '+e.toString()); return; }
+    if(!mounted)return;
+    var operation='attach';
+    String? accessoryId,oldId,newId,deviceId;
+    final reason=TextEditingController();
+    final available=all.where((a)=>a['status']=='available').toList();
+    final attached=all.where((a)=>a['status']=='attached').toList();
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
+      title:const Text('إدارة ملحقات الأجهزة'),
+      content:SizedBox(width:520,child:Column(mainAxisSize:MainAxisSize.min,children:[
+        DropdownButtonFormField<String>(
+          value:operation,
+          decoration:const InputDecoration(labelText:'العملية',border:OutlineInputBorder()),
+          items:const [
+            DropdownMenuItem(value:'attach',child:Text('إلحاق ملحق بجهاز')),
+            DropdownMenuItem(value:'detach',child:Text('فصل ملحق عن جهاز')),
+            DropdownMenuItem(value:'replace',child:Text('استبدال ملحق بآخر')),
+          ],
+          onChanged:(v)=>setLocal((){operation=v??'attach';accessoryId=null;oldId=null;newId=null;deviceId=null;}),
+        ),
+        if(operation=='attach') ...[
+          const SizedBox(height:10),
+          DropdownButtonFormField<String>(
+            value:accessoryId,isExpanded:true,
+            decoration:const InputDecoration(labelText:'الملحق المتاح',border:OutlineInputBorder()),
+            items:available.map((a)=>DropdownMenuItem(value:a['id'].toString(),child:Text(a['name'].toString()+' — '+a['accessory_number'].toString()))).toList(),
+            onChanged:(v)=>setLocal(()=>accessoryId=v),
+          ),
+          const SizedBox(height:10),
+          DropdownButtonFormField<String>(
+            value:deviceId,isExpanded:true,
+            decoration:const InputDecoration(labelText:'الجهاز / الأصل',border:OutlineInputBorder()),
+            items:devices.map((d)=>DropdownMenuItem(value:d['id'].toString(),child:Text(d['name'].toString()+' — '+(d['asset_number']??'بلا رقم').toString()))).toList(),
+            onChanged:(v)=>setLocal(()=>deviceId=v),
+          ),
+        ],
+        if(operation!='attach') ...[
+          const SizedBox(height:10),
+          DropdownButtonFormField<String>(
+            value:oldId,isExpanded:true,
+            decoration:const InputDecoration(labelText:'الملحق المرتبط حالياً',border:OutlineInputBorder()),
+            items:attached.map((a)=>DropdownMenuItem(value:a['id'].toString(),child:Text(a['name'].toString()+' — '+a['accessory_number'].toString()))).toList(),
+            onChanged:(v)=>setLocal(()=>oldId=v),
+          ),
+        ],
+        if(operation=='replace') ...[
+          const SizedBox(height:10),
+          DropdownButtonFormField<String>(
+            value:newId,isExpanded:true,
+            decoration:const InputDecoration(labelText:'الملحق البديل المتاح',border:OutlineInputBorder()),
+            items:available.map((a)=>DropdownMenuItem(value:a['id'].toString(),child:Text(a['name'].toString()+' — '+a['accessory_number'].toString()))).toList(),
+            onChanged:(v)=>setLocal(()=>newId=v),
+          ),
+        ],
+        const SizedBox(height:10),
+        TextField(controller:reason,decoration:const InputDecoration(labelText:'سبب العملية',border:OutlineInputBorder())),
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+        FilledButton(onPressed:(){
+          if(reason.text.trim().isEmpty || (operation=='attach' && (accessoryId==null||deviceId==null)) || (operation!='attach' && oldId==null) || (operation=='replace' && newId==null)) {
+            ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('أكمل جميع الحقول المطلوبة.')));
+            return;
+          }
+          Navigator.pop(ctx,true);
+        },child:const Text('تنفيذ')),
+      ],
+    )));
+    if(ok==true){
+      try{
+        if(operation=='attach'){
+          await _accessoryService.attachToDevice(accessoryId:accessoryId!,deviceId:deviceId!,actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text.trim());
+        }else if(operation=='detach'){
+          await _accessoryService.detachFromDevice(accessoryId:oldId!,actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text.trim());
+        }else{
+          final old=attached.firstWhere((a)=>a['id']==oldId);
+          await _accessoryService.replaceOnDevice(oldAccessoryId:oldId!,newAccessoryId:newId!,deviceId:old['device_id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text.trim());
+        }
+        _message('تم تحديث ارتباط الملحق وحفظ سجل الحركة.');
+      }catch(e){_message('لم تتم العملية: '+e.toString());}
+    }
+    reason.dispose();
+  }
+
   Future<void> _viewDocument(Map<String,Object?> doc) async {
-    late final List<Map<String,Object?>> rows;
-    try{rows=await _service.documentItems(doc['id'].toString());}
-    catch(e){_message('تعذر فتح المحضر: '+e.toString());return;}
+    late final List<Map<String,Object?>> rows, accessoryRows;
+    try{
+      rows=await _service.documentItems(doc['id'].toString());
+      accessoryRows=await _service.documentAccessories(doc['id'].toString());
+    }catch(e){_message('تعذر فتح المحضر: '+e.toString());return;}
     if(!mounted)return;
     final b=StringBuffer()
       ..writeln('وزارة الطوارئ وإدارة الكوارث')
@@ -142,6 +235,12 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
       ..writeln('المسؤول المنفذ: '+(doc['issued_by']??'—').toString())
       ..writeln('الأجهزة:');
     for(final r in rows){b.writeln('- '+r['device_name'].toString()+' | رقم الأصل: '+(r['asset_number']??'—').toString()+' | تسلسلي: '+(r['serial_number']??'—').toString()+' | الإجراء: '+r['action'].toString()+' | الحالة: '+(r['condition']??'—').toString()+' | الملحقات: '+(r['accessories']??'—').toString());}
+    if(accessoryRows.isNotEmpty){
+      b.writeln('سجل الملحقات المسجلة تفصيلياً:');
+      for(final a in accessoryRows){
+        b.writeln('- '+a['accessory_name'].toString()+' | رقم الملحق: '+a['accessory_number'].toString()+' | النوع: '+a['category'].toString()+' | الموديل: '+(a['model']??'—').toString()+' | الرقم التسلسلي: '+(a['serial_number']??'—').toString()+' | الحركة: '+a['movement_type'].toString()+' | السبب: '+a['reason'].toString());
+      }
+    }
     b..writeln('ملاحظات: '+(doc['notes']??'—').toString())..writeln('')..writeln('توقيع المسلم: ____________________')..writeln('توقيع المستلم: ____________________')..writeln('توقيع المسؤول: ____________________');
     if(!mounted)return;
     showDialog(context:context,builder:(ctx)=>AlertDialog(title:Text('محضر '+doc['document_number'].toString()),content:SizedBox(width:620,child:SingleChildScrollView(child:SelectableText(b.toString(),textDirection:TextDirection.rtl))),actions:[
@@ -179,6 +278,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
         OutlinedButton.icon(onPressed:_canOperate?()=>_newOperation('return'):null,icon:const Icon(Icons.assignment_return),label:const Text('إرجاع أجهزة')),
         OutlinedButton.icon(onPressed:_canOperate?()=>_newOperation('transfer'):null,icon:const Icon(Icons.swap_horiz),label:const Text('نقل عهدة')),
         OutlinedButton.icon(onPressed:_canOperate?_replace:null,icon:const Icon(Icons.autorenew),label:const Text('استبدال جهاز')),
+        OutlinedButton.icon(onPressed:_canOperate?_manageAccessories:null,icon:const Icon(Icons.devices_other),label:const Text('ملحقات الأجهزة')),
       ])),
       const Divider(height:1),
       Expanded(child:_documents.isEmpty?const Center(child:Text('لا توجد محاضر عهدة بعد. ابدأ بإنشاء محضر تسليم.')):ListView.separated(itemCount:_documents.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(ctx,i){
