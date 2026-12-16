@@ -844,7 +844,6 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     final departments = await _departments.departments();
     if (!mounted) return;
     if (departments.isEmpty) { _msg('أنشئ الأقسام أولاً قبل تنفيذ النقل.'); return; }
-    String? selected = departments.where((d)=>d['name']?.toString()==employee['department']?.toString()).map((d)=>d['id'].toString()).firstOrNull;
     String? destination;
     final reason = TextEditingController();
     final accepted = await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
