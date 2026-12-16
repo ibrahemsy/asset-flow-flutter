@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:path_provider/path_provider.dart';
 import 'screens/local_first_admin_screen.dart';
 import 'screens/local_login_screen.dart';
 import 'screens/local_password_change_screen.dart';
@@ -9,12 +12,20 @@ import 'screens/welcome_screen.dart';
 import 'services/local_auth_service.dart';
 import 'services/local_database.dart';
 import 'services/local_attachment_service.dart';
+import 'services/local_database_key_store.dart';
+import 'services/fresh_start_reset.dart';
 import 'utils/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   String? startupError;
   try {
+    if (Platform.isWindows) {
+      await FreshStartReset().run(
+        supportDirectory: await getApplicationSupportDirectory(),
+        keyStore: LocalDatabaseKeyStore(),
+      );
+    }
     await LocalDatabase.instance.database;
   } catch (error) {
     startupError = error.toString();
