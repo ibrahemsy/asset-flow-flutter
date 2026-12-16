@@ -862,7 +862,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
 
   Future<void> _transferEmployeeDepartment(Map<String,Object?> employee) async {
     if (!_canWrite) { _msg('نقل الموظفين يتطلب صلاحية مدير أو فني.'); return; }
-    final departments = await _departments.departments();
+    final departments = await _departments.departments(actorId:widget.user.id,actorUsername:widget.user.username);
     if (!mounted) return;
     if (departments.isEmpty) { _msg('أنشئ الأقسام أولاً قبل تنفيذ النقل.'); return; }
     String? destination;
@@ -934,7 +934,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
 
   Future<void> _showEmployeeDetails(Map<String,Object?> employee) async {
     final fullName=employee['full_name']?.toString()??'';
-    final departmentMovements=await _departments.employeeHistory(employee['id'].toString());
+    final departmentMovements=await _departments.employeeHistory(employee['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);
     final assigned=_devices.where((device)=>
       device['assigned_employee']?.toString().trim()==fullName.trim()).toList();
     final employeeMovements=_moves.where((movement) {
