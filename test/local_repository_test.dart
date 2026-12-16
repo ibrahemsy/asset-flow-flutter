@@ -133,6 +133,47 @@ void main() {
     );
   });
 
+  test('employee create and update always maintain required UTC timestamps', () async {
+    const employeeId = 'employee-timestamp-test';
+    await repository.save(
+      'employees',
+      id: employeeId,
+      values: {
+        'employee_number': 'EMP-TIME-001',
+        'full_name': 'موظف اختبار التوقيت',
+        'status': 'active',
+        'data_json': '{}',
+      },
+      actorId: admin.id,
+      actorUsername: admin.username,
+    );
+
+    final created = await repository.byId('employees', employeeId);
+    expect(created, isNotNull);
+    expect(DateTime.tryParse(created!['created_at'] as String), isNotNull);
+    expect(DateTime.tryParse(created['updated_at'] as String), isNotNull);
+    final originalCreatedAt = created['created_at'];
+
+    await repository.save(
+      'employees',
+      id: employeeId,
+      values: {
+        'employee_number': 'EMP-TIME-001',
+        'full_name': 'موظف اختبار بعد التعديل',
+        'status': 'active',
+        'data_json': '{}',
+      },
+      actorId: admin.id,
+      actorUsername: admin.username,
+    );
+
+    final updated = await repository.byId('employees', employeeId);
+    expect(updated, isNotNull);
+    expect(updated!['created_at'], originalCreatedAt);
+    expect(DateTime.tryParse(updated['updated_at'] as String), isNotNull);
+    expect(updated['full_name'], 'موظف اختبار بعد التعديل');
+  });
+
   test('employee records cannot be deleted while assigned assets still reference them', () async {
     final db = await database.database;
     await db.insert('employees', {
