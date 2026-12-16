@@ -270,7 +270,7 @@ void main() {
     final signedIn = await auth.signIn('reset.target', 'Temporary-Password-456');
     expect(signedIn, isNotNull);
     expect(signedIn!.mustChangePassword, isTrue);
-    expect((await auth.listUsers()).singleWhere((u) => u.id == user.id).mustChangePassword, isTrue);
+    expect((await auth.listUsers(actingAdministratorId: admin.id)).singleWhere((u) => u.id == user.id).mustChangePassword, isTrue);
 
     await auth.changePassword(
       userId: user.id,
@@ -280,6 +280,30 @@ void main() {
     final changed = await auth.signIn('reset.target', 'Permanent-Password-789');
     expect(changed, isNotNull);
     expect(changed!.mustChangePassword, isFalse);
+  });
+
+  test('user listing requires an active administrator', () async {
+    final admin = await auth.createFirstAdministrator(
+      username: 'list.admin',
+      displayName: 'List Administrator',
+      password: 'Administrator-Password-123',
+    );
+    final technician = await auth.createUser(
+      username: 'list.technician',
+      displayName: 'List Technician',
+      password: 'Technician-Password-123',
+      role: 'technician',
+      actingAdministratorId: admin.id,
+    );
+
+    expect(
+      await auth.listUsers(actingAdministratorId: admin.id),
+      hasLength(2),
+    );
+    await expectLater(
+      auth.listUsers(actingAdministratorId: technician.id),
+      throwsA(isA<StateError>()),
+    );
   });
 
   test('successful sign-in clears earlier failed attempts', () async {
