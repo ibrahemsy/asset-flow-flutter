@@ -180,7 +180,7 @@ void main() {
     final employee=(await db.query('employees',where:'id = ?',whereArgs:['emp-1'])).single;
     expect(employee['department'],'الشبكات');
     expect(employee['department_id'],'dept-b');
-    final history=await departments.employeeHistory('emp-1');
+    final history=await departments.employeeHistory('emp-1',actorId:admin.id,actorUsername:admin.username);
     expect(history,hasLength(1));
     expect(history.single['from_department'],'الدعم');
     expect(history.single['to_department'],'الشبكات');
