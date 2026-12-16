@@ -546,241 +546,123 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       ),
     };
     final form=GlobalKey<FormState>();
-    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-      title:const Text('طلب تعديل سجل'),
-      content:SizedBox(width:520,height:520,child:Form(
-        key:form,
-        child:ListView(children:fields.entries.map((e)=>Padding(
-          padding:const EdgeInsets.only(bottom:10),
-          child:TextFormField(
-            controller:e.value,
-            keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
-            decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
-            validator:(v){
-              const requiredFields={'name','card_number','employee_name','reference_number','type','date','ticket_number','status','report_date','phone_number','switch_number'};
-              if(requiredFields.contains(e.key)&&(v?.trim().isEmpty??true))return 'هذا الحقل مطلوب';
-              if(e.key=='ports_count'&&(int.tryParse(v?.trim()??'')??0)<1)return 'أدخل عدداً صحيحاً أكبر من صفر';
-              return null;
-            },
-          ),
-        )).toList()),
-      )),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('إرسال طلب التعديل'))],
-    ));
-    if(ok==true){
-      try{
-        final Map<String,Object?> values=table=='phone_directory'
-            ? <String,Object?>{
-                'employee_name':fields['employee_name']!.text.trim(),
-                'phone_number':fields['phone_number']!.text.trim(),
-                'data_json':jsonEncode({
-                  ...existingMetadata,
-                  for(final key in ['department','job_title','notes'])
-                    key:(fields[key]?.text.trim().isEmpty??true)?null:fields[key]!.text.trim(),
-                  'origin':existingMetadata['origin']??'windows_local',
-                }),
-              }
-            : <String,Object?>{
-                for(final e in fields.entries)
-                  e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
-              };
-        await _approvals.submit(
-          actorId:widget.user.id,actorUsername:widget.user.username,
-          table:table,action:'upsert',entityId:id,values:values,
-          details:'طلب تعديل سجل من نوع $table',
-        );
-        _msg('تم إرسال طلب التعديل إلى المدير.');
-      }catch(e){_msg('تعذر إرسال الطلب: $e');}
-    }
-    for(final controller in fields.values){controller.dispose();}
-  }
-
-  String _approvalPreview(Map<String,Object?> request) {
-    try {
-      final raw=jsonDecode(request['data_json']?.toString()??'{}');
-      if(raw is! Map) return 'بيانات الطلب غير قابلة للعرض.';
-      final values=raw['values'];
-      final encoded=values is Map?const JsonEncoder.withIndent('  ').convert(values):'لا توجد حقول بيانات.';
-      final details=(raw['details']??'').toString();
-      return 'العملية: ${raw['action']??request['request_type']}\nالجدول: ${request['entity_type']}\nمعرّف السجل: ${request['entity_id']??'—'}\nالتفاصيل: ${details.isEmpty?'—':details}\nالبيانات:\n$encoded';
-    } catch (_) {
-      return 'بيانات الطلب تالفة أو غير قابلة للعرض.';
-    }
-  }
-  String? _nullIfEmpty(String s) => s.trim().isEmpty ? null : s.trim();
-
-  Future<void> _editDevice([Map<String,Object?>? row]) async {
-    if (!_canWrite) { _msg('لا تملك صلاحية تعديل بيانات الأصول.'); return; }
-    // Custody and lifecycle status are controlled exclusively by custody and
-    // maintenance workflows, never by the generic asset editor.
-    final fields = <String,TextEditingController>{
-      'name':TextEditingController(text:row?['name']?.toString()??''),
-      'asset_number':TextEditingController(text:row?['asset_number']?.toString()??''),
-      'barcode':TextEditingController(text:row?['barcode']?.toString()??''),
-      'serial_number':TextEditingController(text:row?['serial_number']?.toString()??''),
-      'category':TextEditingController(text:row?['category']?.toString()??''),
-      'location':TextEditingController(text:row?['location']?.toString()??''),
-    };
-    Map<String,dynamic> oldMetadata={};
-    try {
-      final decoded=jsonDecode(row?['data_json']?.toString()??'{}');
-      if(decoded is Map) oldMetadata=Map<String,dynamic>.from(decoded);
-    } catch (_) {}
-    const metadataFields=<String,String>{
-      'asset_type':'نوع الأصل / الجهاز',
-      'asset_type_other':'اسم الجهاز الآخر (عند اختيار جهاز آخر)',
-      'manufacturer':'الشركة المصنعة',
-      'model':'الطراز / الموديل',
-      'switch_number':'رقم السويتش',
-      'switch_managed':'إدارة السويتش: Managed / Unmanaged',
-      'switch_ports':'عدد المنافذ',
-      'switch_port_speed':'سرعة المنافذ',
-      'switch_poe':'دعم PoE',
-      'switch_vlan':'دعم VLAN',
-      'router_wan':'نوع منفذ WAN',
-      'router_lan_ports':'عدد منافذ LAN',
-      'router_wireless':'دعم Wi-Fi',
-      'router_firmware':'إصدار البرنامج الثابت',
-      'printer_type':'نوع الطابعة / البلوتر',
-      'printer_color':'ملون / أبيض وأسود',
-      'printer_functions':'طباعة / نسخ / مسح / فاكس',
-      'printer_connection':'USB / Ethernet / Wi-Fi',
-      'printer_ip':'عنوان IP للطابعة',
-      'printer_paper_width':'عرض الورق الأقصى',
-      'printer_ink_system':'نظام الحبر / التونر',
-      'printer_page_counter':'عداد الصفحات / الأمتار',
-      'printer_cartridge_models':'موديلات المحابر المتوافقة',
-      'processor':'المعالج',
-      'cpu_manufacturer':'شركة المعالج',
-      'cpu_model':'طراز المعالج',
-      'cpu_cores':'عدد أنوية المعالج',
-      'ram':'الذاكرة RAM / السعة',
-      'ram_type':'نوع الذاكرة RAM',
-      'ram_modules':'عدد وحدات الذاكرة',
-      'storage':'سعة التخزين',
-      'storage_type':'نوع التخزين HDD / SSD',
-      'storage_capacity':'سعة القرص الداخلي',
-      'storage_location':'داخلي / خارجي',
-      'external_drive_type':'نوع القرص الخارجي',
-      'external_drive_capacity':'سعة القرص الخارجي',
-      'gpu_manufacturer':'شركة كرت الشاشة',
-      'gpu_model':'طراز كرت الشاشة',
-      'gpu_memory':'ذاكرة كرت الشاشة',
-      'monitor_manufacturer':'شركة الشاشة',
-      'monitor_model':'موديل الشاشة',
-      'monitor_serial':'الرقم التسلسلي للشاشة',
-      'monitor_size':'حجم الشاشة',
-      'monitor_resolution':'دقة الشاشة',
-      'monitor_panel':'نوع لوحة العرض',
-      'monitor_inputs':'مداخل الشاشة',
-      'projector_technology':'تقنية جهاز العرض',
-      'projector_brightness':'سطوع جهاز العرض',
-      'projector_resolution':'دقة العرض',
-      'projector_lamp_hours':'ساعات تشغيل المصباح',
-      'projector_inputs':'مداخل جهاز العرض',
-      'projector_wireless':'اتصال لاسلكي',
-      'ups_capacity':'استطاعة UPS',
-      'ups_type':'نوع UPS',
-      'ups_battery_count':'عدد البطاريات',
-      'ups_runtime':'مدة التشغيل الاحتياطي',
-      'ups_output_voltage':'جهد الخرج',
-      'camera_resolution':'دقة الكاميرا',
-      'camera_type':'نوع الكاميرا',
-      'camera_storage':'وسيط التخزين',
-      'phone_type':'نوع الهاتف',
-      'phone_imei':'رقم IMEI',
-      'phone_os':'نظام تشغيل الهاتف',
-      'phone_storage':'سعة تخزين الهاتف',
-      'measurement_type':'نوع جهاز القياس',
-      'measurement_range':'مجال القياس',
-      'measurement_accuracy':'دقة القياس',
-      'calibration_date':'تاريخ المعايرة',
-      'calibration_due':'موعد المعايرة القادمة',
-      'measurement_unit':'وحدة القياس',
-      'equipment_power':'الاستطاعة',
-      'equipment_voltage':'جهد التشغيل',
-      'equipment_capacity':'السعة / القدرة',
-      'equipment_safety_check':'فحص السلامة',
-      'equipment_condition':'الحالة الفنية',
-      'keyboard_manufacturer':'شركة لوحة المفاتيح',
-      'keyboard_model':'موديل لوحة المفاتيح',
-      'keyboard_serial':'الرقم التسلسلي للوحة المفاتيح',
-      'mouse_manufacturer':'شركة الفأرة',
-      'mouse_model':'موديل الفأرة',
-      'mouse_serial':'الرقم التسلسلي للفأرة',
-      'camera':'كاميرا مدمجة / خارجية / لا يوجد',
-      'camera_model':'موديل الكاميرا',
-      'camera_serial':'الرقم التسلسلي للكاميرا',
-      'printer_capability':'إمكانية الطباعة',
-      'scanner_capability':'إمكانية المسح الضوئي',
-      'operational_status':'حالة التشغيل: يعمل / لا يعمل / قيد الإصلاح / خارج الخدمة',
-      'accessories':'الملحقات والمكونات الإضافية',
-      'operating_system':'نظام التشغيل',
-      'ip_address':'عنوان IP',
-      'mac_address':'عنوان MAC',
-      'purchase_date':'تاريخ الشراء',
-      'warranty_end':'انتهاء الضمان',
-      'notes':'ملاحظات فنية',
-    };
-    const assetTypes=['حاسوب','شاشة','طابعة','بلوتر / راسم مخططات','ماسح ضوئي','راوتر','سويتش','خادم','UPS','كاميرا مراقبة','جهاز عرض','هاتف','جهاز علمي / قياس','معدات ورشة','أثاث','جهاز آخر'];
-    final savedType=oldMetadata['asset_type']?.toString()??'';
-    final knownType=assetTypes.contains(savedType)?savedType:'جهاز آخر';
-    for(final entry in metadataFields.entries) {
-      final initial=entry.key=='asset_type'
-          ? knownType
-          : entry.key=='asset_type_other'
-              ? (oldMetadata['asset_type_other']?.toString()??(knownType=='جهاز آخر'?savedType:''))
-              : oldMetadata[entry.key]?.toString()??'';
-      fields[entry.key]=TextEditingController(text:initial);
-    }
-    final customSpecs=TextEditingController(text:oldMetadata['custom_specs'] is Map
-        ? (oldMetadata['custom_specs'] as Map).entries.map((e)=>'${e.key}: ${e.value}').join('\n')
-        : '');
-    const labels={'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود / قارئ USB','serial_number':'الرقم التسلسلي','category':'الفئة','location':'الموقع / الطابق',...metadataFields};
-    final form=GlobalKey<FormState>();
-    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-      title:Text(row==null?'إضافة أصل':'تعديل أصل'),
-      content:SizedBox(width:520,child:SingleChildScrollView(child:Form(key:form,child:StatefulBuilder(builder:(formContext,refreshForm){
-        final selectedType=fields['asset_type']!.text;
-        final typeFields=assetFieldsForType(selectedType);
-        final visibleKeys=[...fields.keys.where((key)=>!metadataFields.containsKey(key)),...metadataFields.keys.where((key)=>_assetCommonMetadataKeys.contains(key)||typeFields.contains(key)||(key=='asset_type_other'&&selectedType=='جهاز آخر'))];
-        return Column(mainAxisSize:MainAxisSize.min,children:[
-          for(final key in visibleKeys)
-            Padding(padding:const EdgeInsets.only(bottom:10),child:
-              key=='asset_type'
-                ?DropdownButtonFormField<String>(
-                  value:assetTypes.contains(fields[key]!.text)?fields[key]!.text:'جهاز آخر',
-                  decoration:InputDecoration(labelText:labels[key],border:const OutlineInputBorder()),
-                  items:assetTypes.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
-                  onChanged:(v){fields[key]!.text=v??'جهاز آخر';refreshForm((){});},
-                )
-                :key=='operational_status'
-                  ?DropdownButtonFormField<String>(
-                    value:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].contains(fields[key]!.text)?fields[key]!.text:null,
-                    decoration:InputDecoration(labelText:labels[key],border:const OutlineInputBorder()),
-                    items:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
-                    onChanged:(v)=>fields[key]!.text=v??'',
-                  )
-                  :TextFormField(
-                    controller:fields[key],
-                    keyboardType:isNumericAssetMetadataField(key)?TextInputType.number:TextInputType.text,
-                    textInputAction:TextInputAction.next,
-                    decoration:InputDecoration(labelText:labels[key],border:const OutlineInputBorder()),
-                    validator:(value){
-                      if(key=='name'&&(value?.trim().isEmpty??true)) return 'اسم الأصل مطلوب';
-                      if(isNumericAssetMetadataField(key)&&(value?.trim().isNotEmpty??false)){
-                        final parsed=int.tryParse(value!.trim());
-                        if(parsed==null||parsed<0) return 'أدخل رقماً صحيحاً غير سالب';
-                      }
-                      return null;
-                    },
-                  )
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(row == null ? 'إضافة أصل' : 'تعديل أصل'),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Form(
+              key: form,
+              child: StatefulBuilder(
+                builder: (formContext, refreshForm) {
+                  final selectedType = fields['asset_type']!.text;
+                  final typeFields = assetFieldsForType(selectedType);
+                  final visibleKeys = [
+                    ...fields.keys.where((key) => !metadataFields.containsKey(key)),
+                    ...metadataFields.keys.where((key) =>
+                        _assetCommonMetadataKeys.contains(key) ||
+                        typeFields.contains(key) ||
+                        (key == 'asset_type_other' && selectedType == 'جهاز آخر')),
+                  ];
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final key in visibleKeys)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: key == 'asset_type'
+                              ? DropdownButtonFormField<String>(
+                                  value: assetTypes.contains(fields[key]!.text)
+                                      ? fields[key]!.text
+                                      : 'جهاز آخر',
+                                  decoration: InputDecoration(
+                                    labelText: labels[key],
+                                    border: const OutlineInputBorder(),
+                                  ),
+                                  items: assetTypes
+                                      .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                                      .toList(),
+                                  onChanged: (v) {
+                                    fields[key]!.text = v ?? 'جهاز آخر';
+                                    refreshForm(() {});
+                                  },
+                                )
+                              : key == 'operational_status'
+                                  ? DropdownButtonFormField<String>(
+                                      value: ['يعمل', 'لا يعمل', 'قيد الإصلاح', 'خارج الخدمة']
+                                              .contains(fields[key]!.text)
+                                          ? fields[key]!.text
+                                          : null,
+                                      decoration: InputDecoration(
+                                        labelText: labels[key],
+                                        border: const OutlineInputBorder(),
+                                      ),
+                                      items: ['يعمل', 'لا يعمل', 'قيد الإصلاح', 'خارج الخدمة']
+                                          .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                                          .toList(),
+                                      onChanged: (v) => fields[key]!.text = v ?? '',
+                                    )
+                                  : TextFormField(
+                                      controller: fields[key],
+                                      keyboardType: isNumericAssetMetadataField(key)
+                                          ? TextInputType.number
+                                          : TextInputType.text,
+                                      textInputAction: TextInputAction.next,
+                                      decoration: InputDecoration(
+                                        labelText: labels[key],
+                                        border: const OutlineInputBorder(),
+                                      ),
+                                      validator: (value) {
+                                        if (key == 'name' && (value?.trim().isEmpty ?? true)) {
+                                          return 'اسم الأصل مطلوب';
+                                        }
+                                        if (isNumericAssetMetadataField(key) &&
+                                            (value?.trim().isNotEmpty ?? false)) {
+                                          final parsed = int.tryParse(value!.trim());
+                                          if (parsed == null || parsed < 0) {
+                                            return 'أدخل رقماً صحيحاً غير سالب';
+                                          }
+                                        }
+                                        return null;
+                                      },
+                                    ),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: TextFormField(
+                          controller: customSpecs,
+                          minLines: 3,
+                          maxLines: 6,
+                          decoration: const InputDecoration(
+                            labelText: 'مواصفات إضافية / بيانات جهاز آخر',
+                            hintText: 'كل سطر: اسم الحقل: القيمة\\nمثال: نوع المنفذ: SFP+',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
-          Padding(padding:const EdgeInsets.only(bottom:10),child:TextFormField(controller:customSpecs,minLines:3,maxLines:6,decoration:const InputDecoration(labelText:'مواصفات إضافية / بيانات جهاز آخر',hintText:'كل سطر: اسم الحقل: القيمة\\nمثال: نوع المنفذ: SFP+',border:OutlineInputBorder())),
-        ]);
-      }))))),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('حفظ'))],
-    ));
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) Navigator.pop(ctx, true);
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
     if(ok==true) {
       try {
         final selectedType=fields['asset_type']!.text;
