@@ -67,6 +67,26 @@ void main() {
     await temp.delete(recursive: true);
   });
 
+  test('viewer can read custody records but disabled users cannot', () async {
+    final viewer = await auth.createUser(
+      username: 'custody.viewer',
+      displayName: 'مشاهد العهدة',
+      password: 'ViewerPass123!',
+      role: 'viewer',
+      actingAdministratorId: director.id,
+    );
+    expect(
+      await custody.documents(actorId:viewer.id,actorUsername:viewer.username),
+      isEmpty,
+    );
+    final db = await database.database;
+    await db.update('app_users', {'is_active': 0}, where: 'id = ?', whereArgs: [viewer.id]);
+    await expectLater(
+      custody.documents(actorId:viewer.id,actorUsername:viewer.username),
+      throwsA(isA<StateError>()),
+    );
+  });
+
   test('multi-device handover creates one document and updates all devices', () async {
     final number = await custody.handover(
       employee:'أحمد',deviceIds:['available-1','available-2'],
@@ -77,9 +97,9 @@ void main() {
     expect(number, startsWith('HND-'));
     expect(devices, hasLength(2));
     expect(devices.every((d)=>d['assigned_employee']=='أحمد'&&d['status']=='بعهدة موظف'),isTrue);
-    expect(await custody.documents(), hasLength(1));
-    final doc=(await custody.documents()).single;
-    expect(await custody.documentItems(doc['id'].toString()),hasLength(2));
+    expect(await custody.documents(actorId:director.id,actorUsername:director.username), hasLength(1));
+    final doc=(await custody.documents(actorId:director.id,actorUsername:director.username)).single;
+    expect(await custody.documentItems(doc['id'].toString(, actorId:director.id,actorUsername:director.username)),hasLength(2));
   });
 
   test('batch handover stores accessories separately for each device', () async {
@@ -94,8 +114,8 @@ void main() {
       },
     );
     expect(number, startsWith('HND-'));
-    final document = (await custody.documents()).single;
-    final items = await custody.documentItems(document['id'].toString());
+    final document = (await custody.documents(actorId:director.id,actorUsername:director.username)).single;
+    final items = await custody.documentItems(document['id'].toString(, actorId:director.id,actorUsername:director.username));
     expect(items, hasLength(2));
     expect(
       items.firstWhere((item) => item['device_id'] == 'available-1')['accessories'],
@@ -109,7 +129,7 @@ void main() {
 
   test('unknown status fails closed and creates no custody document', () async {
     await expectLater(custody.handover(employee:'أحمد',deviceIds:['unknown-1'],actorId:director.id,actorUsername:director.username),throwsA(isA<StateError>()));
-    expect(await custody.documents(),isEmpty);
+    expect(await custody.documents(actorId:director.id,actorUsername:director.username),isEmpty);
   });
 
   test('failed multi-device handover rolls back earlier updates', () async {
@@ -118,7 +138,7 @@ void main() {
     final first=(await db.query('devices',where:'id = ?',whereArgs:['available-1'])).single;
     expect(first['assigned_employee'],isNull);
     expect(first['status'],'متاح');
-    expect(await custody.documents(),isEmpty);
+    expect(await custody.documents(actorId:director.id,actorUsername:director.username),isEmpty);
   });
 
   test('transfer and return update custody and preserve movement history', () async {
@@ -127,8 +147,8 @@ void main() {
     var device=(await db.query('devices',where:'id = ?',whereArgs:['assigned-1'])).single;
     expect(transfer,startsWith('TRF-'));
     expect(device['assigned_employee'],'سارة');
-    final transferDoc=(await custody.documents()).single;
-    expect((await custody.documentItems(transferDoc['id'].toString())).single['accessories'],'شاحن وحقيبة');
+    final transferDoc=(await custody.documents(actorId:director.id,actorUsername:director.username)).single;
+    expect((await custody.documentItems(transferDoc['id'].toString(, actorId:director.id,actorUsername:director.username))).single['accessories'],'شاحن وحقيبة');
     final returned=await custody.returnDevices(employee:'سارة',deviceIds:['assigned-1'],actorId:director.id,actorUsername:director.username,condition:'يحتاج فحص');
     db=await database.database;
     device=(await db.query('devices',where:'id = ?',whereArgs:['assigned-1'])).single;
@@ -170,7 +190,7 @@ void main() {
     )).single;
     expect(device['assigned_employee'], isNull);
     expect(device['status'], 'متاح');
-    expect(await custody.documents(), isEmpty);
+    expect(await custody.documents(actorId:director.id,actorUsername:director.username), isEmpty);
   });
 
   test('transfer to inactive employee is rejected atomically', () async {
@@ -202,7 +222,7 @@ void main() {
     )).single;
     expect(device['assigned_employee'], 'أحمد');
     expect(device['status'], 'بعهدة موظف');
-    expect(await custody.documents(), isEmpty);
+    expect(await custody.documents(actorId:director.id,actorUsername:director.username), isEmpty);
   });
 
   test('replacement rolls back old-device return if replacement device is missing', () async {
@@ -224,14 +244,14 @@ void main() {
     )).single;
     expect(oldDevice['assigned_employee'], 'أحمد');
     expect(oldDevice['status'], 'بعهدة موظف');
-    expect(await custody.documents(), isEmpty);
+    expect(await custody.documents(actorId:director.id,actorUsername:director.username), isEmpty);
     expect(await db.query('movements'), isEmpty);
   });
 
   test('viewer cannot perform custody operations', () async {
     final viewer=await auth.createUser(username:'viewer.test',displayName:'مشاهد اختبار',password:'ViewerPass123!',role:'viewer',actingAdministratorId:director.id);
     await expectLater(custody.handover(employee:'أحمد',deviceIds:['available-1'],actorId:viewer.id,actorUsername:viewer.username),throwsA(isA<StateError>()));
-    expect(await custody.documents(),isEmpty);
+    expect(await custody.documents(actorId:director.id,actorUsername:director.username),isEmpty);
   });
   test('general asset editing cannot bypass custody ownership controls', () async {
     final repository = LocalRepository(database: database);
@@ -277,9 +297,9 @@ void main() {
     expect(oldDevice['status'], 'متاح');
     expect(newDevice['assigned_employee'], 'أحمد');
     expect(newDevice['status'], 'بعهدة موظف');
-    expect(await custody.documents(), hasLength(1));
-    final doc=(await custody.documents()).single;
-    final items=await custody.documentItems(doc['id'].toString());
+    expect(await custody.documents(actorId:director.id,actorUsername:director.username), hasLength(1));
+    final doc=(await custody.documents(actorId:director.id,actorUsername:director.username)).single;
+    final items=await custody.documentItems(doc['id'].toString(, actorId:director.id,actorUsername:director.username));
     expect(items.first['accessories'],'شاحن قديم');
     expect(items.last['accessories'],'شاحن جديد وحقيبة');
   });
@@ -323,8 +343,8 @@ void main() {
       network.assignDevice(switchId:'switch-1',portNumber:2,deviceId:'available-1',actorId:director.id,username:director.username),
       throwsA(isA<StateError>()),
     );
-    expect(await network.assignments(),hasLength(4));
-    expect((await network.assignments()).where((row)=>row['device_id']!=null),hasLength(1));
+    expect(await network.assignments(actorId:director.id,username:director.username),hasLength(4));
+    expect((await network.assignments(actorId:director.id,username:director.username)).where((row)=>row['device_id']!=null),hasLength(1));
   });
 
 }
