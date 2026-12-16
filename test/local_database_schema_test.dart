@@ -38,6 +38,7 @@ void main() {
     const requiredTables = {
       'app_users',
       'local_password_recovery',
+      'app_settings',
       'devices',
       'employees',
       'departments',
@@ -68,6 +69,7 @@ void main() {
     };
 
     expect(tables, containsAll(requiredTables));
+    expect(tables, isNot(contains('accessory_movements_new')));
 
     final indexRows = await db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'index'",
@@ -76,17 +78,31 @@ void main() {
     expect(
       indexes,
       containsAll({
+        'devices_asset_number_unique',
+        'devices_barcode_unique',
         'employees_name_idx',
+        'attachments_entity_idx',
+        'movements_device_date_idx',
+        'maintenance_device_idx',
+        'ports_switch_idx',
+        'pending_status_date_idx',
+        'audit_created_at_idx',
         'employee_department_history_idx',
         'device_components_device_status_idx',
         'device_components_serial_idx',
+        'device_component_movements_history_idx',
+        'accessory_movements_accessory_date_idx',
+        'accessory_movements_document_idx',
         'accessories_device_idx',
         'accessories_status_idx',
         'accessories_serial_idx',
+        'asset_type_definitions_name_idx',
         'stock_balances_item_idx',
         'stock_movements_number_idx',
         'stock_item_compatibility_item_idx',
         'stock_item_compatibility_model_idx',
+        'stock_movements_item_date_idx',
+        'stock_movements_warehouse_date_idx',
         'stock_item_serials_item_status_idx',
         'stock_item_serials_warehouse_idx',
         'stock_item_serials_device_idx',
