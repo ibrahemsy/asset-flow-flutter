@@ -102,6 +102,255 @@ class LocalInventoryService {
     );
   }
 
+  Future<List<Map<String, Object?>>> serials({
+    String? itemId,
+    String? warehouseId,
+    String? status,
+  }) async {
+    final db = await _database.database;
+    final clauses = <String>[];
+    final args = <Object?>[];
+    if (itemId != null) { clauses.add('s.item_id = ?'); args.add(itemId); }
+    if (warehouseId != null) { clauses.add('s.warehouse_id = ?'); args.add(warehouseId); }
+    if (status != null) { clauses.add('s.status = ?'); args.add(status); }
+    return db.rawQuery(
+      'SELECT s.*, i.name AS item_name, i.item_code, w.name AS warehouse_name, d.name AS device_name '
+      'FROM stock_item_serials s '
+      'JOIN stock_items i ON i.id = s.item_id '
+      'LEFT JOIN warehouses w ON w.id = s.warehouse_id '
+      'LEFT JOIN devices d ON d.id = s.assigned_device_id '
+      '${clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}'} '
+      'ORDER BY s.updated_at DESC, s.serial_number COLLATE NOCASE',
+      args,
+    );
+  }
+
+  Future<String> receiveSerials({
+    required String itemId,
+    required String warehouseId,
+    required List<String> serialNumbers,
+    required String actorId,
+    required String actorUsername,
+    String reason = 'استلام قطع مرقمة تسلسلياً',
+    String? referenceNumber,
+  }) => _moveSerials(
+    movementType: 'receipt',
+    itemId: itemId,
+    destinationWarehouseId: warehouseId,
+    serialNumbers: serialNumbers,
+    actorId: actorId,
+    actorUsername: actorUsername,
+    reason: reason,
+    referenceNumber: referenceNumber,
+  );
+
+  Future<String> issueSerials({
+    required String itemId,
+    required String warehouseId,
+    required List<String> serialNumbers,
+    required String actorId,
+    required String actorUsername,
+    String? deviceId,
+    String? employeeName,
+    String reason = 'صرف قطع مرقمة تسلسلياً',
+  }) => _moveSerials(
+    movementType: 'issue',
+    itemId: itemId,
+    sourceWarehouseId: warehouseId,
+    serialNumbers: serialNumbers,
+    actorId: actorId,
+    actorUsername: actorUsername,
+    assignedDeviceId: deviceId,
+    assignedEmployee: employeeName,
+    reason: reason,
+  );
+
+  Future<String> transferSerials({
+    required String itemId,
+    required String fromWarehouseId,
+    required String toWarehouseId,
+    required List<String> serialNumbers,
+    required String actorId,
+    required String actorUsername,
+    String reason = 'تحويل قطع مرقمة تسلسلياً',
+  }) {
+    if (fromWarehouseId == toWarehouseId) {
+      throw ArgumentError('يجب اختيار مستودعين مختلفين للتحويل.');
+    }
+    return _moveSerials(
+      movementType: 'transfer',
+      itemId: itemId,
+      sourceWarehouseId: fromWarehouseId,
+      destinationWarehouseId: toWarehouseId,
+      serialNumbers: serialNumbers,
+      actorId: actorId,
+      actorUsername: actorUsername,
+      reason: reason,
+    );
+  }
+
+  Future<String> _moveSerials({
+    required String movementType,
+    required String itemId,
+    String? sourceWarehouseId,
+    String? destinationWarehouseId,
+    required List<String> serialNumbers,
+    required String actorId,
+    required String actorUsername,
+    String? assignedDeviceId,
+    String? assignedEmployee,
+    required String reason,
+    String? referenceNumber,
+  }) async {
+    final normalized = serialNumbers.map((value) => value.trim()).toList();
+    if (normalized.isEmpty || normalized.any((value) => value.isEmpty)) {
+      throw ArgumentError('أدخل رقماً تسلسلياً واحداً على الأقل دون قيم فارغة.');
+    }
+    final unique = normalized.map((value) => value.toLowerCase()).toSet();
+    if (unique.length != normalized.length) {
+      throw ArgumentError('توجد أرقام تسلسلية مكررة في العملية نفسها.');
+    }
+    if (reason.trim().isEmpty) throw ArgumentError('سبب الحركة مطلوب.');
+    final db = await _database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    return db.transaction((txn) async {
+      await _requireOperator(txn, actorId, actorUsername);
+      final items = await txn.query(
+        'stock_items',
+        where: 'id = ? AND is_active = 1 AND track_serial = 1',
+        whereArgs: [itemId],
+        limit: 1,
+      );
+      if (items.isEmpty) throw StateError('الصنف غير موجود أو لا يتطلب تتبعاً تسلسلياً.');
+      if (sourceWarehouseId != null) await _requireWarehouse(txn, sourceWarehouseId);
+      if (destinationWarehouseId != null) await _requireWarehouse(txn, destinationWarehouseId);
+      if (assignedDeviceId != null) {
+        final device = await txn.query('devices', columns: ['id'], where: 'id = ?', whereArgs: [assignedDeviceId], limit: 1);
+        if (device.isEmpty) throw StateError('الجهاز المحدد غير موجود.');
+      }
+
+      final placeholders = List.filled(normalized.length, '?').join(',');
+      final existing = await txn.query(
+        'stock_item_serials',
+        where: 'serial_number COLLATE NOCASE IN ($placeholders)',
+        whereArgs: normalized,
+      );
+      if (movementType == 'receipt') {
+        if (existing.isNotEmpty) throw StateError('أحد الأرقام التسلسلية مسجل مسبقاً.');
+      } else {
+        if (existing.length != normalized.length) throw StateError('بعض الأرقام التسلسلية غير مسجلة في النظام.');
+        for (final row in existing) {
+          if (row['item_id'] != itemId || row['warehouse_id'] != sourceWarehouseId || row['status'] != 'available') {
+            throw StateError('كل الأرقام المحددة يجب أن تكون متاحة في المستودع المصدر للصنف نفسه.');
+          }
+        }
+      }
+
+      if (sourceWarehouseId != null) {
+        await _ensureBalance(txn, itemId, sourceWarehouseId, now);
+        final balance = (await txn.query(
+          'stock_balances',
+          where: 'item_id = ? AND warehouse_id = ?',
+          whereArgs: [itemId, sourceWarehouseId],
+          limit: 1,
+        )).single;
+        final available = (balance['quantity'] as num).toDouble() -
+            (balance['reserved_quantity'] as num).toDouble();
+        if (available + 0.0000001 < normalized.length) {
+          throw StateError('الرصيد المتاح أقل من عدد القطع التسلسلية المحددة.');
+        }
+      }
+      if (destinationWarehouseId != null) {
+        await _ensureBalance(txn, itemId, destinationWarehouseId, now);
+      }
+
+      final number = referenceNumber?.trim().isNotEmpty == true
+          ? referenceNumber!.trim()
+          : await _nextMovementNumber(txn);
+      if (sourceWarehouseId != null) {
+        await txn.rawUpdate(
+          'UPDATE stock_balances SET quantity = quantity - ?, updated_at = ? WHERE item_id = ? AND warehouse_id = ?',
+          [normalized.length, now, itemId, sourceWarehouseId],
+        );
+      }
+      if (destinationWarehouseId != null) {
+        await txn.rawUpdate(
+          'UPDATE stock_balances SET quantity = quantity + ?, updated_at = ? WHERE item_id = ? AND warehouse_id = ?',
+          [normalized.length, now, itemId, destinationWarehouseId],
+        );
+      }
+
+      for (final serial in normalized) {
+        if (movementType == 'receipt') {
+          await txn.insert('stock_item_serials', {
+            'id': _uuid.v4(),
+            'item_id': itemId,
+            'serial_number': serial,
+            'warehouse_id': destinationWarehouseId,
+            'status': 'available',
+            'last_movement_number': number,
+            'created_at': now,
+            'updated_at': now,
+          });
+        } else if (movementType == 'transfer') {
+          await txn.update('stock_item_serials', {
+            'warehouse_id': destinationWarehouseId,
+            'last_movement_number': number,
+            'updated_at': now,
+          }, where: 'item_id = ? AND serial_number = ?', whereArgs: [itemId, serial]);
+        } else {
+          await txn.update('stock_item_serials', {
+            'warehouse_id': null,
+            'status': assignedDeviceId == null ? 'issued' : 'installed',
+            'assigned_device_id': assignedDeviceId,
+            'assigned_employee': assignedEmployee?.trim(),
+            'last_movement_number': number,
+            'updated_at': now,
+          }, where: 'item_id = ? AND serial_number = ?', whereArgs: [itemId, serial]);
+        }
+      }
+      final stockType = movementType == 'transfer' ? 'transfer_out' : movementType;
+      await txn.insert('stock_movements', {
+        'id': _uuid.v4(),
+        'movement_number': number,
+        'movement_type': stockType,
+        'item_id': itemId,
+        'source_warehouse_id': sourceWarehouseId,
+        'destination_warehouse_id': destinationWarehouseId,
+        'quantity': normalized.length,
+        'reference_number': referenceNumber,
+        'reason': reason.trim(),
+        'actor_id': actorId,
+        'actor_username': actorUsername,
+        'data_json': jsonEncode({'item_name': items.first['name'], 'serial_numbers': normalized}),
+        'created_at': now,
+      });
+      if (movementType == 'transfer') {
+        await txn.insert('stock_movements', {
+          'id': _uuid.v4(),
+          'movement_number': number,
+          'movement_type': 'transfer_in',
+          'item_id': itemId,
+          'source_warehouse_id': sourceWarehouseId,
+          'destination_warehouse_id': destinationWarehouseId,
+          'quantity': normalized.length,
+          'reference_number': referenceNumber,
+          'reason': reason.trim(),
+          'actor_id': actorId,
+          'actor_username': actorUsername,
+          'data_json': jsonEncode({'item_name': items.first['name'], 'serial_numbers': normalized}),
+          'created_at': now,
+        });
+      }
+      await _audit(txn, actorId, actorUsername, 'serial_$movementType', 'stock_items', itemId, {
+        'movement_number': number,
+        'serial_numbers': normalized,
+        'reason': reason.trim(),
+      });
+      return number;
+    });
+  }
+
   Future<void> saveWarehouse({
     required String id,
     required String code,
@@ -238,6 +487,9 @@ class LocalInventoryService {
       await _requireOperator(txn, actorId, actorUsername);
       final item = await txn.query('stock_items', columns: ['id'], where: 'id = ? AND is_active = 1', whereArgs: [itemId], limit: 1);
       if (item.isEmpty) throw StateError('المادة غير موجودة أو غير نشطة.');
+      if ((item.first['track_serial'] as int? ?? 0) == 1) {
+        throw StateError('هذا الصنف يتطلب إدخال أرقامه التسلسلية واستخدام عمليات القطع الفردية.');
+      }
       if (deviceId != null) {
         final device = await txn.query('devices', columns: ['id'], where: 'id = ?', whereArgs: [deviceId], limit: 1);
         if (device.isEmpty) throw StateError('الجهاز المحدد غير موجود.');
