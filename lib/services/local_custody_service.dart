@@ -102,8 +102,8 @@ class LocalCustodyService {
         'data_json':jsonEncode({'operation':'replacement','old_accessories':oldAccessories,'new_accessories':newAccessories}),'created_at':now});
       await _item(txn,docId,oldD,'returned',condition,oldAccessories,notes);
       await _item(txn,docId,newD,'handed_over','جهاز بديل',newAccessories,notes);
-      await _syncAttachedAccessories(txn, deviceId: oldDeviceId, documentId: docId, documentNumber: number, movementType: 'custody_replacement', fromEmployee: normalizedEmployee, toEmployee: null, actorId: actorId, actorUsername: actorUsername, reason: notes);
-      await _syncAttachedAccessories(txn, deviceId: newDeviceId, documentId: docId, documentNumber: number, movementType: 'custody_replacement', fromEmployee: null, toEmployee: normalizedEmployee, actorId: actorId, actorUsername: actorUsername, reason: notes);
+      await _syncAttachedAccessories(txn, deviceId: oldDeviceId, documentId: docId, documentNumber: number, movementType: 'custody_replacement', fromEmployee: resolvedEmployee, fromEmployeeId: resolvedEmployeeId, toEmployee: null, toEmployeeId: null, actorId: actorId, actorUsername: actorUsername, reason: notes);
+      await _syncAttachedAccessories(txn, deviceId: newDeviceId, documentId: docId, documentNumber: number, movementType: 'custody_replacement', fromEmployee: null, fromEmployeeId: null, toEmployee: resolvedEmployee, toEmployeeId: resolvedEmployeeId, actorId: actorId, actorUsername: actorUsername, reason: notes);
       final returnedStatus = condition == 'سليم' ? 'متاح' : condition;
       await txn.update('devices',{'assigned_employee':null,'assigned_employee_id':null,'status':returnedStatus,'updated_at':now},where:'id=?',whereArgs:[oldDeviceId]);
       await txn.update('devices',{'assigned_employee':resolvedEmployee,'assigned_employee_id':resolvedEmployeeId,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[newDeviceId]);
@@ -149,21 +149,21 @@ class LocalCustodyService {
           _requireAvailable(d);
           await txn.update('devices',{'assigned_employee':resolvedTo,'assigned_employee_id':resolvedToId,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[id]);
           await _item(txn,docId,d,'handed_over',condition,deviceAccessories,notes);
-          await _movement(txn,id,'handover',now,number,actorId,actorUsername,{'employee':normalizedTo,'accessories':deviceAccessories});
-          await _syncAttachedAccessories(txn, deviceId: id, documentId: docId, documentNumber: number, movementType: 'custody_handover', fromEmployee: null, toEmployee: normalizedTo, actorId: actorId, actorUsername: actorUsername, reason: notes);
+          await _movement(txn,id,'handover',now,number,actorId,actorUsername,{'employee':resolvedTo,'employee_id':resolvedToId,'accessories':deviceAccessories});
+          await _syncAttachedAccessories(txn, deviceId: id, documentId: docId, documentNumber: number, movementType: 'custody_handover', fromEmployee: null, fromEmployeeId: null, toEmployee: resolvedTo, toEmployeeId: resolvedToId, actorId: actorId, actorUsername: actorUsername, reason: notes);
         } else if(type=='return') {
           _requireAssigned(d,resolvedFrom!,resolvedFromId!);
           final returnedStatus = condition == 'سليم' ? 'متاح' : condition;
-          await txn.update('devices',{'assigned_employee':null,'status':returnedStatus,'updated_at':now},where:'id=?',whereArgs:[id]);
+          await txn.update('devices',{'assigned_employee':null,'assigned_employee_id':null,'status':returnedStatus,'updated_at':now},where:'id=?',whereArgs:[id]);
           await _item(txn,docId,d,'returned',condition,deviceAccessories,notes);
-          await _movement(txn,id,'return',now,number,actorId,actorUsername,{'employee':normalizedFrom,'condition':condition});
-          await _syncAttachedAccessories(txn, deviceId: id, documentId: docId, documentNumber: number, movementType: 'custody_return', fromEmployee: normalizedFrom, toEmployee: null, actorId: actorId, actorUsername: actorUsername, reason: notes);
+          await _movement(txn,id,'return',now,number,actorId,actorUsername,{'employee':resolvedFrom,'employee_id':resolvedFromId,'condition':condition});
+          await _syncAttachedAccessories(txn, deviceId: id, documentId: docId, documentNumber: number, movementType: 'custody_return', fromEmployee: resolvedFrom, fromEmployeeId: resolvedFromId, toEmployee: null, toEmployeeId: null, actorId: actorId, actorUsername: actorUsername, reason: notes);
         } else {
-          _requireAssigned(d,normalizedFrom!);
-          await txn.update('devices',{'assigned_employee':normalizedTo,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[id]);
+          _requireAssigned(d,resolvedFrom!,resolvedFromId!);
+          await txn.update('devices',{'assigned_employee':resolvedTo,'assigned_employee_id':resolvedToId,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[id]);
           await _item(txn,docId,d,'transferred',condition,deviceAccessories,notes);
-          await _movement(txn,id,'transfer',now,number,actorId,actorUsername,{'from':normalizedFrom,'to':normalizedTo,'accessories':deviceAccessories});
-          await _syncAttachedAccessories(txn, deviceId: id, documentId: docId, documentNumber: number, movementType: 'custody_transfer', fromEmployee: normalizedFrom, toEmployee: normalizedTo, actorId: actorId, actorUsername: actorUsername, reason: notes);
+          await _movement(txn,id,'transfer',now,number,actorId,actorUsername,{'from':resolvedFrom,'from_employee_id':resolvedFromId,'to':resolvedTo,'to_employee_id':resolvedToId,'accessories':deviceAccessories});
+          await _syncAttachedAccessories(txn, deviceId: id, documentId: docId, documentNumber: number, movementType: 'custody_transfer', fromEmployee: resolvedFrom, fromEmployeeId: resolvedFromId, toEmployee: resolvedTo, toEmployeeId: resolvedToId, actorId: actorId, actorUsername: actorUsername, reason: notes);
         }
       }
       return number;
@@ -171,20 +171,20 @@ class LocalCustodyService {
   }
   Future<void> _syncAttachedAccessories(Transaction txn, {
     required String deviceId, required String documentId, required String documentNumber,
-    required String movementType, required String? fromEmployee, required String? toEmployee,
+    required String movementType, required String? fromEmployee, required String? fromEmployeeId, required String? toEmployee, required String? toEmployeeId,
     required String actorId, required String actorUsername, required String reason,
   }) async {
     final rows = await txn.query('asset_accessories', where: "device_id = ? AND status = 'attached'", whereArgs: [deviceId], orderBy: 'accessory_number COLLATE NOCASE');
     final now = DateTime.now().toUtc().toIso8601String();
     for (final accessory in rows) {
       final accessoryId = accessory['id'].toString();
-      await txn.update('asset_accessories', {'assigned_employee': toEmployee, 'updated_at': now}, where: 'id = ?', whereArgs: [accessoryId]);
+      await txn.update('asset_accessories', {'assigned_employee': toEmployee, 'assigned_employee_id': toEmployeeId, 'updated_at': now}, where: 'id = ?', whereArgs: [accessoryId]);
       final movementNumber = '$documentNumber-ACC-$accessoryId';
       final detail = {'parent_document': documentNumber, 'device_id': deviceId, 'accessory_number': accessory['accessory_number']};
       await txn.insert('accessory_movements', {
         'id': _uuid.v4(), 'movement_number': movementNumber, 'accessory_id': accessoryId,
         'movement_type': movementType, 'from_device_id': deviceId, 'to_device_id': deviceId,
-        'from_employee': fromEmployee, 'to_employee': toEmployee, 'warehouse_id': accessory['warehouse_id'],
+        'from_employee': fromEmployee, 'to_employee': toEmployee, 'from_employee_id': fromEmployeeId, 'to_employee_id': toEmployeeId, 'warehouse_id': accessory['warehouse_id'],
         'condition': accessory['condition'],
         'reason': reason.trim().isEmpty ? 'حركة ملحق مرتبطة بمحضر العهدة $documentNumber' : reason.trim(),
         'actor_id': actorId, 'actor_username': actorUsername, 'custody_document_id': documentId,
@@ -236,7 +236,7 @@ class LocalCustodyService {
     final assigned=d['assigned_employee']?.toString().trim()??'';
     final status=d['status']?.toString()??'';
     // Fail closed: a blank or unknown status must never be treated as available.
-    if(assigned.isNotEmpty || status!='متاح') {
+    if(assigned.isNotEmpty || d['assigned_employee_id']!=null || status!='متاح') {
       throw StateError('الجهاز ${d['name']} ليس متاحاً للتسليم.');
     }
   }
