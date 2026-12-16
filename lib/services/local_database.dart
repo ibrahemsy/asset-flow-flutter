@@ -324,7 +324,7 @@ class LocalDatabase {
     await _createFlexibleCatalogSchema(db);
     await _createAccessorySchema(db);
     await _createDeviceComponentTables(db);
-    await db.execute('PRAGMA user_version = 12');
+    await db.execute('PRAGMA user_version = 13');
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
