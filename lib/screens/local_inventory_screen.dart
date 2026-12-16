@@ -22,6 +22,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
   List<Map<String, Object?>> _items = [];
   List<Map<String, Object?>> _balances = [];
   List<Map<String, Object?>> _movements = [];
+  List<Map<String, Object?>> _compatibilities = [];
   String? _error;
 
   bool get _canWrite => widget.user.role == 'director' || widget.user.role == 'technician';
@@ -40,6 +41,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
         _service.items(),
         _service.balances(),
         _service.movements(),
+        _service.compatibilities(),
       ]);
       if (!mounted) return;
       setState(() {
@@ -47,6 +49,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
         _items = values[1];
         _balances = values[2];
         _movements = values[3];
+        _compatibilities = values[4];
       });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -281,6 +284,137 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     });
   }
 
+
+  Future<void> _addCompatibility() async {
+    if (_items.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أضف الصنف أولاً.')));
+      return;
+    }
+    String itemId = _items.first['id'].toString();
+    final manufacturer = TextEditingController();
+    final model = TextEditingController();
+    final notes = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => AlertDialog(
+        title: const Text('ربط الصنف بموديل جهاز متوافق'),
+        content: SizedBox(
+          width: 440,
+          child: Form(
+            key: formKey,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              DropdownButtonFormField<String>(
+                value: itemId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'المحبرة أو القطعة'),
+                items: _items.map((e) => DropdownMenuItem(value: e['id'].toString(), child: Text(e['name'].toString(), overflow: TextOverflow.ellipsis))).toList(),
+                onChanged: (v) => refresh(() => itemId = v!),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(controller: manufacturer, decoration: const InputDecoration(labelText: 'الشركة المصنعة للجهاز'), validator: (v) => v == null || v.trim().isEmpty ? 'مطلوب' : null),
+              const SizedBox(height: 10),
+              TextFormField(controller: model, decoration: const InputDecoration(labelText: 'موديل الجهاز / الطابعة'), validator: (v) => v == null || v.trim().isEmpty ? 'مطلوب' : null),
+              const SizedBox(height: 10),
+              TextField(controller: notes, decoration: const InputDecoration(labelText: 'ملاحظات أو مصدر التحقق')),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () {
+            if (!(formKey.currentState?.validate() ?? false)) return;
+            Navigator.pop(ctx, true);
+          }, child: const Text('حفظ التوافق')),
+        ],
+      )),
+    );
+    final maker = manufacturer.text.trim();
+    final modelName = model.text.trim();
+    final note = notes.text.trim();
+    manufacturer.dispose();
+    model.dispose();
+    notes.dispose();
+    if (result != true) return;
+    await _run(() => _service.saveCompatibility(
+      itemId: itemId, manufacturer: maker, model: modelName,
+      notes: note, source: 'إدخال واعتماد يدوي',
+      actorId: widget.user.id, actorUsername: widget.user.username,
+    ));
+  }
+
+  Widget _compatibilitiesView() => _compatibilities.isEmpty
+      ? _empty('لم تُسجّل قواعد توافق بعد. أضف موديلات الطابعات التي تقبل كل محبرة أو قطعة.')
+      : ListView(
+          padding: const EdgeInsets.all(16),
+          children: [for (final row in _compatibilities) Card(child: ListTile(
+            leading: const Icon(Icons.verified_outlined),
+            title: Text('${row['manufacturer'] ?? ''} ${row['model'] ?? ''}'.trim()),
+            subtitle: Text('معرّف الصنف: ${row['item_id']} • نوع المطابقة: ${row['compatibility_kind']} • ${row['notes'] ?? ''}'),
+          ))],
+        );
+
+  Future<void> _transfer() async {
+    if (_items.isEmpty || _warehouses.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('يلزم وجود صنف ومستودعين مختلفين على الأقل.')));
+      return;
+    }
+    String itemId = _items.first['id'].toString();
+    String fromId = _warehouses.first['id'].toString();
+    String toId = _warehouses[1]['id'].toString();
+    final quantity = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final form = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => AlertDialog(
+        title: const Text('تحويل بين المستودعات'),
+        content: SizedBox(
+          width: 440,
+          child: Form(
+            key: formKey,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              DropdownButtonFormField<String>(
+                value: itemId, isExpanded: true, decoration: const InputDecoration(labelText: 'الصنف'),
+                items: _items.map((e) => DropdownMenuItem(value: e['id'].toString(), child: Text(e['name'].toString(), overflow: TextOverflow.ellipsis))).toList(),
+                onChanged: (v) => refresh(() => itemId = v!),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                value: fromId, isExpanded: true, decoration: const InputDecoration(labelText: 'من مستودع'),
+                items: _warehouses.map((e) => DropdownMenuItem(value: e['id'].toString(), child: Text(e['name'].toString(), overflow: TextOverflow.ellipsis))).toList(),
+                onChanged: (v) => refresh(() => fromId = v!),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                value: toId, isExpanded: true, decoration: const InputDecoration(labelText: 'إلى مستودع'),
+                items: _warehouses.map((e) => DropdownMenuItem(value: e['id'].toString(), child: Text(e['name'].toString(), overflow: TextOverflow.ellipsis))).toList(),
+                onChanged: (v) => refresh(() => toId = v!),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(controller: quantity, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'الكمية'),
+                validator: (v) { final n = double.tryParse(v ?? ''); return n == null || !n.isFinite || n <= 0 ? 'أدخل كمية أكبر من صفر' : null; }),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () {
+            if (fromId == toId || !(formKey.currentState?.validate() ?? false)) return;
+            Navigator.pop(ctx, {'item': itemId, 'from': fromId, 'to': toId, 'quantity': quantity.text});
+          }, child: const Text('تحويل')),
+        ],
+      )),
+    );
+    quantity.dispose();
+    if (form == null) return;
+    await _run(() => _service.transfer(
+      itemId: form['item']!, fromWarehouseId: form['from']!,
+      toWarehouseId: form['to']!, quantity: double.parse(form['quantity']!),
+      actorId: widget.user.id, actorUsername: widget.user.username,
+    ));
+  }
+
   Widget _empty(String text) => Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(text)));
 
   Widget _warehousesView() => _warehouses.isEmpty ? _empty('لا توجد مستودعات بعد.') : ListView(
@@ -323,7 +457,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final views = [_warehousesView(), _itemsView(), _balancesView(), _movementsView()];
+    final views = [_warehousesView(), _itemsView(), _balancesView(), _movementsView(), _compatibilitiesView()];
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Column(children: [
@@ -334,11 +468,14 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
             ChoiceChip(label: const Text('الأصناف والقطع'), selected: _section == 1, onSelected: (_) => setState(() => _section = 1)),
             ChoiceChip(label: const Text('الأرصدة'), selected: _section == 2, onSelected: (_) => setState(() => _section = 2)),
             ChoiceChip(label: const Text('سجل الحركات'), selected: _section == 3, onSelected: (_) => setState(() => _section = 3)),
+            ChoiceChip(label: const Text('توافق المحابر والقطع'), selected: _section == 4, onSelected: (_) => setState(() => _section = 4)),
             if (_canWrite && _section == 0) FilledButton.icon(onPressed: _busy ? null : _addWarehouse, icon: const Icon(Icons.add), label: const Text('إضافة مستودع')),
             if (_canWrite && _section == 1) FilledButton.icon(onPressed: _busy ? null : _addItem, icon: const Icon(Icons.add), label: const Text('إضافة صنف')),
+            if (_canWrite && _section == 4) FilledButton.icon(onPressed: _busy ? null : _addCompatibility, icon: const Icon(Icons.add_link), label: const Text('إضافة توافق موديل')),
             if (_canWrite && _section == 2) ...[
               FilledButton.icon(onPressed: _busy ? null : () => _movement(receipt: true), icon: const Icon(Icons.move_to_inbox), label: const Text('استلام')),
               OutlinedButton.icon(onPressed: _busy ? null : () => _movement(receipt: false), icon: const Icon(Icons.outbox), label: const Text('صرف')),
+              OutlinedButton.icon(onPressed: _busy ? null : _transfer, icon: const Icon(Icons.swap_horiz), label: const Text('تحويل بين المستودعات')),
             ],
             IconButton(onPressed: _busy ? null : _load, tooltip: 'تحديث', icon: const Icon(Icons.refresh)),
           ]),
