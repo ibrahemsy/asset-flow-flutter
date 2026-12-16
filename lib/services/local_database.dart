@@ -420,7 +420,7 @@ class LocalDatabase {
         id TEXT PRIMARY KEY,
         movement_number TEXT NOT NULL,
         accessory_id TEXT NOT NULL,
-        movement_type TEXT NOT NULL CHECK (movement_type IN ('register','attach','detach','replace','return_to_warehouse','issue_to_employee','maintenance','condition_update','retire')),
+        movement_type TEXT NOT NULL CHECK (movement_type IN ('register','attach','detach','replace','return_to_warehouse','issue_to_employee','maintenance','condition_update','retire','custody_handover','custody_return','custody_transfer','custody_replacement')),
         from_device_id TEXT,
         to_device_id TEXT,
         from_employee TEXT,
