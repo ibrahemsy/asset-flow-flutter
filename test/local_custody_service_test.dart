@@ -96,7 +96,7 @@ void main() {
     final devices = await db.query('devices',where:'id IN (?,?)',whereArgs:['available-1','available-2']);
     expect(number, startsWith('HND-'));
     expect(devices, hasLength(2));
-    expect(devices.every((d)=>d['assigned_employee']=='أحمد'&&d['status']=='بعهدة موظف'),isTrue);
+    expect(devices.every((d)=>d['assigned_employee']=='أحمد'&&d['assigned_employee_id']=='employee-ahmad'&&d['status']=='بعهدة موظف'),isTrue);
     expect(await custody.documents(actorId:director.id,actorUsername:director.username), hasLength(1));
     final doc=(await custody.documents(actorId:director.id,actorUsername:director.username)).single;
     expect(await custody.documentItems(doc['id'].toString(), actorId:director.id,actorUsername:director.username),hasLength(2));
@@ -135,9 +135,11 @@ void main() {
     final document = (await custody.documents(actorId:director.id,actorUsername:director.username)).single;
     final accessory = (await db.query('asset_accessories',where:'id = ?',whereArgs:['accessory-handover-1'])).single;
     expect(accessory['assigned_employee'],'أحمد');
+    expect(accessory['assigned_employee_id'],'employee-ahmad');
     final movements = await db.query('accessory_movements',where:'accessory_id = ?',whereArgs:['accessory-handover-1']);
     expect(movements,hasLength(1));
     expect(movements.single['movement_type'],'custody_handover');
+    expect(movements.single['to_employee_id'],'employee-ahmad');
     expect(movements.single['custody_document_id'],document['id']);
     final printed = await custody.documentAccessories(document['id'].toString(),actorId:director.id,actorUsername:director.username);
     expect(printed,hasLength(1));
@@ -152,11 +154,16 @@ void main() {
     await custody.transfer(fromEmployee:'أحمد',toEmployee:'سارة',deviceIds:['assigned-1'],actorId:director.id,actorUsername:director.username);
     var accessory = (await db.query('asset_accessories',where:'id = ?',whereArgs:['accessory-transfer-1'])).single;
     expect(accessory['assigned_employee'],'سارة');
+    expect(accessory['assigned_employee_id'],'employee-sara');
     await custody.returnDevices(employee:'سارة',deviceIds:['assigned-1'],actorId:director.id,actorUsername:director.username);
     accessory = (await db.query('asset_accessories',where:'id = ?',whereArgs:['accessory-transfer-1'])).single;
     expect(accessory['assigned_employee'],isNull);
+    expect(accessory['assigned_employee_id'],isNull);
     final movements = await db.query('accessory_movements',where:'accessory_id = ?',whereArgs:['accessory-transfer-1'],orderBy:'created_at ASC');
     expect(movements.map((m)=>m['movement_type']).toList(),['custody_transfer','custody_return']);
+    expect(movements.first['from_employee_id'],'employee-ahmad');
+    expect(movements.first['to_employee_id'],'employee-sara');
+    expect(movements.last['from_employee_id'],'employee-sara');
     expect(movements.every((m)=>m['custody_document_id'] != null),isTrue);
     expect(await custody.documents(actorId:director.id,actorUsername:director.username),hasLength(2));
   });
