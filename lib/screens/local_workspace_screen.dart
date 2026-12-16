@@ -82,6 +82,7 @@ Map<String, dynamic> metadataCompatibleWithAssetType(Map<String, dynamic> source
   if (selectedType == 'جهاز آخر') allowed.add('asset_type_other');
   final result = Map<String, dynamic>.from(source);
   result['asset_type'] = selectedType;
+  if (selectedType != 'جهاز آخر') result.remove('asset_type_other');
   final allTypeKeys = _assetTypeMetadataKeys.values.expand((keys) => keys).toSet();
   result.removeWhere((key, value) => allTypeKeys.contains(key) && !allowed.contains(key));
   return result;
