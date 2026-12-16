@@ -52,22 +52,142 @@ class LocalAuthService {
     required String username,
     required String displayName,
     required String password,
+    String? backupPassword,
   }) async {
     final normalized = _validate(username, displayName, password);
+    if (backupPassword != null) _validateBackupPassword(backupPassword, password);
     return _database.transaction((txn) async {
       final countRows = await txn.rawQuery('SELECT COUNT(*) FROM app_users');
       final count = int.tryParse(countRows.first.values.first.toString()) ?? 0;
       if (count != 0) {
         throw StateError('تم إنشاء المدير الأول مسبقاً.');
       }
-      return _insertUser(
+      final user = await _insertUser(
         txn,
         username: normalized.$1,
         displayName: normalized.$2,
         password: password,
         role: 'director',
       );
+      if (backupPassword != null) {
+        final salt = _randomBytes(_saltLength);
+        await txn.insert('local_password_recovery', {
+          'id': _uuid.v4(),
+          'user_id': user.id,
+          'password_hash': base64Encode(_pbkdf2(backupPassword, salt)),
+          'password_salt': base64Encode(salt),
+          'password_iterations': _iterations,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        });
+      }
+      return user;
     });
+  }
+
+  Future<bool> hasBackupPassword(String userId) async {
+    final db = await _database.database;
+    final rows = await db.query('local_password_recovery',
+        columns: ['id'], where: 'user_id = ?', whereArgs: [userId], limit: 1);
+    return rows.isNotEmpty;
+  }
+
+  Future<void> setBackupPassword({
+    required String userId,
+    required String currentPassword,
+    required String backupPassword,
+  }) async {
+    _validateBackupPassword(backupPassword, currentPassword);
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      final rows = await txn.query('app_users',
+          where: "id = ? AND role = 'director' AND is_active = 1",
+          whereArgs: [userId], limit: 1);
+      if (rows.isEmpty) throw StateError('هذه العملية تتطلب حساب المدير المحلي النشط.');
+      final user = rows.first;
+      final saltCurrent = base64Decode(user['password_salt'] as String);
+      final iterationsCurrent = (user['password_iterations'] as int? ?? _legacyIterations)
+          .clamp(_legacyIterations, _iterations).toInt();
+      if (!_constantTimeEquals(
+        base64Decode(user['password_hash'] as String),
+        _pbkdf2(currentPassword, saltCurrent, iterations: iterationsCurrent),
+      )) {
+        throw StateError('كلمة المرور الحالية غير صحيحة.');
+      }
+      final salt = _randomBytes(_saltLength);
+      await txn.insert('local_password_recovery', {
+        'id': _uuid.v4(),
+        'user_id': userId,
+        'password_hash': base64Encode(_pbkdf2(backupPassword, salt)),
+        'password_salt': base64Encode(salt),
+        'password_iterations': _iterations,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      await _auditAdminAction(txn, userId, 'set_backup_password', userId, {});
+    });
+  }
+
+  Future<LocalUser> recoverAdministratorPassword({
+    required String username,
+    required String backupPassword,
+    required String newPassword,
+  }) async {
+    if (newPassword.length < 10) {
+      throw ArgumentError('كلمة المرور الجديدة يجب ألا تقل عن 10 محارف.');
+    }
+    if (backupPassword.isEmpty) throw ArgumentError('أدخل كلمة المرور الاحتياطية.');
+    final db = await _database.database;
+    final candidates = await db.query('app_users',
+        where: "username = ? COLLATE NOCASE AND role = 'director' AND is_active = 1",
+        whereArgs: [username.trim()], limit: 1);
+    if (candidates.isEmpty) throw StateError('بيانات الاستعادة غير صحيحة.');
+    final user = candidates.first;
+    final recoveryRows = await db.query('local_password_recovery',
+        where: 'user_id = ?', whereArgs: [user['id']], limit: 1);
+    if (recoveryRows.isEmpty) throw StateError('لم يتم إعداد كلمة مرور احتياطية لهذا المدير.');
+    final recovery = recoveryRows.first;
+    final iterations = (recovery['password_iterations'] as int? ?? _legacyIterations)
+        .clamp(_legacyIterations, _iterations).toInt();
+    final valid = _constantTimeEquals(
+      base64Decode(recovery['password_hash'] as String),
+      _pbkdf2(backupPassword, base64Decode(recovery['password_salt'] as String),
+          iterations: iterations),
+    );
+    if (!valid) throw StateError('بيانات الاستعادة غير صحيحة.');
+
+    return db.transaction((txn) async {
+      final current = await txn.query('app_users',
+          where: "id = ? AND role = 'director' AND is_active = 1",
+          whereArgs: [user['id']], limit: 1);
+      if (current.isEmpty) throw StateError('تعذر استعادة الحساب.');
+      final salt = _randomBytes(_saltLength);
+      await txn.update('app_users', {
+        'password_salt': base64Encode(salt),
+        'password_hash': base64Encode(_pbkdf2(newPassword, salt)),
+        'password_iterations': _iterations,
+        'must_change_password': 0,
+        'failed_login_attempts': 0,
+        'locked_until': null,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, where: 'id = ?', whereArgs: [user['id']]);
+      await _auditAdminAction(txn, user['id'] as String,
+          'recover_administrator_password', user['id'] as String, {});
+      return LocalUser(
+        id: user['id'] as String,
+        username: user['username'] as String,
+        displayName: user['display_name'] as String,
+        role: user['role'] as String,
+        isActive: true,
+      );
+    });
+  }
+
+  void _validateBackupPassword(String backupPassword, String loginPassword) {
+    if (backupPassword.length < 12) {
+      throw ArgumentError('كلمة المرور الاحتياطية يجب ألا تقل عن 12 محرفاً.');
+    }
+    if (backupPassword == loginPassword) {
+      throw ArgumentError('يجب أن تختلف كلمة المرور الاحتياطية عن كلمة مرور الدخول.');
+    }
   }
 
   Future<LocalUser> createUser({
