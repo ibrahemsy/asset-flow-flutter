@@ -161,6 +161,36 @@ void main() {
     expect(await custody.documents(actorId:director.id,actorUsername:director.username),hasLength(2));
   });
 
+  test('attached accessories follow both sides of device replacement in one document', () async {
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    for (final accessory in [
+      {'id':'accessory-old-replacement','accessory_number':'ACC-OLD-REP','name':'فأرة قديمة','device_id':'assigned-1','assigned_employee':'أحمد'},
+      {'id':'accessory-new-replacement','accessory_number':'ACC-NEW-REP','name':'فأرة بديلة','device_id':'available-1','assigned_employee':null},
+    ]) {
+      await db.insert('asset_accessories', {
+        ...accessory,
+        'category':'ملحقات حاسوب','condition':'سليم','status':'attached',
+        'data_json':'{}','created_at':now,'updated_at':now,
+      });
+    }
+    await custody.replaceDevice(
+      employee:'أحمد',oldDeviceId:'assigned-1',newDeviceId:'available-1',
+      actorId:director.id,actorUsername:director.username,
+    );
+    final oldAccessory=(await db.query('asset_accessories',where:'id = ?',whereArgs:['accessory-old-replacement'])).single;
+    final newAccessory=(await db.query('asset_accessories',where:'id = ?',whereArgs:['accessory-new-replacement'])).single;
+    expect(oldAccessory['assigned_employee'],isNull);
+    expect(newAccessory['assigned_employee'],'أحمد');
+    final document=(await custody.documents(actorId:director.id,actorUsername:director.username)).single;
+    final movements=await db.query('accessory_movements',where:'custody_document_id = ?',whereArgs:[document['id']]);
+    expect(movements,hasLength(2));
+    expect(movements.map((m)=>m['movement_type']).toSet(),{'custody_replacement'});
+    final printed=await custody.documentAccessories(document['id'].toString(),actorId:director.id,actorUsername:director.username);
+    expect(printed.map((m)=>m['accessory_name']).toSet(),{'فأرة قديمة','فأرة بديلة'});
+    expect(await db.query('audit_logs',where:"action = 'accessory_custody_replacement'"),hasLength(2));
+  });
+
   test('unknown status fails closed and creates no custody document', () async {
     await expectLater(custody.handover(employee:'أحمد',deviceIds:['unknown-1'],actorId:director.id,actorUsername:director.username),throwsA(isA<StateError>()));
     expect(await custody.documents(actorId:director.id,actorUsername:director.username),isEmpty);
