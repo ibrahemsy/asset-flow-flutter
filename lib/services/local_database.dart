@@ -90,7 +90,7 @@ class LocalDatabase {
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
-        schemaVersion: 11,
+        schemaVersion: 12,
       );
       return coordinator.open(filePath);
     }
@@ -98,7 +98,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
-        version: 11,
+        version: 12,
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
@@ -389,7 +389,104 @@ class LocalDatabase {
     if (oldVersion < 9) await _createFlexibleCatalogSchema(db);
     if (oldVersion < 10) await _createAccessorySchema(db);
     if (oldVersion < 11) await _upgradeAccessoryMovementTypes(db);
+    if (oldVersion < 12) await _upgradeComponentsAndDepartments(db);
     await db.execute('PRAGMA user_version = $newVersion');
+  }
+
+
+  Future<void> _upgradeComponentsAndDepartments(Database db) async {
+    await db.execute('''
+      CREATE TABLE departments (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        parent_department_id TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(parent_department_id) REFERENCES departments(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE employee_department_movements (
+        id TEXT PRIMARY KEY,
+        employee_id TEXT NOT NULL,
+        from_department TEXT,
+        to_department TEXT NOT NULL,
+        effective_date TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        actor_id TEXT,
+        actor_username TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(employee_id) REFERENCES employees(id) ON DELETE RESTRICT,
+        FOREIGN KEY(actor_id) REFERENCES app_users(id) ON DELETE SET NULL
+      )
+    ''');
+    await db.execute('ALTER TABLE employees ADD COLUMN department_id TEXT REFERENCES departments(id) ON DELETE RESTRICT');
+    final existing = await db.query('employees', columns: ['department'], where: "department IS NOT NULL AND trim(department) <> ''");
+    for (final row in existing) {
+      final name = row['department'].toString().trim();
+      final found = await db.query('departments', columns: ['id'], where: 'name = ? COLLATE NOCASE', whereArgs: [name], limit: 1);
+      String departmentId;
+      if (found.isNotEmpty) {
+        departmentId = found.first['id'].toString();
+      } else {
+        departmentId = const Uuid().v4();
+        final now = DateTime.now().toUtc().toIso8601String();
+        await db.insert('departments', {
+          'id': departmentId, 'code': 'LEGACY-' + departmentId.substring(0, 8),
+          'name': name, 'created_at': now, 'updated_at': now,
+        });
+      }
+      await db.update('employees', {'department_id': departmentId}, where: 'department = ? COLLATE NOCASE', whereArgs: [name]);
+    }
+    await db.execute('CREATE INDEX employee_department_history_idx ON employee_department_movements(employee_id, effective_date)');
+    await db.execute('''
+      CREATE TABLE device_components (
+        id TEXT PRIMARY KEY,
+        component_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        device_id TEXT NOT NULL,
+        component_type TEXT NOT NULL,
+        name TEXT NOT NULL,
+        manufacturer TEXT,
+        model TEXT,
+        serial_number TEXT,
+        part_number TEXT,
+        specifications_json TEXT NOT NULL DEFAULT '{}',
+        condition TEXT NOT NULL DEFAULT 'سليم',
+        status TEXT NOT NULL DEFAULT 'installed'
+          CHECK (status IN ('installed','removed','in_stock','maintenance','damaged','retired')),
+        installed_at TEXT NOT NULL,
+        removed_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE device_component_movements (
+        id TEXT PRIMARY KEY,
+        movement_number TEXT NOT NULL,
+        component_id TEXT NOT NULL,
+        device_id TEXT NOT NULL,
+        movement_type TEXT NOT NULL CHECK (movement_type IN ('install','remove','replace','repair','condition_update','retire')),
+        from_status TEXT,
+        to_status TEXT,
+        reason TEXT NOT NULL,
+        actor_id TEXT,
+        actor_username TEXT NOT NULL,
+        related_component_id TEXT,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(component_id) REFERENCES device_components(id) ON DELETE RESTRICT,
+        FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE RESTRICT,
+        FOREIGN KEY(related_component_id) REFERENCES device_components(id) ON DELETE RESTRICT,
+        FOREIGN KEY(actor_id) REFERENCES app_users(id) ON DELETE SET NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX device_components_device_status_idx ON device_components(device_id, status, component_type)');
+    await db.execute('CREATE INDEX device_components_serial_idx ON device_components(serial_number)');
+    await db.execute('CREATE INDEX device_component_movements_history_idx ON device_component_movements(component_id, created_at)');
   }
 
   Future<void> _upgradeAccessoryMovementTypes(Database db) async {
