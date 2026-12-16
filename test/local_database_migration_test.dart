@@ -1,0 +1,100 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:asset_flow_flutter/services/local_database.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory temp;
+  late String databasePath;
+  late LocalDatabase activeDatabase;
+
+  setUp(() async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    temp = await Directory.systemTemp.createTemp('asset_flow_migration_');
+    databasePath = '${temp.path}/migration.sqlite3';
+    activeDatabase = LocalDatabase.forTesting(databasePath);
+  });
+
+  tearDown(() async {
+    await activeDatabase.close();
+    if (await temp.exists()) {
+      await temp.delete(recursive: true);
+    }
+  });
+
+  test('version 11 upgrades employee departments and component tables to v12',
+      () async {
+    final oldDatabase = await activeDatabase.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await oldDatabase.insert('employees', {
+      'id': 'legacy-employee-1',
+      'employee_number': 'LEG-001',
+      'full_name': 'موظف قديم',
+      'department': 'الدعم الفني',
+      'status': 'active',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+
+    // Recreate the schema shape immediately before migration 12. The old
+    // database has department text only and no component history tables.
+    await oldDatabase.execute('PRAGMA foreign_keys = OFF');
+    await oldDatabase.execute('DROP TABLE employee_department_movements');
+    await oldDatabase.execute('DROP TABLE departments');
+    await oldDatabase.execute('ALTER TABLE employees DROP COLUMN department_id');
+    await oldDatabase.execute('DROP TABLE device_component_movements');
+    await oldDatabase.execute('DROP TABLE device_components');
+    await oldDatabase.execute('PRAGMA user_version = 11');
+    await activeDatabase.close();
+
+    activeDatabase = LocalDatabase.forTesting(databasePath);
+    final upgraded = await activeDatabase.database;
+
+    final version = await upgraded.rawQuery('PRAGMA user_version');
+    expect(version.single.values.single, 12);
+
+    final employee = (await upgraded.query(
+      'employees',
+      where: 'id = ?',
+      whereArgs: ['legacy-employee-1'],
+    )).single;
+    expect(employee['department'], 'الدعم الفني');
+    expect(employee['department_id'], isNotNull);
+
+    final departments = await upgraded.query(
+      'departments',
+      where: 'id = ?',
+      whereArgs: [employee['department_id']],
+    );
+    expect(departments.single['name'], 'الدعم الفني');
+
+    final tables = await upgraded.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    );
+    final tableNames = tables.map((row) => row['name'].toString()).toSet();
+    expect(tableNames, containsAll([
+      'departments',
+      'employee_department_movements',
+      'device_components',
+      'device_component_movements',
+    ]));
+
+    final indexes = await upgraded.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'index'",
+    );
+    expect(
+      indexes.map((row) => row['name'].toString()),
+      contains('employee_department_history_idx'),
+    );
+    expect(await upgraded.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    expect(
+      (await upgraded.rawQuery('PRAGMA integrity_check')).single.values.single,
+      'ok',
+    );
+  });
+}

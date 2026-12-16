@@ -70,6 +70,7 @@
 - `test/local_network_service_test.dart`: منع المشاهد من تعديل سجل المنافذ والتحقق من عدم التكرار.
 - `test/local_attachment_service_permissions_test.dart`: منع المشاهد والحساب الفني المعطل من إضافة المرفقات أو حذفها.
 - `test/local_asset_component_service_test.dart`: تركيب وفك واستبدال المكونات وتاريخ نقل الأقسام.
+- `test/local_database_migration_test.dart`: ترقية قاعدة الإصدار 11 إلى 12، وربط الأقسام القديمة، وفحص المفاتيح الأجنبية والفهارس.
 
 ## حدود التحقق الحالي
 
