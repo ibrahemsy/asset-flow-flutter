@@ -273,6 +273,15 @@ void main() {
     expect(await db.query('employees', where: 'id = ?', whereArgs: ['employee-to-delete']), isNotEmpty);
   });
 
+  test('approved employee department change must use the transfer workflow', () async {
+    final db=await database.database;
+    await db.insert('employees',{'id':'employee-department-approval','employee_number':'EMP-DEPT-APPROVAL','full_name':'موظف موافقات','department':'تقنية المعلومات','status':'active','data_json':'{}','created_at':DateTime.now().toUtc().toIso8601String(),'updated_at':DateTime.now().toUtc().toIso8601String()});
+    final requestId=await approvals.submit(actorId:technician.id,actorUsername:technician.username,table:'employees',action:'upsert',entityId:'employee-department-approval',values:{'department':'الشؤون المالية'});
+    await expectLater(approvals.review(requestId:requestId,administratorId:admin.id,administratorUsername:admin.username,approve:true),throwsA(isA<StateError>()));
+    expect((await db.query('employees',where:'id = ?',whereArgs:['employee-department-approval'])).single['department'],'تقنية المعلومات');
+    expect((await db.query('pending_requests',where:'id = ?',whereArgs:[requestId])).single['status'],'pending');
+  });
+
   test('employee directory requests require employee number and full name', () async {
     await expectLater(
       approvals.submit(
