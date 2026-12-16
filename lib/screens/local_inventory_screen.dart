@@ -20,6 +20,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
   bool _busy = false;
   List<Map<String, Object?>> _warehouses = [];
   List<Map<String, Object?>> _items = [];
+  List<Map<String, Object?>> _devices = [];
   List<Map<String, Object?>> _balances = [];
   List<Map<String, Object?>> _movements = [];
   List<Map<String, Object?>> _compatibilities = [];
@@ -39,6 +40,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
       final values = await Future.wait([
         _service.warehouses(),
         _service.items(),
+        _service.devices(),
         _service.balances(),
         _service.movements(),
         _service.compatibilities(),
@@ -47,9 +49,10 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
       setState(() {
         _warehouses = values[0];
         _items = values[1];
-        _balances = values[2];
-        _movements = values[3];
-        _compatibilities = values[4];
+        _devices = values[2];
+        _balances = values[3];
+        _movements = values[4];
+        _compatibilities = values[5];
       });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -171,6 +174,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     }
     String itemId = _items.first['id'].toString();
     String warehouseId = _warehouses.first['id'].toString();
+    String? deviceId;
     final quantity = TextEditingController();
     final reason = TextEditingController(text: receipt ? 'استلام' : 'صرف');
     final formKey = GlobalKey<FormState>();
@@ -198,6 +202,22 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
                 items: _warehouses.map((e) => DropdownMenuItem(value: e['id'].toString(), child: Text(e['name'].toString(), overflow: TextOverflow.ellipsis))).toList(),
                 onChanged: (v) => refresh(() => warehouseId = v!),
               ),
+              if (!receipt) ...[
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String?>(
+                  value: deviceId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'ربط الصرف بجهاز (اختياري)'),
+                  items: [
+                    const DropdownMenuItem<String?>(value: null, child: Text('صرف عام دون ربط بجهاز')),
+                    ..._devices.map((e) => DropdownMenuItem<String?>(
+                      value: e['id'].toString(),
+                      child: Text('${e['asset_number'] ?? e['name'] ?? e['id']}', overflow: TextOverflow.ellipsis),
+                    )),
+                  ],
+                  onChanged: (v) => refresh(() => deviceId = v),
+                ),
+              ],
               const SizedBox(height: 10),
               TextFormField(
                 controller: quantity,
@@ -217,7 +237,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
           FilledButton(onPressed: () {
             if (!(formKey.currentState?.validate() ?? false)) return;
-            Navigator.pop(ctx, {'item': itemId, 'warehouse': warehouseId, 'quantity': quantity.text, 'reason': reason.text});
+            Navigator.pop(ctx, {'item': itemId, 'warehouse': warehouseId, 'quantity': quantity.text, 'reason': reason.text, 'device': deviceId ?? ''});
           }, child: const Text('تنفيذ')),
         ],
       )),
@@ -229,6 +249,8 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     await _run(() async {
       if (receipt) {
         await _service.receive(itemId: form['item']!, warehouseId: form['warehouse']!, quantity: amount, actorId: widget.user.id, actorUsername: widget.user.username, reason: form['reason']!);
+      } else if (form['device']!.isNotEmpty) {
+        await _service.issueForDevice(itemId: form['item']!, warehouseId: form['warehouse']!, deviceId: form['device']!, quantity: amount, actorId: widget.user.id, actorUsername: widget.user.username, reason: form['reason']!);
       } else {
         await _service.issue(itemId: form['item']!, warehouseId: form['warehouse']!, quantity: amount, actorId: widget.user.id, actorUsername: widget.user.username, reason: form['reason']!);
       }
