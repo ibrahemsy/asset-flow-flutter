@@ -115,6 +115,59 @@ void main() {
     expect(await repository.byId('pending_requests', 'request-1'), isNotNull);
   });
 
+  test('only an active director can read approval requests and audit logs', () async {
+    await repository.save(
+      'pending_requests',
+      id: 'request-read-test',
+      values: {
+        'request_type': 'create',
+        'entity_type': 'devices',
+        'requested_by': technician.id,
+        'status': 'pending',
+        'data_json': '{}',
+      },
+      actorId: admin.id,
+      actorUsername: admin.username,
+    );
+
+    expect(
+      await repository.all(
+        'pending_requests',
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      hasLength(1),
+    );
+    expect(
+      await repository.auditLogs(
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      isNotEmpty,
+    );
+
+    await expectLater(
+      repository.all('pending_requests'),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(
+      repository.all(
+        'pending_requests',
+        actorId: technician.id,
+        actorUsername: technician.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(
+      repository.auditLogs(),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(
+      repository.byId('pending_requests', 'request-read-test'),
+      throwsA(isA<StateError>()),
+    );
+  });
+
   test('inactive accounts cannot mutate local data', () async {
     await auth.setUserActive(
       actingAdministratorId: admin.id,
