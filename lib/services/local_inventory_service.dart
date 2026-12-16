@@ -300,8 +300,8 @@ class LocalInventoryService {
       } else if (kind == 'model_series' &&
           _normalize(rule['manufacturer']) == manufacturer &&
           model.isNotEmpty &&
-          (model == _normalize(rule['model']) ||
-           model.startsWith('${_normalize(rule['model'])} '))) {
+          _normalize(rule['model']).isNotEmpty &&
+          model.startsWith(_normalize(rule['model']))) {
         itemIds.add(rule['item_id'].toString());
       }
     }
