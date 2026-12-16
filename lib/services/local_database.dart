@@ -405,16 +405,23 @@ class LocalDatabase {
       CREATE TABLE stock_item_compatibility (
         id TEXT PRIMARY KEY,
         item_id TEXT NOT NULL,
-        device_category TEXT,
+        device_id TEXT,
         manufacturer TEXT,
-        model TEXT NOT NULL,
-        compatibility_notes TEXT,
+        model TEXT,
+        compatibility_kind TEXT NOT NULL CHECK (compatibility_kind IN ('exact_model','model_series','device_instance')),
+        notes TEXT,
+        source TEXT,
+        approved_by TEXT NOT NULL,
         created_at TEXT NOT NULL,
         FOREIGN KEY(item_id) REFERENCES stock_items(id) ON DELETE CASCADE,
-        UNIQUE(item_id, device_category, manufacturer, model)
+        FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE CASCADE,
+        CHECK (
+          (compatibility_kind = 'device_instance' AND device_id IS NOT NULL) OR
+          (compatibility_kind IN ('exact_model','model_series') AND manufacturer IS NOT NULL AND model IS NOT NULL)
+        )
       )
     ''');
-    await db.execute('CREATE INDEX stock_compatibility_model_idx ON stock_item_compatibility(model COLLATE NOCASE)');
+    await db.execute('CREATE INDEX stock_compatibility_model_idx ON stock_item_compatibility(manufacturer COLLATE NOCASE, model COLLATE NOCASE)');
     await db.execute('CREATE INDEX asset_type_definitions_name_idx ON asset_type_definitions(display_name COLLATE NOCASE)');
   }
 
