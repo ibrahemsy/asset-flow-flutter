@@ -26,6 +26,27 @@ void main() {
       password: 'StrongPass123!',
     );
     final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    // Custody operations require employees to exist in the authoritative
+    // employee directory; seed the fixture rather than bypassing validation.
+    await db.insert('employees', {
+      'id': 'employee-ahmad',
+      'employee_number': 'EMP-001',
+      'full_name': 'أحمد',
+      'status': 'active',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+    await db.insert('employees', {
+      'id': 'employee-sara',
+      'employee_number': 'EMP-002',
+      'full_name': 'سارة',
+      'status': 'active',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
     for (final row in [
       {'id':'available-1','name':'حاسوب 1','asset_number':'A-001','status':'متاح','assigned_employee':null},
       {'id':'available-2','name':'حاسوب 2','asset_number':'A-002','status':'متاح','assigned_employee':null},
