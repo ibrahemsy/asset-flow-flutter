@@ -20,7 +20,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   String? startupError;
   try {
-    if (Platform.isWindows) {
+    // The installer passes this flag only when the user explicitly chooses
+    // to delete old local data. Normal launches and keep-data upgrades never
+    // reset the database or encryption keys.
+    if (Platform.isWindows &&
+        Platform.executableArguments.contains('--reset-local-data')) {
       await FreshStartReset().run(
         supportDirectory: await getApplicationSupportDirectory(),
         keyStore: LocalDatabaseKeyStore(),
