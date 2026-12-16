@@ -9,32 +9,62 @@ class LocalCustodyService {
   final LocalDatabase _database;
   static const _uuid = Uuid();
 
-  Future<List<Map<String,Object?>>> documents() async {
+  Future<List<Map<String,Object?>>> documents({
+    required String actorId,
+    required String actorUsername,
+  }) async {
     final db=await _database.database;
-    return db.query('custody_documents',orderBy:'created_at DESC');
+    return db.transaction((txn) async {
+      await _requireActiveUser(txn,actorId,actorUsername);
+      return txn.query('custody_documents',orderBy:'created_at DESC');
+    });
   }
-  Future<List<Map<String,Object?>>> documentItems(String documentId) async {
+  Future<List<Map<String,Object?>>> documentItems(String documentId,{
+    required String actorId,
+    required String actorUsername,
+  }) async {
     final db=await _database.database;
-    return db.query('custody_document_items',where:'document_id = ?',whereArgs:[documentId],orderBy:'rowid');
+    return db.transaction((txn) async {
+      await _requireActiveUser(txn,actorId,actorUsername);
+      return txn.query('custody_document_items',where:'document_id = ?',whereArgs:[documentId],orderBy:'rowid');
+    });
   }
-  Future<List<Map<String,Object?>>> documentAccessories(String documentId) async {
+  Future<List<Map<String,Object?>>> documentAccessories(String documentId,{
+    required String actorId,
+    required String actorUsername,
+  }) async {
     final db=await _database.database;
-    return db.rawQuery('''
-      SELECT m.*, a.accessory_number, a.name AS accessory_name,
-             a.category, a.manufacturer, a.model, a.serial_number
-      FROM accessory_movements m
-      JOIN asset_accessories a ON a.id = m.accessory_id
-      WHERE m.custody_document_id = ?
-      ORDER BY m.created_at, a.name
-    ''',[documentId]);
+    return db.transaction((txn) async {
+      await _requireActiveUser(txn,actorId,actorUsername);
+      return txn.rawQuery('''
+        SELECT m.*, a.accessory_number, a.name AS accessory_name,
+               a.category, a.manufacturer, a.model, a.serial_number
+        FROM accessory_movements m
+        JOIN asset_accessories a ON a.id = m.accessory_id
+        WHERE m.custody_document_id = ?
+        ORDER BY m.created_at, a.name
+      ''',[documentId]);
+    });
   }
-  Future<List<Map<String,Object?>>> devices() async {
+  Future<List<Map<String,Object?>>> devices({
+    required String actorId,
+    required String actorUsername,
+  }) async {
     final db=await _database.database;
-    return db.query('devices',orderBy:'name COLLATE NOCASE');
+    return db.transaction((txn) async {
+      await _requireActiveUser(txn,actorId,actorUsername);
+      return txn.query('devices',orderBy:'name COLLATE NOCASE');
+    });
   }
-  Future<List<Map<String,Object?>>> employees() async {
+  Future<List<Map<String,Object?>>> employees({
+    required String actorId,
+    required String actorUsername,
+  }) async {
     final db=await _database.database;
-    return db.query('employees',orderBy:'full_name COLLATE NOCASE');
+    return db.transaction((txn) async {
+      await _requireActiveUser(txn,actorId,actorUsername);
+      return txn.query('employees',orderBy:'full_name COLLATE NOCASE');
+    });
   }
   Future<String> handover({required String employee,required List<String> deviceIds,
     required String actorId,required String actorUsername,String accessories='',
@@ -145,6 +175,13 @@ class LocalCustodyService {
     if(rows.isEmpty) throw StateError('الموظف غير مسجل في دليل الموظفين: $normalized');
     if(requireActive && rows.first['status']?.toString()!='active') {
       throw StateError('لا يمكن تسليم عهدة إلى موظف غير نشط: $normalized');
+    }
+  }
+  Future<void> _requireActiveUser(Transaction txn,String actorId,String actorUsername) async {
+    final rows=await txn.query('app_users',columns:['username'],
+      where:'id = ? AND is_active = 1',whereArgs:[actorId],limit:1);
+    if(rows.isEmpty || rows.first['username']!=actorUsername) {
+      throw StateError('الحساب غير نشط أو لا يطابق المستخدم المسجل.');
     }
   }
   Future<void> _requireOperator(Transaction txn,String actorId,String actorUsername) async {
