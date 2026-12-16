@@ -9,6 +9,7 @@ import '../services/local_approval_service.dart';
 import '../services/local_backup_service.dart';
 import '../services/local_attachment_service.dart';
 import '../services/local_network_service.dart';
+import '../services/local_asset_component_service.dart';
 import '../utils/local_device_scan.dart';
 import 'local_network_ports_screen.dart';
 import 'local_custody_screen.dart';
@@ -32,6 +33,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   final _backup = LocalBackupService();
   final _attachments = LocalAttachmentService();
   final _network = LocalNetworkService();
+  final _departments = LocalDepartmentService();
   final _uuid = const Uuid();
   final _deviceSearchController = TextEditingController();
   final _deviceSearchFocus = FocusNode(debugLabel: 'USB barcode search');
@@ -834,6 +836,74 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     ));
   }
 
+
+  Future<void> _transferEmployeeDepartment(Map<String,Object?> employee) async {
+    if (!_canWrite) { _msg('نقل الموظفين يتطلب صلاحية مدير أو فني.'); return; }
+    final departments = await _departments.departments();
+    if (!mounted) return;
+    if (departments.isEmpty) { _msg('أنشئ الأقسام أولاً قبل تنفيذ النقل.'); return; }
+    String? selected = departments.where((d)=>d['name']?.toString()==employee['department']?.toString()).map((d)=>d['id'].toString()).firstOrNull;
+    String? destination;
+    final reason = TextEditingController();
+    final accepted = await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
+      title:const Text('نقل الموظف إلى قسم آخر'),
+      content:SizedBox(width:440,child:Column(mainAxisSize:MainAxisSize.min,children:[
+        ListTile(title:const Text('القسم الحالي'),subtitle:Text(employee['department']?.toString()??'غير محدد')),
+        DropdownButtonFormField<String>(
+          value:destination,isExpanded:true,
+          decoration:const InputDecoration(labelText:'القسم الجديد',border:OutlineInputBorder()),
+          items:departments.map((d)=>DropdownMenuItem(value:d['id'].toString(),child:Text(d['name'].toString()))).toList(),
+          onChanged:(v)=>setLocal(()=>destination=v),
+        ),
+        const SizedBox(height:12),
+        TextField(controller:reason,minLines:2,maxLines:3,decoration:const InputDecoration(labelText:'سبب النقل',border:OutlineInputBorder())),
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+        FilledButton(onPressed:()=>destination==null||reason.text.trim().isEmpty
+          ?ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('حدد القسم الجديد واكتب سبب النقل.')))
+          :Navigator.pop(ctx,true),child:const Text('تأكيد النقل')),
+      ],
+    )));
+    if(accepted==true){
+      try{
+        await _departments.transferEmployee(
+          employeeId:employee['id'].toString(),destinationDepartmentId:destination!,
+          actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text.trim(),
+        );
+        await _reload();
+        _msg('تم نقل الموظف وتسجيل الحركة في تاريخه.');
+      }catch(e){_msg('تعذر نقل الموظف: $e');}
+    }
+    reason.dispose();
+  }
+
+  Future<void> _manageDepartments() async {
+    if (!_canWrite) { _msg('إدارة الأقسام تتطلب صلاحية مدير أو فني.'); return; }
+    final code=TextEditingController(),name=TextEditingController();
+    final accepted=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('إضافة قسم / إدارة'),
+      content:SizedBox(width:420,child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:code,decoration:const InputDecoration(labelText:'رمز القسم',border:OutlineInputBorder())),
+        const SizedBox(height:10),
+        TextField(controller:name,decoration:const InputDecoration(labelText:'اسم القسم',border:OutlineInputBorder())),
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+        FilledButton(onPressed:()=>code.text.trim().isEmpty||name.text.trim().isEmpty
+          ?ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('أدخل الرمز واسم القسم.')))
+          :Navigator.pop(ctx,true),child:const Text('حفظ القسم')),
+      ],
+    ));
+    if(accepted==true){
+      try{
+        await _departments.createDepartment(id:_uuid.v4(),code:code.text.trim(),name:name.text.trim());
+        _msg('تم إنشاء القسم.');
+      }catch(e){_msg('تعذر إنشاء القسم: $e');}
+    }
+    code.dispose();name.dispose();
+  }
+
   Future<void> _showEmployeeDetails(Map<String,Object?> employee) async {
     final fullName=employee['full_name']?.toString()??'';
     final assigned=_devices.where((device)=>
@@ -894,6 +964,10 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             'الحالة':value(employee['status']),
           }.entries)
             ListTile(dense:true,title:Text(entry.key),subtitle:SelectableText(entry.value)),
+          if(_canWrite) Align(alignment:Alignment.centerLeft,child:Wrap(spacing:8,children:[
+            OutlinedButton.icon(onPressed:()=>_transferEmployeeDepartment(employee),icon:const Icon(Icons.swap_horiz),label:const Text('نقل إلى قسم آخر')),
+            OutlinedButton.icon(onPressed:_manageDepartments,icon:const Icon(Icons.domain_add),label:const Text('إدارة الأقسام')),
+          ])),
           const Divider(),
           Text('الأجهزة المسجلة بعهدته (${assigned.length})',style:Theme.of(context).textTheme.titleMedium),
           if(assigned.isEmpty) const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد أجهزة مسجلة بعهدة هذا الموظف.')),
