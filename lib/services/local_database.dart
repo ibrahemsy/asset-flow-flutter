@@ -318,7 +318,8 @@ class LocalDatabase {
     await db.execute('CREATE INDEX audit_created_at_idx ON audit_logs(created_at)');
     await _createCustodySchema(db);
     await _createInventorySchema(db);
-    await db.execute('PRAGMA user_version = 8');
+    await _createFlexibleCatalogSchema(db);
+    await db.execute('PRAGMA user_version = 9');
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
