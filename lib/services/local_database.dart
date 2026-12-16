@@ -436,7 +436,7 @@ class LocalDatabase {
     await db.execute('''
       CREATE TABLE stock_movements (
         id TEXT PRIMARY KEY,
-        movement_number TEXT NOT NULL UNIQUE,
+        movement_number TEXT NOT NULL,
         movement_type TEXT NOT NULL CHECK (movement_type IN ('receipt','issue','transfer_out','transfer_in','adjustment_in','adjustment_out')),
         item_id TEXT NOT NULL,
         source_warehouse_id TEXT,
@@ -455,6 +455,7 @@ class LocalDatabase {
       )
     ''');
     await db.execute('CREATE INDEX stock_balances_item_idx ON stock_balances(item_id)');
+    await db.execute('CREATE INDEX stock_movements_number_idx ON stock_movements(movement_number)');
     await db.execute('CREATE INDEX stock_movements_item_date_idx ON stock_movements(item_id, created_at)');
     await db.execute('CREATE INDEX stock_movements_warehouse_date_idx ON stock_movements(source_warehouse_id, destination_warehouse_id, created_at)');
   }
