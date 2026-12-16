@@ -127,6 +127,40 @@ void main() {
     );
   });
 
+  test('attached accessories follow handover and are included in the linked document', () async {
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('asset_accessories', {'id':'accessory-handover-1','accessory_number':'ACC-HND-1','name':'فأرة','category':'ملحقات حاسوب','condition':'سليم','status':'attached','device_id':'available-1','assigned_employee':null,'data_json':'{}','created_at':now,'updated_at':now});
+    final number = await custody.handover(employee:'أحمد',deviceIds:['available-1'],actorId:director.id,actorUsername:director.username);
+    final document = (await custody.documents(actorId:director.id,actorUsername:director.username)).single;
+    final accessory = (await db.query('asset_accessories',where:'id = ?',whereArgs:['accessory-handover-1'])).single;
+    expect(accessory['assigned_employee'],'أحمد');
+    final movements = await db.query('accessory_movements',where:'accessory_id = ?',whereArgs:['accessory-handover-1']);
+    expect(movements,hasLength(1));
+    expect(movements.single['movement_type'],'custody_handover');
+    expect(movements.single['custody_document_id'],document['id']);
+    final printed = await custody.documentAccessories(document['id'].toString(),actorId:director.id,actorUsername:director.username);
+    expect(printed,hasLength(1));
+    expect(printed.single['accessory_name'],'فأرة');
+    expect(number,startsWith('HND-'));
+  });
+
+  test('attached accessories follow transfer and return history', () async {
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('asset_accessories', {'id':'accessory-transfer-1','accessory_number':'ACC-TRF-1','name':'لوحة مفاتيح','category':'ملحقات حاسوب','condition':'سليم','status':'attached','device_id':'assigned-1','assigned_employee':'أحمد','data_json':'{}','created_at':now,'updated_at':now});
+    await custody.transfer(fromEmployee:'أحمد',toEmployee:'سارة',deviceIds:['assigned-1'],actorId:director.id,actorUsername:director.username);
+    var accessory = (await db.query('asset_accessories',where:'id = ?',whereArgs:['accessory-transfer-1'])).single;
+    expect(accessory['assigned_employee'],'سارة');
+    await custody.returnDevices(employee:'سارة',deviceIds:['assigned-1'],actorId:director.id,actorUsername:director.username);
+    accessory = (await db.query('asset_accessories',where:'id = ?',whereArgs:['accessory-transfer-1'])).single;
+    expect(accessory['assigned_employee'],isNull);
+    final movements = await db.query('accessory_movements',where:'accessory_id = ?',whereArgs:['accessory-transfer-1'],orderBy:'created_at ASC');
+    expect(movements.map((m)=>m['movement_type']).toList(),['custody_transfer','custody_return']);
+    expect(movements.every((m)=>m['custody_document_id'] != null),isTrue);
+    expect(await custody.documents(actorId:director.id,actorUsername:director.username),hasLength(2));
+  });
+
   test('unknown status fails closed and creates no custody document', () async {
     await expectLater(custody.handover(employee:'أحمد',deviceIds:['unknown-1'],actorId:director.id,actorUsername:director.username),throwsA(isA<StateError>()));
     expect(await custody.documents(actorId:director.id,actorUsername:director.username),isEmpty);
