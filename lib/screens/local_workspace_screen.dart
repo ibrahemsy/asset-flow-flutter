@@ -48,7 +48,7 @@ List<({String title, IconData icon})> localWorkspaceTabsForRole(String role) {
 }
 
 const Set<String> _assetCommonMetadataKeys = {
-  'asset_type','asset_type_other','manufacturer','model','operational_status','purchase_date','warranty_end','notes',
+  'asset_type','manufacturer','model','operational_status','purchase_date','warranty_end','notes',
 };
 const Map<String, Set<String>> _assetTypeMetadataKeys = {
   'حاسوب': {'processor','cpu_manufacturer','cpu_model','cpu_cores','ram','ram_type','ram_modules','storage','storage_type','storage_capacity','storage_location','gpu_manufacturer','gpu_model','gpu_memory','operating_system','camera','camera_model','camera_serial','ip_address','mac_address'},
@@ -66,9 +66,15 @@ const Map<String, Set<String>> _assetTypeMetadataKeys = {
   'جهاز علمي / قياس': {'measurement_type','measurement_range','measurement_accuracy','calibration_date','calibration_due','measurement_unit'},
   'معدات ورشة': {'equipment_power','equipment_voltage','equipment_capacity','equipment_safety_check','equipment_condition'},
 };
+const Set<String> _assetNumericMetadataKeys = {
+  'cpu_cores','ram_modules','switch_ports','router_lan_ports',
+  'printer_page_counter','projector_lamp_hours','ups_battery_count',
+};
+bool isNumericAssetMetadataField(String key) => _assetNumericMetadataKeys.contains(key);
 Set<String> assetFieldsForType(String type) => _assetTypeMetadataKeys[type] ?? const <String>{};
 Map<String, dynamic> metadataCompatibleWithAssetType(Map<String, dynamic> source, String selectedType) {
   final allowed = <String>{..._assetCommonMetadataKeys,...assetFieldsForType(selectedType)};
+  if (selectedType == 'جهاز آخر') allowed.add('asset_type_other');
   final result = Map<String, dynamic>.from(source);
   result['asset_type'] = selectedType;
   final allTypeKeys = _assetTypeMetadataKeys.values.expand((keys) => keys).toSet();
@@ -731,7 +737,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       content:SizedBox(width:520,child:SingleChildScrollView(child:Form(key:form,child:StatefulBuilder(builder:(formContext,refreshForm){
         final selectedType=fields['asset_type']!.text;
         final typeFields=assetFieldsForType(selectedType);
-        final visibleKeys=[...fields.keys.where((key)=>!metadataFields.containsKey(key)),...metadataFields.keys.where((key)=>_assetCommonMetadataKeys.contains(key)||typeFields.contains(key))];
+        final visibleKeys=[...fields.keys.where((key)=>!metadataFields.containsKey(key)),...metadataFields.keys.where((key)=>_assetCommonMetadataKeys.contains(key)||typeFields.contains(key)||(key=='asset_type_other'&&selectedType=='جهاز آخر'))];
         return Column(mainAxisSize:MainAxisSize.min,children:[
           for(final key in visibleKeys)
             Padding(padding:const EdgeInsets.only(bottom:10),child:
@@ -749,7 +755,20 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                     items:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
                     onChanged:(v)=>fields[key]!.text=v??'',
                   )
-                  :TextFormField(controller:fields[key],textInputAction:TextInputAction.next,decoration:InputDecoration(labelText:labels[key],border:const OutlineInputBorder()),validator:key=='name'?(v)=>(v?.trim().isEmpty??true)?'اسم الأصل مطلوب':null:null)
+                  :TextFormField(
+                    controller:fields[key],
+                    keyboardType:isNumericAssetMetadataField(key)?TextInputType.number:TextInputType.text,
+                    textInputAction:TextInputAction.next,
+                    decoration:InputDecoration(labelText:labels[key],border:const OutlineInputBorder()),
+                    validator:(value){
+                      if(key=='name'&&(value?.trim().isEmpty??true)) return 'اسم الأصل مطلوب';
+                      if(isNumericAssetMetadataField(key)&&(value?.trim().isNotEmpty??false)){
+                        final parsed=int.tryParse(value!.trim());
+                        if(parsed==null||parsed<0) return 'أدخل رقماً صحيحاً غير سالب';
+                      }
+                      return null;
+                    },
+                  )
             ),
           Padding(padding:const EdgeInsets.only(bottom:10),child:TextFormField(controller:customSpecs,minLines:3,maxLines:6,decoration:const InputDecoration(labelText:'مواصفات إضافية / بيانات جهاز آخر',hintText:'كل سطر: اسم الحقل: القيمة\\nمثال: نوع المنفذ: SFP+',border:OutlineInputBorder())),
         ]);
@@ -761,6 +780,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         final selectedType=fields['asset_type']!.text;
         final retainedMetadata=metadataCompatibleWithAssetType(oldMetadata,selectedType);
         final allowedMetadataKeys=<String>{..._assetCommonMetadataKeys,...assetFieldsForType(selectedType)};
+        if(selectedType=='جهاز آخر') allowedMetadataKeys.add('asset_type_other');
         final baseValues=<String,Object?>{
           'name':fields['name']!.text.trim(),
           'asset_number':_nullIfEmpty(fields['asset_number']!.text),
