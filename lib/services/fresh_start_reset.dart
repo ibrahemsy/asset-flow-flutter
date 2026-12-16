@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:path/path/path.dart' as p;
+import 'package:path/path.dart' as p;
 
 import 'local_database_key_store.dart';
 
