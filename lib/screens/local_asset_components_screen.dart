@@ -23,7 +23,7 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
     try {
       devices = await repo.all('devices');
       if (deviceId == null && devices.isNotEmpty) deviceId = devices.first['id'].toString();
-      parts = await service.components(deviceId: deviceId);
+      parts = await service.components(deviceId: deviceId, actorId: widget.user.id, actorUsername: widget.user.username);
     } catch (e) { message('تعذر التحميل: $e'); }
     if (mounted) setState(() => loading = false);
   }
@@ -77,7 +77,7 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
   }
 
   Future<void> history(Map<String,Object?> p) async {
-    final rows=await service.history(p['id'].toString()); if(!mounted)return;
+    final rows=await service.history(p['id'].toString(), actorId: widget.user.id, actorUsername: widget.user.username); if(!mounted)return;
     await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:Text('سجل المكوّن: ${p['name']}'),content:SizedBox(width:500,child:ListView(shrinkWrap:true,children:rows.map((r)=>ListTile(title:Text('${r['movement_type']} — ${r['movement_number']}'),subtitle:Text('${r['created_at']} • ${r['reason']}'))).toList())),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]));
   }
   @override Widget build(BuildContext context) => Directionality(textDirection:TextDirection.rtl,child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[
