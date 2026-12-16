@@ -50,7 +50,7 @@ void main() {
     for (final row in [
       {'id':'available-1','name':'حاسوب 1','asset_number':'A-001','status':'متاح','assigned_employee':null},
       {'id':'available-2','name':'حاسوب 2','asset_number':'A-002','status':'متاح','assigned_employee':null},
-      {'id':'assigned-1','name':'حاسوب 3','asset_number':'A-003','status':'بعهدة موظف','assigned_employee':'أحمد'},
+      {'id':'assigned-1','name':'حاسوب 3','asset_number':'A-003','status':'بعهدة موظف','assigned_employee':'أحمد','assigned_employee_id':'employee-ahmad'},
       {'id':'unknown-1','name':'حاسوب 4','asset_number':'A-004','status':'','assigned_employee':null},
     ]) {
       await db.insert('devices', {
@@ -409,6 +409,32 @@ void main() {
     );
     expect(await network.assignments(actorId:director.id,username:director.username),hasLength(4));
     expect((await network.assignments(actorId:director.id,username:director.username)).where((row)=>row['device_id']!=null),hasLength(1));
+  });
+
+
+  test('duplicate employee names can be selected and assigned by employee ID', () async {
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('employees', {
+      'id': 'employee-ahmad-duplicate',
+      'employee_number': 'EMP-004',
+      'full_name': 'أحمد',
+      'status': 'active',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+
+    await custody.handover(
+      employee: 'أحمد',
+      employeeId: 'employee-ahmad-duplicate',
+      deviceIds: ['available-1'],
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    final device = (await db.query('devices', where: 'id = ?', whereArgs: ['available-1'])).single;
+    expect(device['assigned_employee'], 'أحمد');
+    expect(device['assigned_employee_id'], 'employee-ahmad-duplicate');
   });
 
   test('ambiguous duplicate employee names are rejected without changing custody', () async {
