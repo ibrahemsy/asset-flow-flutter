@@ -198,6 +198,14 @@ void main() {
     );
   });
 
+  test('existing employee department cannot be changed outside transfer workflow', () async {
+    const employeeId = 'employee-department-guard';
+    await repository.save('employees', id: employeeId, values: {'employee_number':'EMP-DEPT-001','full_name':'موظف القسم','department':'تقنية المعلومات','status':'active','data_json':'{}'}, actorId:admin.id, actorUsername:admin.username);
+    await expectLater(repository.save('employees', id:employeeId, values:{'department':'الشؤون المالية'}, actorId:technician.id, actorUsername:technician.username), throwsA(isA<StateError>()));
+    final saved=await repository.byId('employees',employeeId,actorId:admin.id,actorUsername:admin.username);
+    expect(saved?['department'],'تقنية المعلومات');
+  });
+
   test('employee create and update always maintain required UTC timestamps', () async {
     const employeeId = 'employee-timestamp-test';
     await repository.save(
