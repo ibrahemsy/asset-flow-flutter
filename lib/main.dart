@@ -9,6 +9,7 @@ import 'screens/welcome_screen.dart';
 import 'services/local_auth_service.dart';
 import 'services/local_database.dart';
 import 'services/local_attachment_service.dart';
+import 'services/local_attachment_service.dart';
 import 'utils/app_theme.dart';
 
 Future<void> main() async {
@@ -16,7 +17,6 @@ Future<void> main() async {
   String? startupError;
   try {
     await LocalDatabase.instance.database;
-    await LocalAttachmentService().migrateLegacyAttachments();
   } catch (error) {
     startupError = error.toString();
   }
@@ -91,11 +91,33 @@ class _LocalOnlyRootState extends State<LocalOnlyRoot> {
   LocalUser? _user;
   bool? _hasUsers;
   String? _error;
+  bool _attachmentMigrationStarted = false;
   @override
   void initState() { super.initState(); _initialize(); }
   Future<void> _initialize() async {
     try { final exists = await _auth.hasAnyUser(); if (mounted) setState(() => _hasUsers = exists); }
     catch (e) { if (mounted) setState(() => _error = e.toString()); }
+  }
+
+  Future<void> _activateUser(LocalUser user) async {
+    if (!mounted) return;
+    setState(() { _user = user; _hasUsers = true; });
+    if (_attachmentMigrationStarted) return;
+    _attachmentMigrationStarted = true;
+    try {
+      await LocalAttachmentService().migrateLegacyAttachments();
+    } catch (error) {
+      if (!mounted) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 12),
+            content: Text('تم تسجيل الدخول، لكن تعذر ترحيل بعض المرفقات. بياناتك محفوظة ويمكن متابعة العمل: $error'),
+          ),
+        );
+      });
+    }
   }
   @override
   Widget build(BuildContext context) {
@@ -105,12 +127,12 @@ class _LocalOnlyRootState extends State<LocalOnlyRoot> {
       if (_user!.mustChangePassword) {
         return LocalPasswordChangeScreen(
           user: _user!,
-          onCompleted: (updated) => setState(() => _user = updated),
+          onCompleted: _activateUser,
         );
       }
       return LocalWorkspaceScreen(user: _user!, onLogout: () => setState(() => _user = null));
     }
-    if (!_hasUsers!) return LocalFirstAdminScreen(onCreated: (u) => setState(() { _user = u; _hasUsers = true; }));
-    return LocalLoginScreen(onAuthenticated: (u) => setState(() => _user = u));
+    if (!_hasUsers!) return LocalFirstAdminScreen(onCreated: _activateUser);
+    return LocalLoginScreen(onAuthenticated: _activateUser);
   }
 }
