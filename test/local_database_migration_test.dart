@@ -115,7 +115,9 @@ void main() {
     expect(assigned['assigned_employee_id'], 'legacy-employee-1');
     final ambiguous = (await upgraded.query('devices', where: "id = ?", whereArgs: ['ambiguous-device-1'])).single;
     expect(ambiguous['assigned_employee_id'], isNull);
-\n    final employee = (await upgraded.query(
+
+
+    final employee = (await upgraded.query(
       'employees',
       where: 'id = ?',
       whereArgs: ['legacy-employee-1'],
