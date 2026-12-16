@@ -38,7 +38,7 @@ void main() {
     if (await root.exists()) await root.delete(recursive: true);
   });
 
-  test('clears app support contents and both encryption keys once', () async {
+  test('clears app support contents and both encryption keys', () async {
     await Directory('${root.path}/data').create();
     await File('${root.path}/data/asset_flow.sqlite3').writeAsString('old db');
     await Directory('${root.path}/attachments').create();
@@ -50,10 +50,13 @@ void main() {
     expect(await Directory('${root.path}/attachments').exists(), isFalse);
     expect(await keys.readActiveKey(), isNull);
     expect(await keys.readPendingKey(), isNull);
-    expect(await File('${root.path}/${FreshStartReset.markerName}').exists(), isTrue);
 
-    await File('${root.path}/new-user-file.txt').writeAsString('keep');
+    // An explicit reset on a later installer run must not be blocked by a
+    // marker left by an earlier installation.
+    await File('${root.path}/new-user-file.txt').writeAsString('new data');
+    storage.values[LocalDatabaseKeyStore.activeKeyName] = List.filled(64, 'c').join();
     await FreshStartReset().run(supportDirectory: root, keyStore: keys);
-    expect(await File('${root.path}/new-user-file.txt').readAsString(), 'keep');
+    expect(await File('${root.path}/new-user-file.txt').exists(), isFalse);
+    expect(await keys.readActiveKey(), isNull);
   });
 }
