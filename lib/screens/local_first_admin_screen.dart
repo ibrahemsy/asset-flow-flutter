@@ -19,6 +19,8 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
   final _usernameFocus = FocusNode(debugLabel: 'first-admin-username');
   final _passwordFocus = FocusNode(debugLabel: 'first-admin-password');
   final _confirmPasswordFocus = FocusNode(debugLabel: 'first-admin-confirm-password');
+  final _backupPasswordFocus = FocusNode(debugLabel: 'first-admin-backup-password');
+  final _confirmBackupPasswordFocus = FocusNode(debugLabel: 'first-admin-confirm-backup-password');
   final _username = TextEditingController();
   final _displayName = TextEditingController();
   final _password = TextEditingController();
@@ -49,6 +51,8 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
     _usernameFocus.dispose();
     _passwordFocus.dispose();
     _confirmPasswordFocus.dispose();
+    _backupPasswordFocus.dispose();
+    _confirmBackupPasswordFocus.dispose();
     super.dispose();
   }
 
@@ -197,9 +201,10 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
                         const SizedBox(height: 14),
                         TextFormField(
                           controller: _backupPassword,
+                          focusNode: _backupPasswordFocus,
                           obscureText: true,
                           textInputAction: TextInputAction.next,
-                          onFieldSubmitted: (_) => _confirmPasswordFocus.requestFocus(),
+                          onFieldSubmitted: (_) => _confirmBackupPasswordFocus.requestFocus(),
                           decoration: const InputDecoration(
                             labelText: 'كلمة المرور الاحتياطية (12 محرفاً على الأقل)',
                             prefixIcon: Icon(Icons.key_outlined),
@@ -218,8 +223,10 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
                         const SizedBox(height: 14),
                         TextFormField(
                           controller: _confirmBackupPassword,
+                          focusNode: _confirmBackupPasswordFocus,
                           obscureText: true,
                           textInputAction: TextInputAction.done,
+                          onFieldSubmitted: (_) => _create(),
                           decoration: const InputDecoration(
                             labelText: 'تأكيد كلمة المرور الاحتياطية',
                             prefixIcon: Icon(Icons.verified_user_outlined),
