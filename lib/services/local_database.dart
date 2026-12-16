@@ -90,7 +90,7 @@ class LocalDatabase {
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
-        schemaVersion: 9,
+        schemaVersion: 10,
       );
       return coordinator.open(filePath);
     }
@@ -98,7 +98,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
-        version: 9,
+        version: 10,
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
@@ -319,7 +319,8 @@ class LocalDatabase {
     await _createCustodySchema(db);
     await _createInventorySchema(db);
     await _createFlexibleCatalogSchema(db);
-    await db.execute('PRAGMA user_version = 9');
+    await _createAccessorySchema(db);
+    await db.execute('PRAGMA user_version = 10');
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -386,7 +387,65 @@ class LocalDatabase {
     }
     if (oldVersion < 8) await _createInventorySchema(db);
     if (oldVersion < 9) await _createFlexibleCatalogSchema(db);
+    if (oldVersion < 10) await _createAccessorySchema(db);
     await db.execute('PRAGMA user_version = $newVersion');
+  }
+
+  Future<void> _createAccessorySchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE asset_accessories (
+        id TEXT PRIMARY KEY,
+        accessory_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        manufacturer TEXT,
+        model TEXT,
+        serial_number TEXT,
+        barcode TEXT,
+        condition TEXT NOT NULL DEFAULT 'سليم',
+        status TEXT NOT NULL DEFAULT 'available'
+          CHECK (status IN ('available','attached','maintenance','damaged','retired')),
+        device_id TEXT,
+        assigned_employee TEXT,
+        warehouse_id TEXT,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE RESTRICT,
+        FOREIGN KEY(warehouse_id) REFERENCES warehouses(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE accessory_movements (
+        id TEXT PRIMARY KEY,
+        movement_number TEXT NOT NULL,
+        accessory_id TEXT NOT NULL,
+        movement_type TEXT NOT NULL CHECK (movement_type IN ('register','attach','detach','replace','return_to_warehouse','issue_to_employee','maintenance','condition_update','retire')),
+        from_device_id TEXT,
+        to_device_id TEXT,
+        from_employee TEXT,
+        to_employee TEXT,
+        warehouse_id TEXT,
+        condition TEXT,
+        reason TEXT NOT NULL,
+        actor_id TEXT,
+        actor_username TEXT NOT NULL,
+        custody_document_id TEXT,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(accessory_id) REFERENCES asset_accessories(id) ON DELETE RESTRICT,
+        FOREIGN KEY(from_device_id) REFERENCES devices(id) ON DELETE RESTRICT,
+        FOREIGN KEY(to_device_id) REFERENCES devices(id) ON DELETE RESTRICT,
+        FOREIGN KEY(warehouse_id) REFERENCES warehouses(id) ON DELETE RESTRICT,
+        FOREIGN KEY(actor_id) REFERENCES app_users(id) ON DELETE SET NULL,
+        FOREIGN KEY(custody_document_id) REFERENCES custody_documents(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('CREATE INDEX accessories_device_idx ON asset_accessories(device_id)');
+    await db.execute('CREATE INDEX accessories_status_idx ON asset_accessories(status, category)');
+    await db.execute('CREATE INDEX accessories_serial_idx ON asset_accessories(serial_number)');
+    await db.execute('CREATE INDEX accessory_movements_accessory_date_idx ON accessory_movements(accessory_id, created_at)');
+    await db.execute('CREATE INDEX accessory_movements_document_idx ON accessory_movements(custody_document_id)');
   }
 
   Future<void> _createFlexibleCatalogSchema(Database db) async {
