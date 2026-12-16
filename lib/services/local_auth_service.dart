@@ -136,29 +136,39 @@ class LocalAuthService {
     }
     if (backupPassword.isEmpty) throw ArgumentError('أدخل كلمة المرور الاحتياطية.');
     final db = await _database.database;
-    final candidates = await db.query('app_users',
-        where: "username = ? COLLATE NOCASE AND role = 'director' AND is_active = 1",
-        whereArgs: [username.trim()], limit: 1);
-    if (candidates.isEmpty) throw StateError('بيانات الاستعادة غير صحيحة.');
-    final user = candidates.first;
-    final recoveryRows = await db.query('local_password_recovery',
-        where: 'user_id = ?', whereArgs: [user['id']], limit: 1);
-    if (recoveryRows.isEmpty) throw StateError('لم يتم إعداد كلمة مرور احتياطية لهذا المدير.');
-    final recovery = recoveryRows.first;
-    final iterations = (recovery['password_iterations'] as int? ?? _legacyIterations)
-        .clamp(_legacyIterations, _iterations).toInt();
-    final valid = _constantTimeEquals(
-      base64Decode(recovery['password_hash'] as String),
-      _pbkdf2(backupPassword, base64Decode(recovery['password_salt'] as String),
-          iterations: iterations),
-    );
-    if (!valid) throw StateError('بيانات الاستعادة غير صحيحة.');
+    final outcome = await db.transaction<LocalUser?>((txn) async {
+      final candidates = await txn.query('app_users',
+          where: "username = ? COLLATE NOCASE AND role = 'director' AND is_active = 1",
+          whereArgs: [username.trim()], limit: 1);
+      if (candidates.isEmpty) return null;
+      final user = candidates.first;
+      final now = DateTime.now().toUtc();
+      final lock = DateTime.tryParse(user['locked_until']?.toString() ?? '');
+      if (lock != null && lock.isAfter(now)) return null;
 
-    return db.transaction((txn) async {
-      final current = await txn.query('app_users',
-          where: "id = ? AND role = 'director' AND is_active = 1",
-          whereArgs: [user['id']], limit: 1);
-      if (current.isEmpty) throw StateError('تعذر استعادة الحساب.');
+      final recoveryRows = await txn.query('local_password_recovery',
+          where: 'user_id = ?', whereArgs: [user['id']], limit: 1);
+      if (recoveryRows.isEmpty) return null;
+      final recovery = recoveryRows.first;
+      final iterations = (recovery['password_iterations'] as int? ?? _legacyIterations)
+          .clamp(_legacyIterations, _iterations).toInt();
+      final valid = _constantTimeEquals(
+        base64Decode(recovery['password_hash'] as String),
+        _pbkdf2(backupPassword, base64Decode(recovery['password_salt'] as String),
+            iterations: iterations),
+      );
+      if (!valid) {
+        final failures = (user['failed_login_attempts'] as int? ?? 0) + 1;
+        final lockedUntil = failures >= _maximumFailedLogins
+            ? now.add(_loginLockDuration).toIso8601String()
+            : null;
+        await txn.update('app_users', {
+          'failed_login_attempts': failures,
+          'locked_until': lockedUntil,
+        }, where: 'id = ?', whereArgs: [user['id']]);
+        return null;
+      }
+
       final salt = _randomBytes(_saltLength);
       await txn.update('app_users', {
         'password_salt': base64Encode(salt),
@@ -167,7 +177,7 @@ class LocalAuthService {
         'must_change_password': 0,
         'failed_login_attempts': 0,
         'locked_until': null,
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
+        'updated_at': now.toIso8601String(),
       }, where: 'id = ?', whereArgs: [user['id']]);
       await _auditAdminAction(txn, user['id'] as String,
           'recover_administrator_password', user['id'] as String, {});
@@ -179,6 +189,8 @@ class LocalAuthService {
         isActive: true,
       );
     });
+    if (outcome == null) throw StateError('بيانات الاستعادة غير صحيحة أو أن الحساب مقفل مؤقتاً.');
+    return outcome;
   }
 
   void _validateBackupPassword(String backupPassword, String loginPassword) {
