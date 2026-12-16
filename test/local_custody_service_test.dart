@@ -142,6 +142,92 @@ void main() {
     expect(await db.query('movements',where:'device_id = ?',whereArgs:['assigned-1']),hasLength(2));
   });
 
+  test('handover rejects inactive employees without changing device state', () async {
+    final db = await database.database;
+    await db.insert('employees', {
+      'id': 'employee-inactive',
+      'employee_number': 'EMP-003',
+      'full_name': 'موظف غير نشط',
+      'status': 'inactive',
+      'data_json': '{}',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+
+    await expectLater(
+      custody.handover(
+        employee: 'موظف غير نشط',
+        deviceIds: ['available-1'],
+        actorId: director.id,
+        actorUsername: director.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    final device = (await db.query(
+      'devices',
+      where: 'id = ?',
+      whereArgs: ['available-1'],
+    )).single;
+    expect(device['assigned_employee'], isNull);
+    expect(device['status'], 'متاح');
+    expect(await custody.documents(), isEmpty);
+  });
+
+  test('transfer to inactive employee is rejected atomically', () async {
+    final db = await database.database;
+    await db.insert('employees', {
+      'id': 'employee-inactive',
+      'employee_number': 'EMP-003',
+      'full_name': 'موظف غير نشط',
+      'status': 'inactive',
+      'data_json': '{}',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+
+    await expectLater(
+      custody.transfer(
+        fromEmployee: 'أحمد',
+        toEmployee: 'موظف غير نشط',
+        deviceIds: ['assigned-1'],
+        actorId: director.id,
+        actorUsername: director.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    final device = (await db.query(
+      'devices',
+      where: 'id = ?',
+      whereArgs: ['assigned-1'],
+    )).single;
+    expect(device['assigned_employee'], 'أحمد');
+    expect(device['status'], 'بعهدة موظف');
+    expect(await custody.documents(), isEmpty);
+  });
+
+  test('replacement rolls back old-device return if replacement device is missing', () async {
+    final db = await database.database;
+    await expectLater(
+      custody.replaceDevice(
+        employee: 'أحمد',
+        oldDeviceId: 'assigned-1',
+        newDeviceId: 'missing-device',
+        actorId: director.id,
+        actorUsername: director.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    final oldDevice = (await db.query(
+      'devices',
+      where: 'id = ?',
+      whereArgs: ['assigned-1'],
+    )).single;
+    expect(oldDevice['assigned_employee'], 'أحمد');
+    expect(oldDevice['status'], 'بعهدة موظف');
+    expect(await custody.documents(), isEmpty);
+    expect(await db.query('movements'), isEmpty);
+  });
+
   test('viewer cannot perform custody operations', () async {
     final viewer=await auth.createUser(username:'viewer.test',displayName:'مشاهد اختبار',password:'ViewerPass123!',role:'viewer',actingAdministratorId:director.id);
     await expectLater(custody.handover(employee:'أحمد',deviceIds:['available-1'],actorId:viewer.id,actorUsername:viewer.username),throwsA(isA<StateError>()));
