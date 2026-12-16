@@ -948,7 +948,74 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         ]),
       ]),
       body:Row(children:[
-        NavigationRail(selectedIndex:_tab,onDestinationSelected:(i)=>setState(()=>_tab=i),labelType:NavigationRailLabelType.all,scrollable:true,destinations:tabs.map((t)=>NavigationRailDestination(icon:Icon(t.icon),label:Text(t.title))).toList()),
+        SizedBox(
+          width:220,
+          child:Material(
+            color:Theme.of(context).colorScheme.surface,
+            child:Column(children:[
+              Padding(
+                padding:const EdgeInsets.fromLTRB(12,12,12,8),
+                child:Row(children:[
+                  Icon(Icons.menu_open,color:Theme.of(context).colorScheme.primary),
+                  const SizedBox(width:8),
+                  const Expanded(child:Text('القائمة الرئيسية',style:TextStyle(fontWeight:FontWeight.bold))),
+                ]),
+              ),
+              const Divider(height:1),
+              Expanded(
+                child:Scrollbar(
+                  thumbVisibility:true,
+                  child:ListView.builder(
+                    primary:false,
+                    padding:const EdgeInsets.symmetric(vertical:8,horizontal:8),
+                    itemCount:tabs.length,
+                    itemBuilder:(context,index){
+                      final item=tabs[index];
+                      final selected=_tab==index;
+                      return Padding(
+                        padding:const EdgeInsets.symmetric(vertical:2),
+                        child:Material(
+                          color:selected
+                              ?Theme.of(context).colorScheme.secondaryContainer
+                              :Colors.transparent,
+                          borderRadius:BorderRadius.circular(10),
+                          child:ListTile(
+                            dense:true,
+                            visualDensity:const VisualDensity(vertical:1),
+                            shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(10)),
+                            selected:selected,
+                            leading:Icon(item.icon,color:selected
+                                ?Theme.of(context).colorScheme.onSecondaryContainer
+                                :Theme.of(context).colorScheme.onSurfaceVariant),
+                            title:Text(
+                              item.title,
+                              maxLines:1,
+                              overflow:TextOverflow.ellipsis,
+                              style:TextStyle(
+                                fontWeight:selected?FontWeight.w700:FontWeight.w500,
+                                color:selected?Theme.of(context).colorScheme.onSecondaryContainer:null,
+                              ),
+                            ),
+                            onTap:()=>setState(()=>_tab=index),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              const Divider(height:1),
+              Padding(
+                padding:const EdgeInsets.all(8),
+                child:Text(
+                  'نسخة محلية — SQLite',
+                  style:Theme.of(context).textTheme.labelSmall,
+                  textAlign:TextAlign.center,
+                ),
+              ),
+            ]),
+          ),
+        ),
         const VerticalDivider(width:1),
         Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_error!=null?Center(child:Text('خطأ: $_error')):_body(tabs.length)),
       ]),

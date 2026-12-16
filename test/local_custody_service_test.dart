@@ -82,6 +82,31 @@ void main() {
     expect(await custody.documentItems(doc['id'].toString()),hasLength(2));
   });
 
+  test('batch handover stores accessories separately for each device', () async {
+    final number = await custody.handover(
+      employee: 'أحمد',
+      deviceIds: ['available-1', 'available-2'],
+      actorId: director.id,
+      actorUsername: director.username,
+      accessoriesByDevice: {
+        'available-1': 'شاحن وحقيبة',
+        'available-2': 'فأرة ولوحة مفاتيح',
+      },
+    );
+    expect(number, startsWith('HND-'));
+    final document = (await custody.documents()).single;
+    final items = await custody.documentItems(document['id'].toString());
+    expect(items, hasLength(2));
+    expect(
+      items.firstWhere((item) => item['device_id'] == 'available-1')['accessories'],
+      'شاحن وحقيبة',
+    );
+    expect(
+      items.firstWhere((item) => item['device_id'] == 'available-2')['accessories'],
+      'فأرة ولوحة مفاتيح',
+    );
+  });
+
   test('unknown status fails closed and creates no custody document', () async {
     await expectLater(custody.handover(employee:'أحمد',deviceIds:['unknown-1'],actorId:director.id,actorUsername:director.username),throwsA(isA<StateError>()));
     expect(await custody.documents(),isEmpty);

@@ -33,6 +33,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
     try{all=await _service.devices();employees=await _service.employees();}catch(e){_message('تعذر تحميل قوائم الأجهزة والموظفين: '+e.toString());return;}
     if(!mounted)return;
     final accessories=TextEditingController(),notes=TextEditingController();
+    final accessoryByDevice=<String,TextEditingController>{};
     final selected=<String>{};
     String? fromEmployee,toEmployee;var condition='سليم';
     final employeeNames=employees.map((e)=>e['full_name']?.toString().trim()??'').where((n)=>n.isNotEmpty).toSet().toList();
@@ -49,9 +50,19 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
         Expanded(child:options.isEmpty?const Center(child:Text('لا توجد أجهزة متاحة.')):ListView.builder(itemCount:options.length,itemBuilder:(_,i){
           final d=options[i],id=d['id'].toString(),assigned=d['assigned_employee']?.toString()??'';
           final eligible=type=='handover'||(assigned.trim().isNotEmpty&&((type!='return'&&type!='transfer')||fromEmployee==null||assigned==fromEmployee));
-          return CheckboxListTile(value:selected.contains(id),onChanged:eligible?(v)=>setLocal(()=>v==true?selected.add(id):selected.remove(id)):null,
-            title:Text(d['name']?.toString()??'جهاز'),
-            subtitle:Text((d['asset_number']??'بلا رقم').toString()+' • '+(assigned.isEmpty?'متاح':'بعهدة '+assigned)),dense:true);
+          final isSelected=selected.contains(id);
+          return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            CheckboxListTile(value:isSelected,onChanged:eligible?(v)=>setLocal((){
+              if(v==true){selected.add(id);accessoryByDevice.putIfAbsent(id,TextEditingController.new);}
+              else{selected.remove(id);}
+            }):null,
+              title:Text(d['name']?.toString()??'جهاز'),
+              subtitle:Text((d['asset_number']??'بلا رقم').toString()+' • '+(assigned.isEmpty?'متاح':'بعهدة '+assigned)),dense:true),
+            if(isSelected&& (type=='handover'||type=='return'||type=='transfer'))
+              Padding(padding:const EdgeInsetsDirectional.only(start:48,end:12,bottom:8),
+                child:TextField(controller:accessoryByDevice.putIfAbsent(id,TextEditingController.new),
+                  decoration:const InputDecoration(labelText:'ملحقات هذا الجهاز تحديداً',hintText:'مثال: شاحن، حقيبة، فأرة',border:OutlineInputBorder(),isDense:true))),
+          ]);
         })),
         TextField(controller:notes,maxLines:2,decoration:const InputDecoration(labelText:'ملاحظات المحضر',border:OutlineInputBorder())),
       ])),
@@ -65,12 +76,13 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
     if(ok==true){
       try{
         String number;
-        if(type=='handover')number=await _service.handover(employee:toEmployee!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,accessories:accessories.text.trim(),notes:notes.text.trim());
-        else if(type=='return')number=await _service.returnDevices(employee:fromEmployee!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,condition:condition,accessories:accessories.text.trim(),notes:notes.text.trim());
-        else number=await _service.transfer(fromEmployee:fromEmployee!,toEmployee:toEmployee!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,accessories:accessories.text.trim(),notes:notes.text.trim());
+        if(type=='handover')number=await _service.handover(employee:toEmployee!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,accessories:accessories.text.trim(),accessoriesByDevice:{for(final id in selected)if((accessoryByDevice[id]?.text.trim()??'').isNotEmpty)id:accessoryByDevice[id]!.text.trim()},notes:notes.text.trim());
+        else if(type=='return')number=await _service.returnDevices(employee:fromEmployee!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,condition:condition,accessories:accessories.text.trim(),accessoriesByDevice:{for(final id in selected)if((accessoryByDevice[id]?.text.trim()??'').isNotEmpty)id:accessoryByDevice[id]!.text.trim()},notes:notes.text.trim());
+        else number=await _service.transfer(fromEmployee:fromEmployee!,toEmployee:toEmployee!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,accessories:accessories.text.trim(),accessoriesByDevice:{for(final id in selected)if((accessoryByDevice[id]?.text.trim()??'').isNotEmpty)id:accessoryByDevice[id]!.text.trim()},notes:notes.text.trim());
         _message('تم تنفيذ العملية وإنشاء المحضر '+number);await _reload();
       }catch(e){_message('لم تتم العملية: '+e.toString());}
     }
+    for(final controller in accessoryByDevice.values){controller.dispose();}
     accessories.dispose();notes.dispose();
   }
 
