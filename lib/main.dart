@@ -9,7 +9,6 @@ import 'screens/welcome_screen.dart';
 import 'services/local_auth_service.dart';
 import 'services/local_database.dart';
 import 'services/local_attachment_service.dart';
-import 'services/local_attachment_service.dart';
 import 'utils/app_theme.dart';
 
 Future<void> main() async {
