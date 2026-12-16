@@ -28,7 +28,7 @@ void main() {
         'legacy_custom_value': 'keep',
       }, 'طابعة');
 
-      expect(migrated['asset_type'], 'حاسوب');
+      expect(migrated['asset_type'], 'طابعة');
       expect(migrated['manufacturer'], 'Vendor');
       expect(migrated['printer_type'], 'Laser');
       expect(migrated['printer_ink_system'], 'Toner');
