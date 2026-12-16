@@ -1574,7 +1574,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           if(v=='edit'&&_canWrite){if(table=='devices')_editDevice(r);else _editGeneric(table,_fieldsFor(table),r);}
           if(v=='delete'&&_canWrite){if(table=='devices')_deleteDevice(r);else _deleteGeneric(table,r);}
           if(v=='attach'&&table=='devices'&&_canWrite){
-            try{final added=await _attachments.addFiles(entityType:'device',entityId:r['id'].toString());_msg('تمت إضافة ${added.length} مرفق.');}
+            try{final added=await _attachments.addFiles(entityType:'device',entityId:r['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);_msg('تمت إضافة ${added.length} مرفق.');}
             catch(e){_msg('تعذرت إضافة المرفق: $e');}
           }
           if((v=='approve'||v=='reject')&&table=='pending_requests'){
@@ -1621,7 +1621,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                       icon:const Icon(Icons.delete_outline),
                       onPressed:()async{
                         try{
-                          await _attachments.delete(a.id);
+                          await _attachments.delete(a.id,actorId:widget.user.id,actorUsername:widget.user.username);
                           if(ctx.mounted)Navigator.pop(ctx);
                           _msg('تم حذف المرفق.');
                         }catch(error){_msg('تعذر حذف المرفق: $error');}
