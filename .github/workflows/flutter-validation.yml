@@ -37,8 +37,8 @@ jobs:
         with:
           channel: stable
           flutter-version: 3.50.3
-          cache: false
-          pub-cache: false
+          cache: true
+          pub-cache: true
 
       - name: Verify Flutter SDK
         timeout-minutes: 2
