@@ -9,46 +9,72 @@ class LocalNetworkService {
   final LocalDatabase _database;
   static const _uuid = Uuid();
 
-  Future<void> _requireOperator(
+  Future<void> _requireActiveUser(
     Transaction txn, {
     required String actorId,
     required String username,
   }) async {
     final users = await txn.query(
       'app_users',
-      columns: ['username', 'role'],
+      columns: ['username'],
       where: 'id = ? AND is_active = 1',
       whereArgs: [actorId],
       limit: 1,
     );
-    if (users.isEmpty || users.first['username'] != username ||
-        !{'director', 'technician'}.contains(users.first['role'])) {
+    if (users.isEmpty || users.first['username'] != username) {
+      throw StateError('الحساب غير نشط أو لا يطابق المستخدم المسجل.');
+    }
+  }
+
+  Future<void> _requireOperator(
+    Transaction txn, {
+    required String actorId,
+    required String username,
+  }) async {
+    await _requireActiveUser(txn, actorId: actorId, username: username);
+    final users = await txn.query(
+      'app_users',
+      columns: ['role'],
+      where: 'id = ? AND is_active = 1',
+      whereArgs: [actorId],
+      limit: 1,
+    );
+    if (users.isEmpty || !{'director', 'technician'}.contains(users.first['role'])) {
       throw StateError('هذه العملية تتطلب حساب مدير أو فني نشط.');
     }
   }
 
-  Future<List<Map<String,Object?>>> switches() async {
+  Future<List<Map<String,Object?>>> switches({required String actorId, required String username}) async {
     final db=await _database.database;
-    return db.query('network_switches',orderBy:'switch_number COLLATE NOCASE');
+    return db.transaction((txn) async {
+      await _requireActiveUser(txn, actorId: actorId, username: username);
+      return txn.query('network_switches',orderBy:'switch_number COLLATE NOCASE');
+    });
   }
-  Future<List<Map<String,Object?>>> assignments() async {
+  Future<List<Map<String,Object?>>> assignments({required String actorId, required String username}) async {
     final db=await _database.database;
-    return db.rawQuery('''
-      SELECT p.id,p.switch_id,p.port_number,p.device_id,s.switch_number,s.name AS switch_name,
-             d.name AS device_name,d.asset_number
-      FROM network_switch_ports p
-      JOIN network_switches s ON s.id=p.switch_id
-      LEFT JOIN devices d ON d.id=p.device_id
-      ORDER BY s.switch_number,p.port_number
-    ''');
+    return db.transaction((txn) async {
+      await _requireActiveUser(txn, actorId: actorId, username: username);
+      return txn.rawQuery('''
+        SELECT p.id,p.switch_id,p.port_number,p.device_id,s.switch_number,s.name AS switch_name,
+               d.name AS device_name,d.asset_number
+        FROM network_switch_ports p
+        JOIN network_switches s ON s.id=p.switch_id
+        LEFT JOIN devices d ON d.id=p.device_id
+        ORDER BY s.switch_number,p.port_number
+      ''');
+    });
   }
-  Future<List<Map<String,Object?>>> unassignedDevices() async {
+  Future<List<Map<String,Object?>>> unassignedDevices({required String actorId, required String username}) async {
     final db=await _database.database;
-    return db.rawQuery('''
-      SELECT d.id,d.name,d.asset_number FROM devices d
-      LEFT JOIN network_switch_ports p ON p.device_id=d.id
-      WHERE p.id IS NULL ORDER BY d.name
-    ''');
+    return db.transaction((txn) async {
+      await _requireActiveUser(txn, actorId: actorId, username: username);
+      return txn.rawQuery('''
+        SELECT d.id,d.name,d.asset_number FROM devices d
+        LEFT JOIN network_switch_ports p ON p.device_id=d.id
+        WHERE p.id IS NULL ORDER BY d.name
+      ''');
+    });
   }
   /// Creates the physical port register for a switch without requiring
   /// devices to exist or be assigned yet. Existing ports are preserved.
