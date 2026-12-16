@@ -245,14 +245,15 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
     if(!mounted)return;
     showDialog(context:context,builder:(ctx)=>AlertDialog(title:Text('محضر '+doc['document_number'].toString()),content:SizedBox(width:620,child:SingleChildScrollView(child:SelectableText(b.toString(),textDirection:TextDirection.rtl))),actions:[
       TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق')),
-      FilledButton.icon(onPressed:()=>_exportPrintable(doc,rows),icon:const Icon(Icons.print),label:const Text('حفظ نسخة للطباعة')),
+      FilledButton.icon(onPressed:()=>_exportPrintable(doc,rows,accessoryRows),icon:const Icon(Icons.print),label:const Text('حفظ نسخة للطباعة')),
     ]));
   }
 
-  Future<void> _exportPrintable(Map<String,Object?> doc,List<Map<String,Object?>> rows) async {
+  Future<void> _exportPrintable(Map<String,Object?> doc,List<Map<String,Object?>> rows,List<Map<String,Object?>> accessoryRows) async {
     final html=buildCustodyPrintableHtml(
       document:doc,
       items:rows,
+      accessories:accessoryRows,
       documentTypeLabel:_type(doc['document_type']?.toString()),
     );
     try{
