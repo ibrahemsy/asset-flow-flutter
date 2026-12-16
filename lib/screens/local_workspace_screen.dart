@@ -907,6 +907,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
 
   Future<void> _showEmployeeDetails(Map<String,Object?> employee) async {
     final fullName=employee['full_name']?.toString()??'';
+    final departmentMovements=await _departments.employeeHistory(employee['id'].toString());
     final assigned=_devices.where((device)=>
       device['assigned_employee']?.toString().trim()==fullName.trim()).toList();
     final employeeMovements=_moves.where((movement) {
@@ -969,6 +970,17 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             OutlinedButton.icon(onPressed:()=>_transferEmployeeDepartment(employee),icon:const Icon(Icons.swap_horiz),label:const Text('نقل إلى قسم آخر')),
             OutlinedButton.icon(onPressed:_manageDepartments,icon:const Icon(Icons.domain_add),label:const Text('إدارة الأقسام')),
           ])),
+          const Divider(),
+          Text('سجل الانتقال بين الأقسام (${departmentMovements.length})',style:Theme.of(context).textTheme.titleMedium),
+          if(departmentMovements.isEmpty)
+            const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد حركات نقل بين الأقسام مسجلة.')),
+          for(final movement in departmentMovements)
+            ListTile(
+              leading:const Icon(Icons.account_tree_outlined),
+              title:Text('${value(movement['from_department'])} ← ${value(movement['to_department'])}'),
+              subtitle:Text('تاريخ النفاذ: ${value(movement['effective_date'])} • السبب: ${value(movement['reason'])} • المنفذ: ${value(movement['actor_username'])}'),
+              isThreeLine:true,
+            ),
           const Divider(),
           Text('الأجهزة المسجلة بعهدته (${assigned.length})',style:Theme.of(context).textTheme.titleMedium),
           if(assigned.isEmpty) const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد أجهزة مسجلة بعهدة هذا الموظف.')),
