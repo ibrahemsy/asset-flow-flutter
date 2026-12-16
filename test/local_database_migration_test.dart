@@ -3,6 +3,24 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:asset_flow_flutter/services/local_database.dart';
+import 'package:asset_flow_flutter/services/local_database_key_store.dart';
+
+class _MemorySecureStore implements SecureKeyValueStore {
+  final values = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    values.remove(key);
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -157,4 +175,24 @@ void main() {
       'ok',
     );
   });
+
+  test('encrypted local database uses the current schema version 14', () async {
+    activeDatabase = LocalDatabase.forTesting(
+      databasePath,
+      enableEncryption: true,
+      keyStore: LocalDatabaseKeyStore(storage: _MemorySecureStore()),
+    );
+
+    final encrypted = await activeDatabase.database;
+    final version = await encrypted.rawQuery('PRAGMA user_version');
+    expect(version.single.values.single, 14);
+
+    final deviceColumns = await encrypted.rawQuery('PRAGMA table_info(devices)');
+    expect(
+      deviceColumns.map((row) => row['name']),
+      contains('assigned_employee_id'),
+    );
+    expect(await encrypted.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+  });
+
 }
