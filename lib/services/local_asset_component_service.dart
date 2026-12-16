@@ -73,7 +73,7 @@ class LocalAssetComponentService {
         'manufacturer': manufacturer?.trim(), 'model': model?.trim(),
         'serial_number': serialNumber?.trim(), 'part_number': partNumber?.trim(),
         'specifications_json': jsonEncode(specifications), 'condition': 'سليم',
-        'status': 'in_stock', 'installed_at': now, 'removed_at': null,
+        'status': 'in_stock', 'installed_at': null, 'removed_at': null,
         'created_at': now, 'updated_at': now,
       });
       await _movement(txn, id: id, number: number, deviceId: deviceId,
@@ -176,7 +176,7 @@ class LocalAssetComponentService {
       await txn.update('device_components', {
         'status': next, if (condition != null) 'condition': condition,
         'installed_at': type == 'install' ? now : component['installed_at'],
-        'removed_at': type == 'remove' ? now : component['removed_at'],
+        'removed_at': type == 'remove' ? now : type == 'install' ? null : component['removed_at'],
         'updated_at': now,
       }, where: 'id = ?', whereArgs: [componentId]);
       final number = _number();
