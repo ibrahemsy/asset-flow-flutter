@@ -242,7 +242,6 @@ class LocalCustodyService {
   }
   void _requireAssigned(Map<String,Object?> d,String employee,String employeeId) {
     final assignedId=d['assigned_employee_id']?.toString();
-    final legacyName=(d['assigned_employee']?.toString()??'').trim();
     if(employee.trim().isEmpty || (assignedId!=null && assignedId!=employeeId) || assignedId==null) {
       throw StateError('الجهاز ${d['name']} ليس بعهدة الموظف $employee.');
     }
