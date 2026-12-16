@@ -23,7 +23,7 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
   Future<void> _load()async{
     setState(()=>_loading=true);
     try{
-      final v=await Future.wait([_repo.all('telecom_networks', actorId: widget.user.id, actorUsername: widget.user.username),_service.switches(),_service.assignments()]);
+      final v=await Future.wait([_repo.all('telecom_networks', actorId: widget.user.id, actorUsername: widget.user.username),_service.switches(actorId:widget.user.id,username:widget.user.username),_service.assignments(actorId:widget.user.id,username:widget.user.username)]);
       if(mounted)setState((){_networks=v[0];_switches=v[1];_assignments=v[2];});
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر إنشاء خريطة الشبكة: '+e.toString())));}
     finally{if(mounted)setState(()=>_loading=false);}
