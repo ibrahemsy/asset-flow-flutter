@@ -165,6 +165,23 @@ class LocalInventoryService {
     reason: reason,
   );
 
+  Future<String> returnSerials({
+    required String itemId,
+    required String warehouseId,
+    required List<String> serialNumbers,
+    required String actorId,
+    required String actorUsername,
+    String reason = 'إرجاع قطع مرقمة تسلسلياً إلى المستودع',
+  }) => _moveSerials(
+    movementType: 'return',
+    itemId: itemId,
+    destinationWarehouseId: warehouseId,
+    serialNumbers: serialNumbers,
+    actorId: actorId,
+    actorUsername: actorUsername,
+    reason: reason,
+  );
+
   Future<String> transferSerials({
     required String itemId,
     required String fromWarehouseId,
@@ -240,7 +257,12 @@ class LocalInventoryService {
       } else {
         if (existing.length != normalized.length) throw StateError('بعض الأرقام التسلسلية غير مسجلة في النظام.');
         for (final row in existing) {
-          if (row['item_id'] != itemId || row['warehouse_id'] != sourceWarehouseId || row['status'] != 'available') {
+          if (row['item_id'] != itemId) throw StateError('الرقم التسلسلي لا يتبع الصنف المحدد.');
+          if (movementType == 'return') {
+            if (row['warehouse_id'] != null || !{'issued', 'installed'}.contains(row['status'])) {
+              throw StateError('لا يمكن إرجاع قطعة ما لم تكن مصروفة أو مركبة خارج المستودع.');
+            }
+          } else if (row['warehouse_id'] != sourceWarehouseId || row['status'] != 'available') {
             throw StateError('كل الأرقام المحددة يجب أن تكون متاحة في المستودع المصدر للصنف نفسه.');
           }
         }
@@ -300,6 +322,15 @@ class LocalInventoryService {
             'last_movement_number': number,
             'updated_at': now,
           }, where: 'item_id = ? AND serial_number = ?', whereArgs: [itemId, serial]);
+        } else if (movementType == 'return') {
+          await txn.update('stock_item_serials', {
+            'warehouse_id': destinationWarehouseId,
+            'status': 'available',
+            'assigned_device_id': null,
+            'assigned_employee': null,
+            'last_movement_number': number,
+            'updated_at': now,
+          }, where: 'item_id = ? AND serial_number = ?', whereArgs: [itemId, serial]);
         } else {
           await txn.update('stock_item_serials', {
             'warehouse_id': null,
@@ -311,7 +342,7 @@ class LocalInventoryService {
           }, where: 'item_id = ? AND serial_number = ?', whereArgs: [itemId, serial]);
         }
       }
-      final stockType = movementType == 'transfer' ? 'transfer_out' : movementType;
+      final stockType = movementType == 'transfer' ? 'transfer_out' : movementType == 'return' ? 'receipt' : movementType;
       await txn.insert('stock_movements', {
         'id': _uuid.v4(),
         'movement_number': number,
@@ -324,7 +355,7 @@ class LocalInventoryService {
         'reason': reason.trim(),
         'actor_id': actorId,
         'actor_username': actorUsername,
-        'data_json': jsonEncode({'item_name': items.first['name'], 'serial_numbers': normalized}),
+        'data_json': jsonEncode({'item_name': items.first['name'], 'serial_numbers': normalized, 'serial_operation': movementType}),
         'created_at': now,
       });
       if (movementType == 'transfer') {
