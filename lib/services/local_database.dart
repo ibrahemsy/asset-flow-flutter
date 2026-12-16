@@ -90,7 +90,7 @@ class LocalDatabase {
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
-        schemaVersion: 7,
+        schemaVersion: 8,
       );
       return coordinator.open(filePath);
     }
@@ -98,7 +98,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
-        version: 7,
+        version: 8,
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
@@ -317,7 +317,8 @@ class LocalDatabase {
     await db.execute('CREATE INDEX pending_status_date_idx ON pending_requests(status, created_at)');
     await db.execute('CREATE INDEX audit_created_at_idx ON audit_logs(created_at)');
     await _createCustodySchema(db);
-    await db.execute('PRAGMA user_version = 4');
+    await _createInventorySchema(db);
+    await db.execute('PRAGMA user_version = 8');
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -382,7 +383,80 @@ class LocalDatabase {
         )
       ''');
     }
+    if (oldVersion < 8) await _createInventorySchema(db);
     await db.execute('PRAGMA user_version = $newVersion');
+  }
+
+  Future<void> _createInventorySchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE warehouses (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        name TEXT NOT NULL,
+        warehouse_type TEXT NOT NULL DEFAULT 'general',
+        location TEXT,
+        manager_name TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE stock_items (
+        id TEXT PRIMARY KEY,
+        item_code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        unit TEXT NOT NULL DEFAULT 'قطعة',
+        manufacturer TEXT,
+        model TEXT,
+        track_serial INTEGER NOT NULL DEFAULT 0 CHECK (track_serial IN (0,1)),
+        minimum_quantity REAL NOT NULL DEFAULT 0 CHECK (minimum_quantity >= 0),
+        compatibility_json TEXT NOT NULL DEFAULT '[]',
+        data_json TEXT NOT NULL DEFAULT '{}',
+        is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE stock_balances (
+        id TEXT PRIMARY KEY,
+        warehouse_id TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        quantity REAL NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+        reserved_quantity REAL NOT NULL DEFAULT 0 CHECK (reserved_quantity >= 0 AND reserved_quantity <= quantity),
+        updated_at TEXT NOT NULL,
+        UNIQUE(warehouse_id, item_id),
+        FOREIGN KEY(warehouse_id) REFERENCES warehouses(id) ON DELETE RESTRICT,
+        FOREIGN KEY(item_id) REFERENCES stock_items(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE stock_movements (
+        id TEXT PRIMARY KEY,
+        movement_number TEXT NOT NULL UNIQUE,
+        movement_type TEXT NOT NULL CHECK (movement_type IN ('receipt','issue','transfer_out','transfer_in','adjustment_in','adjustment_out')),
+        item_id TEXT NOT NULL,
+        source_warehouse_id TEXT,
+        destination_warehouse_id TEXT,
+        quantity REAL NOT NULL CHECK (quantity > 0),
+        reference_number TEXT,
+        reason TEXT,
+        actor_id TEXT,
+        actor_username TEXT NOT NULL,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(item_id) REFERENCES stock_items(id) ON DELETE RESTRICT,
+        FOREIGN KEY(source_warehouse_id) REFERENCES warehouses(id) ON DELETE RESTRICT,
+        FOREIGN KEY(destination_warehouse_id) REFERENCES warehouses(id) ON DELETE RESTRICT,
+        FOREIGN KEY(actor_id) REFERENCES app_users(id) ON DELETE SET NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX stock_balances_item_idx ON stock_balances(item_id)');
+    await db.execute('CREATE INDEX stock_movements_item_date_idx ON stock_movements(item_id, created_at)');
+    await db.execute('CREATE INDEX stock_movements_warehouse_date_idx ON stock_movements(source_warehouse_id, destination_warehouse_id, created_at)');
   }
 
   Future<void> _createCustodySchema(Database db) async {
