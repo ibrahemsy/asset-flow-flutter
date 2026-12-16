@@ -25,6 +25,70 @@ void main() {
     }
   });
 
+  test('backup password recovers administrator access without deleting local data', () async {
+    final admin = await auth.createFirstAdministrator(
+      username: 'recover.admin',
+      displayName: 'Recovery Administrator',
+      password: 'Primary-Password-123',
+      backupPassword: 'Unique-Backup-Password-2026',
+    );
+    final db = await database.database;
+    await db.insert('devices', {
+      'id': 'device-preserve-1',
+      'name': 'Preserved Laptop',
+      'data_json': '{}',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+
+    await expectLater(
+      auth.recoverAdministratorPassword(
+        username: admin.username,
+        backupPassword: 'Wrong-Backup-Password-2026',
+        newPassword: 'New-Primary-Password-456',
+      ),
+      throwsA(isA<StateError>()),
+    );
+    final recovered = await auth.recoverAdministratorPassword(
+      username: admin.username,
+      backupPassword: 'Unique-Backup-Password-2026',
+      newPassword: 'New-Primary-Password-456',
+    );
+
+    expect(recovered.id, admin.id);
+    expect(await auth.signIn(admin.username, 'Primary-Password-123'), isNull);
+    expect(await auth.signIn(admin.username, 'New-Primary-Password-456'), isNotNull);
+    final preserved = await db.query('devices', where: 'id = ?', whereArgs: ['device-preserve-1']);
+    expect(preserved, hasLength(1));
+    final audit = await db.query('audit_logs',
+        where: 'action = ? AND entity_id = ?',
+        whereArgs: ['recover_administrator_password', admin.id]);
+    expect(audit, hasLength(1));
+  });
+
+  test('backup password is stored as a salted hash and must differ from login password', () async {
+    final admin = await auth.createFirstAdministrator(
+      username: 'backup.secure',
+      displayName: 'Backup Secure',
+      password: 'Primary-Password-123',
+      backupPassword: 'Distinct-Backup-Password-2026',
+    );
+    expect(await auth.hasBackupPassword(admin.id), isTrue);
+    final rows = await (await database.database).query('local_password_recovery',
+        where: 'user_id = ?', whereArgs: [admin.id]);
+    expect(rows.single['password_hash'], isNot('Distinct-Backup-Password-2026'));
+    expect(rows.single['password_salt'], isNot('Distinct-Backup-Password-2026'));
+    await expectLater(
+      auth.createFirstAdministrator(
+        username: 'not.used',
+        displayName: 'Not Used',
+        password: 'Primary-Password-123',
+        backupPassword: 'Primary-Password-123',
+      ),
+      throwsA(isA<ArgumentError>()),
+    );
+  });
+
   test('first administrator can be created only once', () async {
     expect(await auth.hasAnyUser(), isFalse);
     final admin = await auth.createFirstAdministrator(
