@@ -426,7 +426,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     final result = await showDialog<Map<String, String>>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => AlertDialog(
-        title: Text(operation == 'receipt' ? 'استلام قطع بأرقامها التسلسلية' : operation == 'issue' ? 'صرف قطع بأرقامها التسلسلية' : 'تحويل قطع بأرقامها التسلسلية'),
+        title: Text(operation == 'receipt' ? 'استلام قطع بأرقامها التسلسلية' : operation == 'issue' ? 'صرف قطع بأرقامها التسلسلية' : operation == 'return' ? 'إرجاع قطع بأرقامها التسلسلية' : 'تحويل قطع بأرقامها التسلسلية'),
         content: SizedBox(
           width: 480,
           child: Form(
@@ -447,7 +447,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
                 DropdownButtonFormField<String>(
                   value: warehouseId,
                   isExpanded: true,
-                  decoration: InputDecoration(labelText: operation == 'receipt' ? 'المستودع المستلم' : 'المستودع المصدر'),
+                  decoration: InputDecoration(labelText: operation == 'issue' ? 'المستودع المصدر' : 'المستودع المستلم'),
                   items: _warehouses.map((row) => DropdownMenuItem(
                     value: row['id'].toString(),
                     child: Text(row['name'].toString(), overflow: TextOverflow.ellipsis),
@@ -528,6 +528,12 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
           serialNumbers: serialNumbers, actorId: widget.user.id,
           actorUsername: widget.user.username, employeeName: employeeName.isEmpty ? null : employeeName,
           reason: reasonText,
+        );
+      } else if (operation == 'return') {
+        await _service.returnSerials(
+          itemId: result['item']!, warehouseId: result['warehouse']!,
+          serialNumbers: serialNumbers, actorId: widget.user.id,
+          actorUsername: widget.user.username, reason: reasonText,
         );
       } else {
         if (result['warehouse'] == result['toWarehouse']) {
@@ -626,6 +632,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
               FilledButton.icon(onPressed: _busy ? null : () => _serialMovement('receipt'), icon: const Icon(Icons.move_to_inbox), label: const Text('استلام أرقام')),
               OutlinedButton.icon(onPressed: _busy ? null : () => _serialMovement('issue'), icon: const Icon(Icons.outbox), label: const Text('صرف أرقام')),
               OutlinedButton.icon(onPressed: _busy ? null : () => _serialMovement('transfer'), icon: const Icon(Icons.swap_horiz), label: const Text('تحويل أرقام')),
+              OutlinedButton.icon(onPressed: _busy ? null : () => _serialMovement('return'), icon: const Icon(Icons.assignment_return), label: const Text('إرجاع أرقام')),
             ],
             if (_canWrite && _section == 2) ...[
               FilledButton.icon(onPressed: _busy ? null : () => _movement(receipt: true), icon: const Icon(Icons.move_to_inbox), label: const Text('استلام')),
