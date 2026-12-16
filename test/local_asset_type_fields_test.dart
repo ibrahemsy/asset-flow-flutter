@@ -12,6 +12,17 @@ void main() {
       expect(assetFieldsForType('جهاز علمي / قياس'), containsAll(['measurement_accuracy', 'calibration_due']));
     });
 
+    test('detail cards show only common and selected-type fields', () {
+      final computer = visibleAssetMetadataKeysForType('حاسوب');
+      expect(computer, containsAll(['asset_type', 'manufacturer', 'processor', 'ram']));
+      expect(computer, isNot(contains('keyboard_manufacturer')));
+      expect(computer, isNot(contains('mouse_model')));
+      expect(computer, isNot(contains('accessories')));
+
+      final other = visibleAssetMetadataKeysForType('جهاز آخر');
+      expect(other, contains('asset_type_other'));
+    });
+
     test('numeric metadata fields are identified for numeric keyboards and validation', () {
       expect(isNumericAssetMetadataField('cpu_cores'), isTrue);
       expect(isNumericAssetMetadataField('switch_ports'), isTrue);
