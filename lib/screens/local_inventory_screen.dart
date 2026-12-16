@@ -82,8 +82,12 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     }
   }
 
-  Future<Map<String, String>?> _formDialog(String title, List<({String key, String label, bool required})> fields, {bool includeSerialTracking = false}) async {
+  Future<Map<String, String>?> _formDialog(String title, List<({String key, String label, bool required})> fields, {bool includeSerialTracking = false, Map<String, List<String>> choices = const {}}) async {
     bool trackSerial = false;
+    final selectedChoices = <String, String>{
+      for (final entry in choices.entries)
+        if (entry.value.isNotEmpty) entry.key: entry.value.first,
+    };
     final controllers = <String, TextEditingController>{
       for (final field in fields) field.key: TextEditingController(),
     };
@@ -101,11 +105,34 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   for (final field in fields) ...[
-                    TextFormField(
-                      controller: controllers[field.key],
-                      decoration: InputDecoration(labelText: field.label, border: const OutlineInputBorder()),
-                      validator: (v) => field.required && (v == null || v.trim().isEmpty) ? 'هذا الحقل مطلوب' : null,
-                    ),
+                    if (choices.containsKey(field.key))
+                      StatefulBuilder(builder: (ctx, refresh) => DropdownButtonFormField<String>(
+                        initialValue: selectedChoices[field.key],
+                        isExpanded: true,
+                        decoration: InputDecoration(labelText: field.label, border: const OutlineInputBorder()),
+                        items: choices[field.key]!.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
+                        onChanged: (value) => refresh(() {
+                          if (value == null) return;
+                          selectedChoices[field.key] = value;
+                          controllers[field.key]!.text = value;
+                        }),
+                        validator: (value) => field.required && (value == null || value.isEmpty) ? 'اختر قيمة لهذا الحقل' : null,
+                      ))
+                    else
+                      TextFormField(
+                        controller: controllers[field.key],
+                        keyboardType: field.key == 'minimum' ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+                        textInputAction: TextInputAction.next,
+                        decoration: InputDecoration(labelText: field.label, border: const OutlineInputBorder()),
+                        validator: (v) {
+                          if (field.required && (v == null || v.trim().isEmpty)) return 'هذا الحقل مطلوب';
+                          if (field.key == 'minimum' && v != null && v.trim().isNotEmpty) {
+                            final number = double.tryParse(v.trim());
+                            if (number == null || !number.isFinite || number < 0) return 'أدخل رقماً صحيحاً يساوي صفراً أو أكبر';
+                          }
+                          return null;
+                        },
+                      ),
                     const SizedBox(height: 10),
                   ],
                   if (includeSerialTracking)
@@ -146,10 +173,12 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     final form = await _formDialog('إضافة مستودع', [
       (key: 'code', label: 'رمز المستودع', required: true),
       (key: 'name', label: 'اسم المستودع', required: true),
-      (key: 'type', label: 'النوع: رئيسي / فرعي / صيانة / تالف / عزل / إخراج', required: true),
+      (key: 'type', label: 'نوع المستودع', required: true),
       (key: 'location', label: 'الموقع', required: false),
       (key: 'manager', label: 'مسؤول المستودع', required: false),
-    ]);
+    ], choices: const {
+      'type': ['رئيسي', 'فرعي', 'صيانة', 'تالف', 'عزل', 'إخراج'],
+    });
     if (form == null) return;
     await _run(() => _service.saveWarehouse(
       id: _uuid.v4(), code: form['code']!, name: form['name']!,
@@ -162,12 +191,15 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     final form = await _formDialog('إضافة صنف أو قطعة', [
       (key: 'code', label: 'رمز الصنف', required: true),
       (key: 'name', label: 'الاسم (مثال: تونر HP 85A أو RAM DDR4)', required: true),
-      (key: 'category', label: 'التصنيف (حبر / تونر / قطعة غيار / كابل...)', required: true),
-      (key: 'unit', label: 'وحدة القياس (قطعة / عبوة / متر...)', required: true),
+      (key: 'category', label: 'تصنيف الصنف', required: true),
+      (key: 'unit', label: 'وحدة القياس', required: true),
       (key: 'manufacturer', label: 'الشركة المصنعة', required: false),
       (key: 'model', label: 'الموديل أو رقم القطعة', required: false),
       (key: 'minimum', label: 'حد التنبيه الأدنى (رقم)', required: true),
-    ], includeSerialTracking: true);
+    ], includeSerialTracking: true, choices: const {
+      'category': ['مستهلكات', 'حبر', 'تونر', 'قطعة غيار', 'كابل', 'ملحقات', 'أدوات', 'أخرى'],
+      'unit': ['قطعة', 'عبوة', 'علبة', 'متر', 'لتر', 'كيلوغرام', 'مجموعة'],
+    });
     if (form == null) return;
     final minimum = double.tryParse(form['minimum']!);
     if (minimum == null || minimum < 0 || !minimum.isFinite) {
