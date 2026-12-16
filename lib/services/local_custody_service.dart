@@ -204,9 +204,12 @@ class LocalCustodyService {
   Future<void> _requireEmployee(Transaction txn,String fullName,{bool requireActive=false}) async {
     final normalized=fullName.trim();
     if(normalized.isEmpty) throw ArgumentError('اختر موظفاً من دليل الموظفين.');
-    final rows=await txn.query('employees',columns:['full_name','status'],
-      where:'full_name = ? COLLATE NOCASE',whereArgs:[normalized],limit:1);
+    final rows=await txn.query('employees',columns:['id','full_name','status'],
+      where:'full_name = ? COLLATE NOCASE',whereArgs:[normalized],limit:2);
     if(rows.isEmpty) throw StateError('الموظف غير مسجل في دليل الموظفين: $normalized');
+    if(rows.length > 1) {
+      throw StateError('يوجد أكثر من موظف بالاسم نفسه ($normalized). يجب تمييز الموظفين قبل تنفيذ حركة العهدة لتجنب إسنادها إلى الشخص الخطأ.');
+    }
     if(requireActive && rows.first['status']?.toString()!='active') {
       throw StateError('لا يمكن تسليم عهدة إلى موظف غير نشط: $normalized');
     }
