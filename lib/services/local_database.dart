@@ -211,6 +211,7 @@ class LocalDatabase {
         employee_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
         full_name TEXT NOT NULL,
         department TEXT,
+        department_id TEXT REFERENCES departments(id) ON DELETE RESTRICT,
         job_title TEXT,
         phone TEXT,
         email TEXT,
@@ -221,6 +222,7 @@ class LocalDatabase {
       )
     ''');
     await db.execute('CREATE INDEX employees_name_idx ON employees(full_name COLLATE NOCASE)');
+    await _createDepartmentTables(db);
 
     await db.execute('''
       CREATE TABLE telecom_networks (
@@ -320,7 +322,8 @@ class LocalDatabase {
     await _createInventorySchema(db);
     await _createFlexibleCatalogSchema(db);
     await _createAccessorySchema(db);
-    await db.execute('PRAGMA user_version = 11');
+    await _createDeviceComponentTables(db);
+    await db.execute('PRAGMA user_version = 12');
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -394,7 +397,32 @@ class LocalDatabase {
   }
 
 
+
   Future<void> _upgradeComponentsAndDepartments(Database db) async {
+    await _createDepartmentTables(db);
+    await db.execute('ALTER TABLE employees ADD COLUMN department_id TEXT REFERENCES departments(id) ON DELETE RESTRICT');
+    final existing = await db.query('employees', columns: ['department'], where: "department IS NOT NULL AND trim(department) <> ''");
+    for (final row in existing) {
+      final name = row['department'].toString().trim();
+      final found = await db.query('departments', columns: ['id'], where: 'name = ? COLLATE NOCASE', whereArgs: [name], limit: 1);
+      String departmentId;
+      if (found.isNotEmpty) {
+        departmentId = found.first['id'].toString();
+      } else {
+        departmentId = 'legacy-' + DateTime.now().microsecondsSinceEpoch.toString();
+        final now = DateTime.now().toUtc().toIso8601String();
+        await db.insert('departments', {
+          'id': departmentId, 'code': 'LEGACY-' + departmentId.substring(7),
+          'name': name, 'created_at': now, 'updated_at': now,
+        });
+      }
+      await db.update('employees', {'department_id': departmentId}, where: 'department = ? COLLATE NOCASE', whereArgs: [name]);
+    }
+    await db.execute('CREATE INDEX employee_department_history_idx ON employee_department_movements(employee_id, effective_date)');
+    await _createDeviceComponentTables(db);
+  }
+
+  Future<void> _createDepartmentTables(Database db) async {
     await db.execute('''
       CREATE TABLE departments (
         id TEXT PRIMARY KEY,
@@ -422,25 +450,9 @@ class LocalDatabase {
         FOREIGN KEY(actor_id) REFERENCES app_users(id) ON DELETE SET NULL
       )
     ''');
-    await db.execute('ALTER TABLE employees ADD COLUMN department_id TEXT REFERENCES departments(id) ON DELETE RESTRICT');
-    final existing = await db.query('employees', columns: ['department'], where: "department IS NOT NULL AND trim(department) <> ''");
-    for (final row in existing) {
-      final name = row['department'].toString().trim();
-      final found = await db.query('departments', columns: ['id'], where: 'name = ? COLLATE NOCASE', whereArgs: [name], limit: 1);
-      String departmentId;
-      if (found.isNotEmpty) {
-        departmentId = found.first['id'].toString();
-      } else {
-        departmentId = const Uuid().v4();
-        final now = DateTime.now().toUtc().toIso8601String();
-        await db.insert('departments', {
-          'id': departmentId, 'code': 'LEGACY-' + departmentId.substring(0, 8),
-          'name': name, 'created_at': now, 'updated_at': now,
-        });
-      }
-      await db.update('employees', {'department_id': departmentId}, where: 'department = ? COLLATE NOCASE', whereArgs: [name]);
-    }
-    await db.execute('CREATE INDEX employee_department_history_idx ON employee_department_movements(employee_id, effective_date)');
+  }
+
+  Future<void> _createDeviceComponentTables(Database db) async {
     await db.execute('''
       CREATE TABLE device_components (
         id TEXT PRIMARY KEY,
