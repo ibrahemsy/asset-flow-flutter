@@ -12,6 +12,12 @@ void main() {
       expect(assetFieldsForType('جهاز علمي / قياس'), containsAll(['measurement_accuracy', 'calibration_due']));
     });
 
+    test('numeric metadata fields are identified for numeric keyboards and validation', () {
+      expect(isNumericAssetMetadataField('cpu_cores'), isTrue);
+      expect(isNumericAssetMetadataField('switch_ports'), isTrue);
+      expect(isNumericAssetMetadataField('manufacturer'), isFalse);
+    });
+
     test('unknown types do not expose unrelated technical fields', () {
       expect(assetFieldsForType('أثاث'), isEmpty);
       expect(assetFieldsForType('نوع غير معروف'), isEmpty);
@@ -30,6 +36,7 @@ void main() {
 
       expect(migrated['asset_type'], 'طابعة');
       expect(migrated['manufacturer'], 'Vendor');
+      expect(migrated['asset_type_other'], isNull);
       expect(migrated['printer_type'], 'Laser');
       expect(migrated['printer_ink_system'], 'Toner');
       expect(migrated, isNot(contains('processor')));
