@@ -132,7 +132,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   Future<void> _manageAccessories() async {
     if (!_canOperate) { _message('إدارة الملحقات تتطلب صلاحية مدير أو فني.'); return; }
     late final List<Map<String,Object?>> all, devices;
-    try { all=await _accessoryService.accessories(); devices=await _service.devices(actorId:widget.user.id,actorUsername:widget.user.username); }
+    try { all=await _accessoryService.accessories(actorId:widget.user.id,actorUsername:widget.user.username); devices=await _service.devices(actorId:widget.user.id,actorUsername:widget.user.username); }
     catch(e) { _message('تعذر تحميل الملحقات: '+e.toString()); return; }
     if(!mounted)return;
     var operation='attach';
