@@ -22,7 +22,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   void initState(){super.initState();_reload();}
   Future<void> _reload() async {
     setState(()=>_loading=true);
-    try{final rows=await _service.documents();if(mounted)setState(()=>_documents=rows);}
+    try{final rows=await _service.documents(actorId:widget.user.id,actorUsername:widget.user.username);if(mounted)setState(()=>_documents=rows);}
     catch(e){_message('تعذر تحميل محاضر العهدة: '+e.toString());}
     finally{if(mounted)setState(()=>_loading=false);}
   }
@@ -32,7 +32,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   Future<void> _newOperation(String type) async {
     if (!_canOperate) { _message('هذه العملية تتطلب صلاحية مدير أو فني.'); return; }
     late final List<Map<String,Object?>> all, employees;
-    try{all=await _service.devices();employees=await _service.employees();}catch(e){_message('تعذر تحميل قوائم الأجهزة والموظفين: '+e.toString());return;}
+    try{all=await _service.devices(actorId:widget.user.id,actorUsername:widget.user.username);employees=await _service.employees(actorId:widget.user.id,actorUsername:widget.user.username);}catch(e){_message('تعذر تحميل قوائم الأجهزة والموظفين: '+e.toString());return;}
     if(!mounted)return;
     final accessories=TextEditingController(),notes=TextEditingController();
     final accessoryByDevice=<String,TextEditingController>{};
@@ -220,8 +220,8 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   Future<void> _viewDocument(Map<String,Object?> doc) async {
     late final List<Map<String,Object?>> rows, accessoryRows;
     try{
-      rows=await _service.documentItems(doc['id'].toString());
-      accessoryRows=await _service.documentAccessories(doc['id'].toString());
+      rows=await _service.documentItems(doc['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);
+      accessoryRows=await _service.documentAccessories(doc['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);
     }catch(e){_message('تعذر فتح المحضر: '+e.toString());return;}
     if(!mounted)return;
     final b=StringBuffer()
