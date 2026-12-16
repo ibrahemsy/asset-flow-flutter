@@ -108,9 +108,47 @@ void main() {
     expect(rows.singleWhere((r)=>r['id']=='ssd-new')['status'],'in_stock');
   });
 
+  test('creating departments requires an active director and writes audit history', () async {
+    final technician = await LocalAuthService(database: database).createUser(
+      username: 'parts.tech',
+      displayName: 'فني',
+      password: 'PartsTech123!',
+      role: 'technician',
+      actingAdministratorId: admin.id,
+    );
+
+    await expectLater(
+      departments.createDepartment(
+        id: 'dept-denied',
+        code: 'DENIED',
+        name: 'قسم غير مصرح',
+        actorId: technician.id,
+        actorUsername: technician.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    await departments.createDepartment(
+      id: 'dept-authorized',
+      code: 'AUTHORIZED',
+      name: 'قسم مصرح',
+      actorId: admin.id,
+      actorUsername: admin.username,
+    );
+    final db = await database.database;
+    expect(
+      await db.query('departments', where: 'id = ?', whereArgs: ['dept-denied']),
+      isEmpty,
+    );
+    expect(
+      await db.query('audit_logs', where: 'action = ? AND entity_id = ?',
+        whereArgs: ['create_department', 'dept-authorized']),
+      hasLength(1),
+    );
+  });
+
   test('employee department transfer updates current department and preserves history', () async {
-    await departments.createDepartment(id:'dept-a',code:'A',name:'الدعم');
-    await departments.createDepartment(id:'dept-b',code:'B',name:'الشبكات');
+    await departments.createDepartment(id:'dept-a',code:'A',name:'الدعم',actorId:admin.id,actorUsername:admin.username);
+    await departments.createDepartment(id:'dept-b',code:'B',name:'الشبكات',actorId:admin.id,actorUsername:admin.username);
     final db=await database.database;
     await db.update('employees',{'department_id':'dept-a'},where:'id = ?',whereArgs:['emp-1']);
     final movement=await departments.transferEmployee(
