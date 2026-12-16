@@ -21,7 +21,7 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
   Future<void> load() async {
     setState(() => loading = true);
     try {
-      devices = await repo.all('devices');
+      devices = await repo.all('devices', actorId: widget.user.id, actorUsername: widget.user.username);
       if (deviceId == null && devices.isNotEmpty) deviceId = devices.first['id'].toString();
       parts = await service.components(deviceId: deviceId, actorId: widget.user.id, actorUsername: widget.user.username);
     } catch (e) { message('تعذر التحميل: $e'); }
