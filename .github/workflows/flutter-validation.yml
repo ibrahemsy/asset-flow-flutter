@@ -4,7 +4,7 @@ on:
   push:
     branches: [feature/local-only-sqlite, feature/local-sqlite-encryption-integration, fix/employee-linked-custody-and-asset-metadata, fix/employees-updated-at-sqlite, fix/sidebar-scroll-navigation, fix/fresh-start-windows-reset]
   pull_request:
-    branches: [main]
+    branches: [main, fix/sidebar-scroll-navigation]
   workflow_dispatch:
 
 concurrency:
