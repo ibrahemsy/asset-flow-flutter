@@ -379,6 +379,91 @@ void main() {
     expect(await inventory.serials(itemId: 'serial-ram'), hasLength(1));
   });
 
+  test('viewer cannot perform serial stock operations', () async {
+    final viewer = await LocalAuthService(database: database).createUser(
+      username: 'inventory.viewer',
+      displayName: 'مشاهد المخزون',
+      password: 'ViewerPass123!',
+      role: 'viewer',
+      actingAdministratorId: director.id,
+    );
+    await inventory.saveItem(
+      id: 'viewer-serial-item',
+      code: 'VIEWER-SERIAL',
+      name: 'قطعة تسلسلية للمشاهدة',
+      category: 'اختبار',
+      unit: 'قطعة',
+      trackSerial: true,
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    await expectLater(
+      inventory.receiveSerials(
+        itemId: 'viewer-serial-item',
+        warehouseId: 'main',
+        serialNumbers: ['VIEWER-001'],
+        actorId: viewer.id,
+        actorUsername: viewer.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(await inventory.serials(itemId: 'viewer-serial-item'), isEmpty);
+    expect(await inventory.balances(warehouseId: 'main'), isEmpty);
+  });
+
+  test('serial tracking cannot be enabled over unnumbered legacy stock or disabled after registration', () async {
+    await inventory.receive(
+      itemId: 'ram-ddr4-16',
+      warehouseId: 'main',
+      quantity: 2,
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    await expectLater(
+      inventory.saveItem(
+        id: 'ram-ddr4-16',
+        code: 'RAM-DDR4-16',
+        name: 'ذاكرة RAM DDR4 16GB',
+        category: 'قطع حاسوب',
+        unit: 'قطعة',
+        trackSerial: true,
+        actorId: director.id,
+        actorUsername: director.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    await inventory.saveItem(
+      id: 'serial-lock',
+      code: 'SERIAL-LOCK',
+      name: 'قطعة تتبع محمي',
+      category: 'اختبار',
+      unit: 'قطعة',
+      trackSerial: true,
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    await inventory.receiveSerials(
+      itemId: 'serial-lock',
+      warehouseId: 'main',
+      serialNumbers: ['LOCK-001'],
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    await expectLater(
+      inventory.saveItem(
+        id: 'serial-lock',
+        code: 'SERIAL-LOCK',
+        name: 'قطعة تتبع محمي',
+        category: 'اختبار',
+        unit: 'قطعة',
+        trackSerial: false,
+        actorId: director.id,
+        actorUsername: director.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+  });
+
   test('printer cartridge compatibility is explicit and enforced at issue time', () async {
     final db = await database.database;
     final now = DateTime.now().toUtc().toIso8601String();
