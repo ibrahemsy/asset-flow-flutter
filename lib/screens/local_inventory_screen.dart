@@ -419,6 +419,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     String itemId = trackedItems.first['id'].toString();
     String warehouseId = _warehouses.first['id'].toString();
     String toWarehouseId = _warehouses.length > 1 ? _warehouses[1]['id'].toString() : warehouseId;
+    String? deviceId;
     final serials = TextEditingController();
     final employee = TextEditingController();
     final reason = TextEditingController(text: operation == 'receipt' ? 'استلام قطع جديدة' : operation == 'issue' ? 'صرف قطع' : 'تحويل بين المستودعات');
@@ -483,6 +484,20 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
                 ),
                 if (operation == 'issue') ...[
                   const SizedBox(height: 10),
+                  DropdownButtonFormField<String?>(
+                    value: deviceId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'ربط القطعة بجهاز (اختياري)'),
+                    items: [
+                      const DropdownMenuItem<String?>(value: null, child: Text('صرف دون ربط بجهاز')),
+                      ..._devices.map((row) => DropdownMenuItem<String?>(
+                        value: row['id'].toString(),
+                        child: Text('${row['asset_number'] ?? row['name'] ?? row['id']}', overflow: TextOverflow.ellipsis),
+                      )),
+                    ],
+                    onChanged: (value) => refresh(() => deviceId = value),
+                  ),
+                  const SizedBox(height: 10),
                   TextField(controller: employee, decoration: const InputDecoration(labelText: 'اسم الموظف المستلم (اختياري)')),
                 ],
                 const SizedBox(height: 10),
@@ -501,6 +516,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
               'toWarehouse': toWarehouseId,
               'serials': serials.text,
               'employee': employee.text,
+              'device': deviceId ?? '',
               'reason': reason.text,
             });
           }, child: const Text('تنفيذ')),
@@ -527,6 +543,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
           itemId: result['item']!, warehouseId: result['warehouse']!,
           serialNumbers: serialNumbers, actorId: widget.user.id,
           actorUsername: widget.user.username, employeeName: employeeName.isEmpty ? null : employeeName,
+          deviceId: result['device']!.isEmpty ? null : result['device'],
           reason: reasonText,
         );
       } else if (operation == 'return') {
