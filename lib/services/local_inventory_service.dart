@@ -248,6 +248,7 @@ class LocalInventoryService {
 
       if (sourceWarehouseId != null) {
         await _ensureBalance(txn, itemId, sourceWarehouseId, now);
+        await _assertSerialBalance(txn, itemId, sourceWarehouseId);
         final balance = (await txn.query(
           'stock_balances',
           where: 'item_id = ? AND warehouse_id = ?',
@@ -262,6 +263,7 @@ class LocalInventoryService {
       }
       if (destinationWarehouseId != null) {
         await _ensureBalance(txn, itemId, destinationWarehouseId, now);
+        await _assertSerialBalance(txn, itemId, destinationWarehouseId);
       }
 
       final number = referenceNumber?.trim().isNotEmpty == true
@@ -416,6 +418,18 @@ class LocalInventoryService {
     await db.transaction((txn) async {
       await _requireOperator(txn, actorId, actorUsername);
       final existing = await txn.query('stock_items', where: 'id = ?', whereArgs: [id], limit: 1);
+      if (existing.isNotEmpty && !trackSerial && (existing.first['track_serial'] as int? ?? 0) == 1) {
+        final registered = await txn.query('stock_item_serials', columns: ['id'], where: 'item_id = ?', whereArgs: [id], limit: 1);
+        if (registered.isNotEmpty) {
+          throw StateError('لا يمكن إيقاف التتبع التسلسلي بعد تسجيل أرقام للقطع.');
+        }
+      }
+      if (existing.isNotEmpty && trackSerial && (existing.first['track_serial'] as int? ?? 0) == 0) {
+        final balances = await txn.query('stock_balances', columns: ['quantity'], where: 'item_id = ?', whereArgs: [id]);
+        if (balances.any((row) => (row['quantity'] as num).toDouble() > 0)) {
+          throw StateError('لا يمكن تفعيل التتبع التسلسلي مع وجود رصيد قديم غير مرقم؛ صفّر الرصيد أو سوّه أولاً.');
+        }
+      }
       final values = <String, Object?>{
         'item_code': code.trim(),
         'name': name.trim(),
@@ -780,6 +794,31 @@ class LocalInventoryService {
       limit: 1,
     );
     if (rows.isEmpty) throw StateError('المستودع غير موجود أو غير نشط.');
+  }
+
+  Future<void> _assertSerialBalance(Transaction txn, String itemId, String warehouseId) async {
+    final balances = await txn.query(
+      'stock_balances',
+      columns: ['quantity', 'reserved_quantity'],
+      where: 'item_id = ? AND warehouse_id = ?',
+      whereArgs: [itemId, warehouseId],
+      limit: 1,
+    );
+    final row = balances.single;
+    final quantity = (row['quantity'] as num).toDouble();
+    final reserved = (row['reserved_quantity'] as num).toDouble();
+    final serialRows = await txn.rawQuery(
+      'SELECT COUNT(*) AS total FROM stock_item_serials '
+      'WHERE item_id = ? AND warehouse_id = ? AND status = ?',
+      [itemId, warehouseId, 'available'],
+    );
+    final serialCount = (serialRows.single['total'] as num).toInt();
+    if (reserved != 0 || (quantity - serialCount).abs() > 0.0000001) {
+      throw StateError(
+        'رصيد الصنف لا يطابق عدد أرقامه التسلسلية في هذا المستودع. '
+        'يلزم إجراء تسوية موثقة قبل متابعة الحركة.',
+      );
+    }
   }
 
   Future<void> _ensureBalance(Transaction txn, String itemId, String warehouseId, String now) async {
