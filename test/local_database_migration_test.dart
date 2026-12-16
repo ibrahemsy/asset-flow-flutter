@@ -26,7 +26,7 @@ void main() {
     }
   });
 
-  test('version 11 upgrades employee departments, components and serial stock tables to v13',
+  test('version 11 upgrades departments, components, serial stock and employee references to v14',
       () async {
     final oldDatabase = await activeDatabase.database;
     final now = DateTime.now().toUtc().toIso8601String();
@@ -40,6 +40,28 @@ void main() {
       'created_at': now,
       'updated_at': now,
     });
+
+
+    await oldDatabase.insert('employees', {
+      'id': 'legacy-employee-2', 'employee_number': 'LEG-002',
+      'full_name': 'أحمد', 'status': 'active', 'data_json': '{}',
+      'created_at': now, 'updated_at': now,
+    });
+    await oldDatabase.insert('employees', {
+      'id': 'legacy-employee-3', 'employee_number': 'LEG-003',
+      'full_name': 'أحمد', 'status': 'active', 'data_json': '{}',
+      'created_at': now, 'updated_at': now,
+    });
+    for (final row in [
+      {'id':'legacy-device-1','name':'جهاز قديم','assigned_employee':'موظف قديم'},
+      {'id':'ambiguous-device-1','name':'جهاز ملتبس','assigned_employee':'أحمد'},
+    ]) {
+      await oldDatabase.insert('devices', {
+        ...row, 'asset_number':row['id'], 'barcode':null, 'serial_number':null,
+        'category':'حاسوب', 'status':'بعهدة موظف', 'location':'المكتب',
+        'data_json':'{}', 'created_at':now, 'updated_at':now,
+      });
+    }
 
     // Recreate the schema shape immediately before migration 12. The old
     // database has department text only and no component history tables.
@@ -86,9 +108,14 @@ void main() {
     final upgraded = await activeDatabase.database;
 
     final version = await upgraded.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 13);
+    expect(version.single.values.single, 14);
 
-    final employee = (await upgraded.query(
+    
+    final assigned = (await upgraded.query('devices', where: "id = ?", whereArgs: ['legacy-device-1'])).single;
+    expect(assigned['assigned_employee_id'], 'legacy-employee-1');
+    final ambiguous = (await upgraded.query('devices', where: "id = ?", whereArgs: ['ambiguous-device-1'])).single;
+    expect(ambiguous['assigned_employee_id'], isNull);
+\n    final employee = (await upgraded.query(
       'employees',
       where: 'id = ?',
       whereArgs: ['legacy-employee-1'],
