@@ -118,9 +118,9 @@ class LocalRepository {
         }
       }
       final row = <String, Object?>{...values, 'id': id};
-      if (table == 'devices' || table == 'custody_cards' ||
-          table == 'phone_directory' || table == 'telecom_networks' ||
-          table == 'network_switches') {
+      if (table == 'employees' || table == 'devices' ||
+          table == 'custody_cards' || table == 'phone_directory' ||
+          table == 'telecom_networks' || table == 'network_switches') {
         row['updated_at'] = now;
       }
       if (existing.isEmpty) {
