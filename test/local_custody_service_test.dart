@@ -99,7 +99,7 @@ void main() {
     expect(devices.every((d)=>d['assigned_employee']=='أحمد'&&d['status']=='بعهدة موظف'),isTrue);
     expect(await custody.documents(actorId:director.id,actorUsername:director.username), hasLength(1));
     final doc=(await custody.documents(actorId:director.id,actorUsername:director.username)).single;
-    expect(await custody.documentItems(doc['id'].toString(), actorId:director.id,actorUsername:director.username)),hasLength(2));
+    expect(await custody.documentItems(doc['id'].toString(), actorId:director.id,actorUsername:director.username),hasLength(2));
   });
 
   test('batch handover stores accessories separately for each device', () async {
@@ -115,7 +115,7 @@ void main() {
     );
     expect(number, startsWith('HND-'));
     final document = (await custody.documents(actorId:director.id,actorUsername:director.username)).single;
-    final items = await custody.documentItems(document['id'].toString(), actorId:director.id,actorUsername:director.username));
+    final items = await custody.documentItems(document['id'].toString(), actorId:director.id,actorUsername:director.username);
     expect(items, hasLength(2));
     expect(
       items.firstWhere((item) => item['device_id'] == 'available-1')['accessories'],
