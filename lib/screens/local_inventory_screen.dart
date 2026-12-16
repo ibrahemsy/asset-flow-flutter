@@ -76,55 +76,6 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     }
   }
 
-  Future<String?> _textDialog(String title, List<({String key, String label, bool required})> fields) async {
-    final controllers = <String, TextEditingController>{
-      for (final field in fields) field.key: TextEditingController(),
-    };
-    final key = GlobalKey<FormState>();
-    final result = await showDialog<Map<String, String>>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: SizedBox(
-          width: 440,
-          child: Form(
-            key: key,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final field in fields) ...[
-                    TextFormField(
-                      controller: controllers[field.key],
-                      decoration: InputDecoration(labelText: field.label, border: const OutlineInputBorder()),
-                      validator: (v) => field.required && (v == null || v.trim().isEmpty) ? 'هذا الحقل مطلوب' : null,
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          FilledButton(
-            onPressed: () {
-              if (!(key.currentState?.validate() ?? false)) return;
-              Navigator.pop(ctx, {for (final f in fields) f.key: controllers[f.key]!.text.trim()});
-            },
-            child: const Text('حفظ'),
-          ),
-        ],
-      ),
-    );
-    for (final controller in controllers.values) {
-      controller.dispose();
-    }
-    if (result == null) return null;
-    return result.entries.map((e) => '${e.key}=${e.value}').join('&');
-  }
-
   Future<Map<String, String>?> _formDialog(String title, List<({String key, String label, bool required})> fields) async {
     final controllers = <String, TextEditingController>{
       for (final field in fields) field.key: TextEditingController(),
