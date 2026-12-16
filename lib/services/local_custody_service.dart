@@ -101,6 +101,8 @@ class LocalCustodyService {
         'data_json':jsonEncode({'operation':'replacement','old_accessories':oldAccessories,'new_accessories':newAccessories}),'created_at':now});
       await _item(txn,docId,oldD,'returned',condition,oldAccessories,notes);
       await _item(txn,docId,newD,'handed_over','جهاز بديل',newAccessories,notes);
+      await _syncAttachedAccessories(txn, deviceId: oldDeviceId, documentId: docId, documentNumber: number, movementType: 'custody_replacement', fromEmployee: normalizedEmployee, toEmployee: null, actorId: actorId, actorUsername: actorUsername, reason: notes);
+      await _syncAttachedAccessories(txn, deviceId: newDeviceId, documentId: docId, documentNumber: number, movementType: 'custody_replacement', fromEmployee: null, toEmployee: normalizedEmployee, actorId: actorId, actorUsername: actorUsername, reason: notes);
       final returnedStatus = condition == 'سليم' ? 'متاح' : condition;
       await txn.update('devices',{'assigned_employee':null,'status':returnedStatus,'updated_at':now},where:'id=?',whereArgs:[oldDeviceId]);
       await txn.update('devices',{'assigned_employee':normalizedEmployee,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[newDeviceId]);
@@ -151,21 +153,55 @@ class LocalCustodyService {
           await txn.update('devices',{'assigned_employee':normalizedTo,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[id]);
           await _item(txn,docId,d,'handed_over',condition,deviceAccessories,notes);
           await _movement(txn,id,'handover',now,number,actorId,actorUsername,{'employee':normalizedTo,'accessories':deviceAccessories});
+          await _syncAttachedAccessories(txn, deviceId: id, documentId: docId, documentNumber: number, movementType: 'custody_handover', fromEmployee: null, toEmployee: normalizedTo, actorId: actorId, actorUsername: actorUsername, reason: notes);
         } else if(type=='return') {
           _requireAssigned(d,normalizedFrom!);
           final returnedStatus = condition == 'سليم' ? 'متاح' : condition;
           await txn.update('devices',{'assigned_employee':null,'status':returnedStatus,'updated_at':now},where:'id=?',whereArgs:[id]);
           await _item(txn,docId,d,'returned',condition,deviceAccessories,notes);
           await _movement(txn,id,'return',now,number,actorId,actorUsername,{'employee':normalizedFrom,'condition':condition});
+          await _syncAttachedAccessories(txn, deviceId: id, documentId: docId, documentNumber: number, movementType: 'custody_return', fromEmployee: normalizedFrom, toEmployee: null, actorId: actorId, actorUsername: actorUsername, reason: notes);
         } else {
           _requireAssigned(d,normalizedFrom!);
           await txn.update('devices',{'assigned_employee':normalizedTo,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[id]);
           await _item(txn,docId,d,'transferred',condition,deviceAccessories,notes);
           await _movement(txn,id,'transfer',now,number,actorId,actorUsername,{'from':normalizedFrom,'to':normalizedTo,'accessories':deviceAccessories});
+          await _syncAttachedAccessories(txn, deviceId: id, documentId: docId, documentNumber: number, movementType: 'custody_transfer', fromEmployee: normalizedFrom, toEmployee: normalizedTo, actorId: actorId, actorUsername: actorUsername, reason: notes);
         }
       }
       return number;
     });
+  }
+  Future<void> _syncAttachedAccessories(Transaction txn, {
+    required String deviceId, required String documentId, required String documentNumber,
+    required String movementType, required String? fromEmployee, required String? toEmployee,
+    required String actorId, required String actorUsername, required String reason,
+  }) async {
+    final rows = await txn.query('asset_accessories', where: "device_id = ? AND status = 'attached'", whereArgs: [deviceId], orderBy: 'accessory_number COLLATE NOCASE');
+    final now = DateTime.now().toUtc().toIso8601String();
+    var index = 0;
+    for (final accessory in rows) {
+      final accessoryId = accessory['id'].toString();
+      await txn.update('asset_accessories', {'assigned_employee': toEmployee, 'updated_at': now}, where: 'id = ?', whereArgs: [accessoryId]);
+      index++;
+      final movementNumber = '\$documentNumber-ACC-\${index.toString().padLeft(3, '0')}';
+      final detail = {'parent_document': documentNumber, 'device_id': deviceId, 'accessory_number': accessory['accessory_number']};
+      await txn.insert('accessory_movements', {
+        'id': _uuid.v4(), 'movement_number': movementNumber, 'accessory_id': accessoryId,
+        'movement_type': movementType, 'from_device_id': deviceId, 'to_device_id': deviceId,
+        'from_employee': fromEmployee, 'to_employee': toEmployee, 'warehouse_id': accessory['warehouse_id'],
+        'condition': accessory['condition'],
+        'reason': reason.trim().isEmpty ? 'حركة ملحق مرتبطة بمحضر العهدة \$documentNumber' : reason.trim(),
+        'actor_id': actorId, 'actor_username': actorUsername, 'custody_document_id': documentId,
+        'data_json': jsonEncode(detail), 'created_at': now,
+      });
+      await txn.insert('audit_logs', {
+        'id': _uuid.v4(), 'user_id': actorId, 'username': actorUsername,
+        'action': 'accessory_\$movementType', 'entity_type': 'asset_accessories', 'entity_id': accessoryId,
+        'details_json': jsonEncode({'movement_number': movementNumber, 'document_number': documentNumber, 'from_employee': fromEmployee, 'to_employee': toEmployee, ...detail}),
+        'created_at': now,
+      });
+    }
   }
   Future<void> _requireEmployee(Transaction txn,String fullName,{bool requireActive=false}) async {
     final normalized=fullName.trim();
