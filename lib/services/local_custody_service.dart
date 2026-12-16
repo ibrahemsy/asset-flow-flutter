@@ -179,12 +179,10 @@ class LocalCustodyService {
   }) async {
     final rows = await txn.query('asset_accessories', where: "device_id = ? AND status = 'attached'", whereArgs: [deviceId], orderBy: 'accessory_number COLLATE NOCASE');
     final now = DateTime.now().toUtc().toIso8601String();
-    var index = 0;
     for (final accessory in rows) {
       final accessoryId = accessory['id'].toString();
       await txn.update('asset_accessories', {'assigned_employee': toEmployee, 'updated_at': now}, where: 'id = ?', whereArgs: [accessoryId]);
-      index++;
-      final movementNumber = '$documentNumber-ACC-${index.toString().padLeft(3, '0')}';
+      final movementNumber = '$documentNumber-ACC-$accessoryId';
       final detail = {'parent_document': documentNumber, 'device_id': deviceId, 'accessory_number': accessory['accessory_number']};
       await txn.insert('accessory_movements', {
         'id': _uuid.v4(), 'movement_number': movementNumber, 'accessory_id': accessoryId,
