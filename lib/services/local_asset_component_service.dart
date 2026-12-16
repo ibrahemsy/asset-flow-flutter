@@ -260,18 +260,54 @@ class LocalDepartmentService {
   final LocalDatabase _database;
   static const _uuid = Uuid();
 
-  Future<List<Map<String,Object?>>> departments({bool activeOnly = true}) async {
+  Future<List<Map<String,Object?>>> departments({
+    bool activeOnly = true,
+    required String actorId,
+    required String actorUsername,
+  }) async {
     final db = await _database.database;
-    return db.query('departments',
-      where: activeOnly ? 'is_active = 1' : null,
-      orderBy:'name COLLATE NOCASE');
+    return db.transaction((txn) async {
+      await _requireActiveDepartmentReader(txn, actorId, actorUsername);
+      return txn.query(
+        'departments',
+        where: activeOnly ? 'is_active = 1' : null,
+        orderBy: 'name COLLATE NOCASE',
+      );
+    });
   }
 
-  Future<List<Map<String,Object?>>> employeeHistory(String employeeId) async {
+  Future<List<Map<String,Object?>>> employeeHistory(
+    String employeeId, {
+    required String actorId,
+    required String actorUsername,
+  }) async {
     final db = await _database.database;
-    return db.query('employee_department_movements',
-      where:'employee_id = ?', whereArgs:[employeeId],
-      orderBy:'effective_date DESC, created_at DESC');
+    return db.transaction((txn) async {
+      await _requireActiveDepartmentReader(txn, actorId, actorUsername);
+      return txn.query(
+        'employee_department_movements',
+        where: 'employee_id = ?',
+        whereArgs: [employeeId],
+        orderBy: 'effective_date DESC, created_at DESC',
+      );
+    });
+  }
+
+  Future<void> _requireActiveDepartmentReader(
+    Transaction txn,
+    String actorId,
+    String actorUsername,
+  ) async {
+    final rows = await txn.query(
+      'app_users',
+      columns: ['id'],
+      where: 'id = ? AND username = ? COLLATE NOCASE AND is_active = 1',
+      whereArgs: [actorId, actorUsername],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      throw StateError('الحساب غير نشط أو لا يطابق المستخدم المسجل.');
+    }
   }
 
   Future<void> createDepartment({
