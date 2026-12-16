@@ -532,9 +532,6 @@ class LocalInventoryService {
       await _requireOperator(txn, actorId, actorUsername);
       final item = await txn.query('stock_items', columns: ['id'], where: 'id = ? AND is_active = 1', whereArgs: [itemId], limit: 1);
       if (item.isEmpty) throw StateError('المادة غير موجودة أو غير نشطة.');
-      if ((item.first['track_serial'] as int? ?? 0) == 1) {
-        throw StateError('هذا الصنف يتطلب إدخال أرقامه التسلسلية واستخدام عمليات القطع الفردية.');
-      }
       if (deviceId != null) {
         final device = await txn.query('devices', columns: ['id'], where: 'id = ?', whereArgs: [deviceId], limit: 1);
         if (device.isEmpty) throw StateError('الجهاز المحدد غير موجود.');
@@ -725,6 +722,9 @@ class LocalInventoryService {
         limit: 1,
       );
       if (item.isEmpty) throw StateError('المادة غير موجودة أو غير نشطة.');
+      if ((item.first['track_serial'] as int? ?? 0) == 1) {
+        throw StateError('هذا الصنف يتطلب إدخال أرقامه التسلسلية واستخدام عمليات القطع الفردية.');
+      }
       if (requiredDeviceId != null) {
         final deviceRows = await txn.query('devices', where: 'id = ?', whereArgs: [requiredDeviceId], limit: 1);
         if (deviceRows.isEmpty) throw StateError('الجهاز المحدد غير موجود.');
