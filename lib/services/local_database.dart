@@ -90,7 +90,7 @@ class LocalDatabase {
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
-        schemaVersion: 10,
+        schemaVersion: 11,
       );
       return coordinator.open(filePath);
     }
@@ -98,7 +98,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
-        version: 10,
+        version: 11,
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
@@ -320,7 +320,7 @@ class LocalDatabase {
     await _createInventorySchema(db);
     await _createFlexibleCatalogSchema(db);
     await _createAccessorySchema(db);
-    await db.execute('PRAGMA user_version = 10');
+    await db.execute('PRAGMA user_version = 11');
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -388,7 +388,49 @@ class LocalDatabase {
     if (oldVersion < 8) await _createInventorySchema(db);
     if (oldVersion < 9) await _createFlexibleCatalogSchema(db);
     if (oldVersion < 10) await _createAccessorySchema(db);
+    if (oldVersion < 11) await _upgradeAccessoryMovementTypes(db);
     await db.execute('PRAGMA user_version = $newVersion');
+  }
+
+  Future<void> _upgradeAccessoryMovementTypes(Database db) async {
+    await db.execute('''
+      CREATE TABLE accessory_movements_new (
+        id TEXT PRIMARY KEY,
+        movement_number TEXT NOT NULL,
+        accessory_id TEXT NOT NULL,
+        movement_type TEXT NOT NULL CHECK (movement_type IN (
+          'register','attach','detach','replace','return_to_warehouse',
+          'issue_to_employee','maintenance','condition_update','retire',
+          'custody_handover','custody_return','custody_transfer','custody_replacement'
+        )),
+        from_device_id TEXT,
+        to_device_id TEXT,
+        from_employee TEXT,
+        to_employee TEXT,
+        warehouse_id TEXT,
+        condition TEXT,
+        reason TEXT NOT NULL,
+        actor_id TEXT,
+        actor_username TEXT NOT NULL,
+        custody_document_id TEXT,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(accessory_id) REFERENCES asset_accessories(id) ON DELETE RESTRICT,
+        FOREIGN KEY(from_device_id) REFERENCES devices(id) ON DELETE RESTRICT,
+        FOREIGN KEY(to_device_id) REFERENCES devices(id) ON DELETE RESTRICT,
+        FOREIGN KEY(warehouse_id) REFERENCES warehouses(id) ON DELETE RESTRICT,
+        FOREIGN KEY(actor_id) REFERENCES app_users(id) ON DELETE SET NULL,
+        FOREIGN KEY(custody_document_id) REFERENCES custody_documents(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      INSERT INTO accessory_movements_new
+      SELECT * FROM accessory_movements
+    ''');
+    await db.execute('DROP TABLE accessory_movements');
+    await db.execute('ALTER TABLE accessory_movements_new RENAME TO accessory_movements');
+    await db.execute('CREATE INDEX accessory_movements_accessory_date_idx ON accessory_movements(accessory_id, created_at)');
+    await db.execute('CREATE INDEX accessory_movements_document_idx ON accessory_movements(custody_document_id)');
   }
 
   Future<void> _createAccessorySchema(Database db) async {
