@@ -47,6 +47,34 @@ List<({String title, IconData icon})> localWorkspaceTabsForRole(String role) {
   ];
 }
 
+const Set<String> _assetCommonMetadataKeys = {
+  'asset_type','asset_type_other','manufacturer','model','operational_status','purchase_date','warranty_end','notes',
+};
+const Map<String, Set<String>> _assetTypeMetadataKeys = {
+  'حاسوب': {'processor','cpu_manufacturer','cpu_model','cpu_cores','ram','ram_type','ram_modules','storage','storage_type','storage_capacity','storage_location','gpu_manufacturer','gpu_model','gpu_memory','operating_system','camera','camera_model','camera_serial','ip_address','mac_address'},
+  'خادم': {'processor','cpu_manufacturer','cpu_model','cpu_cores','ram','ram_type','ram_modules','storage','storage_type','storage_capacity','storage_location','gpu_manufacturer','gpu_model','gpu_memory','operating_system','ip_address','mac_address'},
+  'طابعة': {'printer_type','printer_color','printer_functions','printer_connection','printer_ip','printer_paper_width','printer_ink_system','printer_page_counter','printer_cartridge_models','printer_capability','scanner_capability','ip_address','mac_address'},
+  'بلوتر / راسم مخططات': {'printer_type','printer_color','printer_functions','printer_connection','printer_ip','printer_paper_width','printer_ink_system','printer_page_counter','printer_cartridge_models','printer_capability','ip_address','mac_address'},
+  'ماسح ضوئي': {'printer_connection','scanner_capability','ip_address','mac_address'},
+  'سويتش': {'switch_number','switch_managed','switch_ports','switch_port_speed','switch_poe','switch_vlan','ip_address','mac_address'},
+  'راوتر': {'router_wan','router_lan_ports','router_wireless','router_firmware','ip_address','mac_address'},
+  'شاشة': {'monitor_manufacturer','monitor_model','monitor_serial','monitor_size','monitor_resolution','monitor_panel','monitor_inputs'},
+  'جهاز عرض': {'projector_technology','projector_brightness','projector_resolution','projector_lamp_hours','projector_inputs','projector_wireless'},
+  'UPS': {'ups_capacity','ups_type','ups_battery_count','ups_runtime','ups_output_voltage'},
+  'كاميرا مراقبة': {'camera','camera_model','camera_serial','camera_resolution','camera_type','camera_storage','ip_address','mac_address'},
+  'هاتف': {'phone_type','phone_imei','phone_os','phone_storage','ip_address','mac_address'},
+  'جهاز علمي / قياس': {'measurement_type','measurement_range','measurement_accuracy','calibration_date','calibration_due','measurement_unit'},
+  'معدات ورشة': {'equipment_power','equipment_voltage','equipment_capacity','equipment_safety_check','equipment_condition'},
+};
+Set<String> _assetFieldsForType(String type) => _assetTypeMetadataKeys[type] ?? const <String>{};
+Map<String, dynamic> _metadataCompatibleWithAssetType(Map<String, dynamic> source, String selectedType) {
+  final allowed = <String>{..._assetCommonMetadataKeys,..._assetFieldsForType(selectedType)};
+  final result = Map<String, dynamic>.from(source);
+  final allTypeKeys = _assetTypeMetadataKeys.values.expand((keys) => keys).toSet();
+  result.removeWhere((key, value) => allTypeKeys.contains(key) && !allowed.contains(key));
+  return result;
+}
+
 class LocalWorkspaceScreen extends StatefulWidget {
   const LocalWorkspaceScreen({super.key, required this.user, required this.onLogout});
   final LocalUser user;
@@ -628,6 +656,39 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       'monitor_manufacturer':'شركة الشاشة',
       'monitor_model':'موديل الشاشة',
       'monitor_serial':'الرقم التسلسلي للشاشة',
+      'monitor_size':'حجم الشاشة',
+      'monitor_resolution':'دقة الشاشة',
+      'monitor_panel':'نوع لوحة العرض',
+      'monitor_inputs':'مداخل الشاشة',
+      'projector_technology':'تقنية جهاز العرض',
+      'projector_brightness':'سطوع جهاز العرض',
+      'projector_resolution':'دقة العرض',
+      'projector_lamp_hours':'ساعات تشغيل المصباح',
+      'projector_inputs':'مداخل جهاز العرض',
+      'projector_wireless':'اتصال لاسلكي',
+      'ups_capacity':'استطاعة UPS',
+      'ups_type':'نوع UPS',
+      'ups_battery_count':'عدد البطاريات',
+      'ups_runtime':'مدة التشغيل الاحتياطي',
+      'ups_output_voltage':'جهد الخرج',
+      'camera_resolution':'دقة الكاميرا',
+      'camera_type':'نوع الكاميرا',
+      'camera_storage':'وسيط التخزين',
+      'phone_type':'نوع الهاتف',
+      'phone_imei':'رقم IMEI',
+      'phone_os':'نظام تشغيل الهاتف',
+      'phone_storage':'سعة تخزين الهاتف',
+      'measurement_type':'نوع جهاز القياس',
+      'measurement_range':'مجال القياس',
+      'measurement_accuracy':'دقة القياس',
+      'calibration_date':'تاريخ المعايرة',
+      'calibration_due':'موعد المعايرة القادمة',
+      'measurement_unit':'وحدة القياس',
+      'equipment_power':'الاستطاعة',
+      'equipment_voltage':'جهد التشغيل',
+      'equipment_capacity':'السعة / القدرة',
+      'equipment_safety_check':'فحص السلامة',
+      'equipment_condition':'الحالة الفنية',
       'keyboard_manufacturer':'شركة لوحة المفاتيح',
       'keyboard_model':'موديل لوحة المفاتيح',
       'keyboard_serial':'الرقم التسلسلي للوحة المفاتيح',
@@ -648,7 +709,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       'warranty_end':'انتهاء الضمان',
       'notes':'ملاحظات فنية',
     };
-    const assetTypes=['حاسوب','طابعة','بلوتر / راسم مخططات','ماسح ضوئي','راوتر','سويتش','خادم','UPS','كاميرا مراقبة','جهاز عرض','هاتف','جهاز علمي / قياس','معدات ورشة','أثاث','جهاز آخر'];
+    const assetTypes=['حاسوب','شاشة','طابعة','بلوتر / راسم مخططات','ماسح ضوئي','راوتر','سويتش','خادم','UPS','كاميرا مراقبة','جهاز عرض','هاتف','جهاز علمي / قياس','معدات ورشة','أثاث','جهاز آخر'];
     final savedType=oldMetadata['asset_type']?.toString()??'';
     final knownType=assetTypes.contains(savedType)?savedType:'جهاز آخر';
     for(final entry in metadataFields.entries) {
@@ -668,21 +729,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       title:Text(row==null?'إضافة أصل':'تعديل أصل'),
       content:SizedBox(width:520,child:SingleChildScrollView(child:Form(key:form,child:StatefulBuilder(builder:(formContext,refreshForm){
         final selectedType=fields['asset_type']!.text;
-        const commonFields=['asset_type','asset_type_other','manufacturer','model','operational_status','purchase_date','warranty_end','notes'];
-        const computerFields=['processor','cpu_manufacturer','cpu_model','cpu_cores','ram','ram_type','ram_modules','storage','storage_type','storage_capacity','storage_location','gpu_manufacturer','gpu_model','gpu_memory','operating_system','camera','camera_model','camera_serial','ip_address','mac_address'];
-        const printerFields=['printer_type','printer_color','printer_functions','printer_connection','printer_ip','printer_paper_width','printer_ink_system','printer_page_counter','printer_cartridge_models','printer_capability','scanner_capability','ip_address','mac_address'];
-        const switchFields=['switch_number','switch_managed','switch_ports','switch_port_speed','switch_poe','switch_vlan','ip_address','mac_address'];
-        const routerFields=['router_wan','router_lan_ports','router_wireless','router_firmware','ip_address','mac_address'];
-        final typeFields=selectedType=='حاسوب'||selectedType=='خادم'?computerFields
-          :selectedType=='طابعة'||selectedType=='بلوتر / راسم مخططات'?printerFields
-          :selectedType=='ماسح ضوئي'?['printer_connection','scanner_capability','ip_address','mac_address']
-          :selectedType=='سويتش'?switchFields
-          :selectedType=='راوتر'?routerFields
-          :selectedType=='كاميرا مراقبة'?['camera','camera_model','camera_serial','ip_address','mac_address']
-          :selectedType=='هاتف'?['ip_address','mac_address','operating_system']
-          :selectedType=='UPS'?['operational_status']
-          :<String>[];
-        final visibleKeys=[...fields.keys.where((key)=>!metadataFields.containsKey(key)),...metadataFields.keys.where((key)=>commonFields.contains(key)||typeFields.contains(key))];
+        final typeFields=_assetFieldsForType(selectedType);
+        final visibleKeys=[...fields.keys.where((key)=>!metadataFields.containsKey(key)),...metadataFields.keys.where((key)=>_assetCommonMetadataKeys.contains(key)||typeFields.contains(key))];
         return Column(mainAxisSize:MainAxisSize.min,children:[
           for(final key in visibleKeys)
             Padding(padding:const EdgeInsets.only(bottom:10),child:
@@ -709,6 +757,9 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     ));
     if(ok==true) {
       try {
+        final selectedType=fields['asset_type']!.text;
+        final retainedMetadata=_metadataCompatibleWithAssetType(oldMetadata,selectedType);
+        final allowedMetadataKeys=<String>{..._assetCommonMetadataKeys,..._assetFieldsForType(selectedType)};
         final baseValues=<String,Object?>{
           'name':fields['name']!.text.trim(),
           'asset_number':_nullIfEmpty(fields['asset_number']!.text),
@@ -718,9 +769,10 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           'location':_nullIfEmpty(fields['location']!.text),
           'status':row==null?'متاح':row['status'],
           'data_json':jsonEncode({
-            ...oldMetadata,
+            ...retainedMetadata,
             for(final entry in metadataFields.entries)
-              entry.key:_nullIfEmpty(fields[entry.key]!.text),
+              if(allowedMetadataKeys.contains(entry.key))
+                entry.key:_nullIfEmpty(fields[entry.key]!.text),
             'custom_specs':{
               for(final line in customSpecs.text.split('\n'))
                 if(line.contains(':') && line.substring(0,line.indexOf(':')).trim().isNotEmpty)
