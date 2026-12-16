@@ -1,0 +1,352 @@
+import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
+
+import '../services/local_auth_service.dart';
+import '../services/local_inventory_service.dart';
+
+/// واجهة إدارة المخزون المحلي والمستودعات وسجل حركاتها.
+class LocalInventoryScreen extends StatefulWidget {
+  const LocalInventoryScreen({super.key, required this.user});
+  final LocalUser user;
+
+  @override
+  State<LocalInventoryScreen> createState() => _LocalInventoryScreenState();
+}
+
+class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
+  final _service = LocalInventoryService();
+  final _uuid = const Uuid();
+  int _section = 0;
+  bool _busy = false;
+  List<Map<String, Object?>> _warehouses = [];
+  List<Map<String, Object?>> _items = [];
+  List<Map<String, Object?>> _balances = [];
+  List<Map<String, Object?>> _movements = [];
+  String? _error;
+
+  bool get _canWrite => widget.user.role == 'director' || widget.user.role == 'technician';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() { _busy = true; _error = null; });
+    try {
+      final values = await Future.wait([
+        _service.warehouses(),
+        _service.items(),
+        _service.balances(),
+        _service.movements(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _warehouses = values[0];
+        _items = values[1];
+        _balances = values[2];
+        _movements = values[3];
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (!_canWrite || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+      await _load();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم حفظ العملية محلياً.')),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذرت العملية: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<String?> _textDialog(String title, List<({String key, String label, bool required})> fields) async {
+    final controllers = <String, TextEditingController>{
+      for (final field in fields) field.key: TextEditingController(),
+    };
+    final key = GlobalKey<FormState>();
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: 440,
+          child: Form(
+            key: key,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final field in fields) ...[
+                    TextFormField(
+                      controller: controllers[field.key],
+                      decoration: InputDecoration(labelText: field.label, border: const OutlineInputBorder()),
+                      validator: (v) => field.required && (v == null || v.trim().isEmpty) ? 'هذا الحقل مطلوب' : null,
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () {
+              if (!(key.currentState?.validate() ?? false)) return;
+              Navigator.pop(ctx, {for (final f in fields) f.key: controllers[f.key]!.text.trim()});
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    for (final controller in controllers.values) {
+      controller.dispose();
+    }
+    if (result == null) return null;
+    return result.entries.map((e) => '${e.key}=${e.value}').join('&');
+  }
+
+  Future<Map<String, String>?> _formDialog(String title, List<({String key, String label, bool required})> fields) async {
+    final controllers = <String, TextEditingController>{
+      for (final field in fields) field.key: TextEditingController(),
+    };
+    final formKey = GlobalKey<FormState>();
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: 460,
+          child: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final field in fields) ...[
+                    TextFormField(
+                      controller: controllers[field.key],
+                      decoration: InputDecoration(labelText: field.label, border: const OutlineInputBorder()),
+                      validator: (v) => field.required && (v == null || v.trim().isEmpty) ? 'هذا الحقل مطلوب' : null,
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () {
+              if (!(formKey.currentState?.validate() ?? false)) return;
+              Navigator.pop(ctx, {for (final f in fields) f.key: controllers[f.key]!.text.trim()});
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    for (final controller in controllers.values) {
+      controller.dispose();
+    }
+    return result;
+  }
+
+  Future<void> _addWarehouse() async {
+    final form = await _formDialog('إضافة مستودع', [
+      (key: 'code', label: 'رمز المستودع', required: true),
+      (key: 'name', label: 'اسم المستودع', required: true),
+      (key: 'type', label: 'النوع: رئيسي / فرعي / صيانة / تالف / عزل / إخراج', required: true),
+      (key: 'location', label: 'الموقع', required: false),
+      (key: 'manager', label: 'مسؤول المستودع', required: false),
+    ]);
+    if (form == null) return;
+    await _run(() => _service.saveWarehouse(
+      id: _uuid.v4(), code: form['code']!, name: form['name']!,
+      type: form['type']!, location: form['location'], managerName: form['manager'],
+      actorId: widget.user.id, actorUsername: widget.user.username,
+    ));
+  }
+
+  Future<void> _addItem() async {
+    final form = await _formDialog('إضافة صنف أو قطعة', [
+      (key: 'code', label: 'رمز الصنف', required: true),
+      (key: 'name', label: 'الاسم (مثال: تونر HP 85A أو RAM DDR4)', required: true),
+      (key: 'category', label: 'التصنيف (حبر / تونر / قطعة غيار / كابل...)', required: true),
+      (key: 'unit', label: 'وحدة القياس (قطعة / عبوة / متر...)', required: true),
+      (key: 'manufacturer', label: 'الشركة المصنعة', required: false),
+      (key: 'model', label: 'الموديل أو رقم القطعة', required: false),
+      (key: 'minimum', label: 'حد التنبيه الأدنى (رقم)', required: true),
+    ]);
+    if (form == null) return;
+    final minimum = double.tryParse(form['minimum']!);
+    if (minimum == null || minimum < 0 || !minimum.isFinite) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أدخل حداً أدنى رقمياً صحيحاً.')));
+      return;
+    }
+    await _run(() => _service.saveItem(
+      id: _uuid.v4(), code: form['code']!, name: form['name']!,
+      category: form['category']!, unit: form['unit']!,
+      manufacturer: form['manufacturer'], model: form['model'],
+      minimumQuantity: minimum, actorId: widget.user.id, actorUsername: widget.user.username,
+    ));
+  }
+
+  Future<void> _movement({required bool receipt}) async {
+    if (_items.isEmpty || _warehouses.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أضف صنفاً ومستودعاً أولاً.')));
+      return;
+    }
+    String itemId = _items.first['id'].toString();
+    String warehouseId = _warehouses.first['id'].toString();
+    final quantity = TextEditingController();
+    final reason = TextEditingController(text: receipt ? 'استلام' : 'صرف');
+    final formKey = GlobalKey<FormState>();
+    final form = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => AlertDialog(
+        title: Text(receipt ? 'استلام إلى المستودع' : 'صرف من المستودع'),
+        content: SizedBox(
+          width: 440,
+          child: Form(
+            key: formKey,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              DropdownButtonFormField<String>(
+                value: itemId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'الصنف'),
+                items: _items.map((e) => DropdownMenuItem(value: e['id'].toString(), child: Text(e['name'].toString(), overflow: TextOverflow.ellipsis))).toList(),
+                onChanged: (v) => refresh(() => itemId = v!),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                value: warehouseId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'المستودع'),
+                items: _warehouses.map((e) => DropdownMenuItem(value: e['id'].toString(), child: Text(e['name'].toString(), overflow: TextOverflow.ellipsis))).toList(),
+                onChanged: (v) => refresh(() => warehouseId = v!),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: quantity,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'الكمية'),
+                validator: (v) {
+                  final n = double.tryParse(v ?? '');
+                  return n == null || !n.isFinite || n <= 0 ? 'أدخل كمية أكبر من صفر' : null;
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: reason, decoration: const InputDecoration(labelText: 'السبب')),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () {
+            if (!(formKey.currentState?.validate() ?? false)) return;
+            Navigator.pop(ctx, {'item': itemId, 'warehouse': warehouseId, 'quantity': quantity.text, 'reason': reason.text});
+          }, child: const Text('تنفيذ')),
+        ],
+      )),
+    );
+    quantity.dispose();
+    reason.dispose();
+    if (form == null) return;
+    final amount = double.parse(form['quantity']!);
+    await _run(() async {
+      if (receipt) {
+        await _service.receive(itemId: form['item']!, warehouseId: form['warehouse']!, quantity: amount, actorId: widget.user.id, actorUsername: widget.user.username, reason: form['reason']!);
+      } else {
+        await _service.issue(itemId: form['item']!, warehouseId: form['warehouse']!, quantity: amount, actorId: widget.user.id, actorUsername: widget.user.username, reason: form['reason']!);
+      }
+    });
+  }
+
+  Widget _empty(String text) => Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(text)));
+
+  Widget _warehousesView() => _warehouses.isEmpty ? _empty('لا توجد مستودعات بعد.') : ListView(
+    padding: const EdgeInsets.all(16),
+    children: [for (final row in _warehouses) Card(child: ListTile(
+      leading: const Icon(Icons.warehouse_outlined),
+      title: Text(row['name']?.toString() ?? ''),
+      subtitle: Text('الرمز: ${row['code']} • النوع: ${row['warehouse_type']} • الموقع: ${row['location'] ?? '—'}'),
+    ))],
+  );
+
+  Widget _itemsView() => _items.isEmpty ? _empty('لا توجد أصناف بعد.') : ListView(
+    padding: const EdgeInsets.all(16),
+    children: [for (final row in _items) Card(child: ListTile(
+      leading: const Icon(Icons.inventory_2_outlined),
+      title: Text(row['name']?.toString() ?? ''),
+      subtitle: Text('الرمز: ${row['item_code']} • التصنيف: ${row['category']} • الموديل: ${row['model'] ?? '—'} • وحدة القياس: ${row['unit']}'),
+    ))],
+  );
+
+  Widget _balancesView() => _balances.isEmpty ? _empty('لا توجد أرصدة. ابدأ بإضافة صنف ومستودع ثم سجّل الاستلام.') : ListView(
+    padding: const EdgeInsets.all(16),
+    children: [for (final row in _balances) Card(child: ListTile(
+      leading: const Icon(Icons.stacked_bar_chart),
+      title: Text('الصنف: ${row['item_id']}'),
+      subtitle: Text('المستودع: ${row['warehouse_id']}'),
+      trailing: Text('${row['quantity']}', style: Theme.of(context).textTheme.titleMedium),
+    ))],
+  );
+
+  Widget _movementsView() => _movements.isEmpty ? _empty('لا توجد حركات مسجلة.') : ListView(
+    padding: const EdgeInsets.all(16),
+    children: [for (final row in _movements) Card(child: ListTile(
+      leading: const Icon(Icons.swap_horiz),
+      title: Text('${row['movement_number'] ?? row['type'] ?? 'حركة مخزون'}'),
+      subtitle: Text('الصنف: ${row['item_id']} • الكمية: ${row['quantity']} • السبب: ${row['reason'] ?? '—'}'),
+      trailing: Text(row['created_at']?.toString().split('T').first ?? ''),
+    ))],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final views = [_warehousesView(), _itemsView(), _balancesView(), _movementsView()];
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            ChoiceChip(label: const Text('المستودعات'), selected: _section == 0, onSelected: (_) => setState(() => _section = 0)),
+            ChoiceChip(label: const Text('الأصناف والقطع'), selected: _section == 1, onSelected: (_) => setState(() => _section = 1)),
+            ChoiceChip(label: const Text('الأرصدة'), selected: _section == 2, onSelected: (_) => setState(() => _section = 2)),
+            ChoiceChip(label: const Text('سجل الحركات'), selected: _section == 3, onSelected: (_) => setState(() => _section = 3)),
+            if (_canWrite && _section == 0) FilledButton.icon(onPressed: _busy ? null : _addWarehouse, icon: const Icon(Icons.add), label: const Text('إضافة مستودع')),
+            if (_canWrite && _section == 1) FilledButton.icon(onPressed: _busy ? null : _addItem, icon: const Icon(Icons.add), label: const Text('إضافة صنف')),
+            if (_canWrite && _section == 2) ...[
+              FilledButton.icon(onPressed: _busy ? null : () => _movement(receipt: true), icon: const Icon(Icons.move_to_inbox), label: const Text('استلام')),
+              OutlinedButton.icon(onPressed: _busy ? null : () => _movement(receipt: false), icon: const Icon(Icons.outbox), label: const Text('صرف')),
+            ],
+            IconButton(onPressed: _busy ? null : _load, tooltip: 'تحديث', icon: const Icon(Icons.refresh)),
+          ]),
+        ),
+        if (_error != null) MaterialBanner(content: Text(_error!), actions: [TextButton(onPressed: _load, child: const Text('إعادة المحاولة'))]),
+        if (_busy) const LinearProgressIndicator(),
+        Expanded(child: views[_section]),
+      ]),
+    );
+  }
+}
