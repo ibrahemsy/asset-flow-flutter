@@ -1731,7 +1731,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           }
           if(v=='view_attach'&&table=='devices'){
             try{
-              final items=await _attachments.list(entityType:'device',entityId:r['id'].toString());
+              final items=await _attachments.list(entityType:'device',entityId:r['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);
               if(!mounted)return;
               showDialog(context:context,builder:(ctx)=>AlertDialog(
                 title:Text('مرفقات الأصل — ${r['name']??r['asset_number']??''}'),
