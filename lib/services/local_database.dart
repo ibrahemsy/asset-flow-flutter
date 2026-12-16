@@ -90,7 +90,7 @@ class LocalDatabase {
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
-        schemaVersion: 12,
+        schemaVersion: 13,
       );
       return coordinator.open(filePath);
     }
@@ -98,7 +98,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
-        version: 12,
+        version: 13,
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
@@ -320,6 +320,7 @@ class LocalDatabase {
     await db.execute('CREATE INDEX audit_created_at_idx ON audit_logs(created_at)');
     await _createCustodySchema(db);
     await _createInventorySchema(db);
+    await _createSerialTrackingSchema(db);
     await _createFlexibleCatalogSchema(db);
     await _createAccessorySchema(db);
     await _createDeviceComponentTables(db);
@@ -393,6 +394,7 @@ class LocalDatabase {
     if (oldVersion < 10) await _createAccessorySchema(db);
     if (oldVersion < 11) await _upgradeAccessoryMovementTypes(db);
     if (oldVersion < 12) await _upgradeComponentsAndDepartments(db);
+    if (oldVersion < 13) await _createSerialTrackingSchema(db);
     await db.execute('PRAGMA user_version = $newVersion');
   }
 
@@ -708,6 +710,31 @@ class LocalDatabase {
 
     await db.execute('CREATE INDEX stock_movements_item_date_idx ON stock_movements(item_id, created_at)');
     await db.execute('CREATE INDEX stock_movements_warehouse_date_idx ON stock_movements(source_warehouse_id, destination_warehouse_id, created_at)');
+  }
+
+  Future<void> _createSerialTrackingSchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE stock_item_serials (
+        id TEXT PRIMARY KEY,
+        item_id TEXT NOT NULL,
+        serial_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        warehouse_id TEXT,
+        status TEXT NOT NULL DEFAULT 'available'
+          CHECK (status IN ('available','issued','installed','maintenance','damaged','retired')),
+        assigned_device_id TEXT,
+        assigned_employee TEXT,
+        last_movement_number TEXT,
+        notes TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(item_id) REFERENCES stock_items(id) ON DELETE RESTRICT,
+        FOREIGN KEY(warehouse_id) REFERENCES warehouses(id) ON DELETE RESTRICT,
+        FOREIGN KEY(assigned_device_id) REFERENCES devices(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('CREATE INDEX stock_item_serials_item_status_idx ON stock_item_serials(item_id, status)');
+    await db.execute('CREATE INDEX stock_item_serials_warehouse_idx ON stock_item_serials(warehouse_id, status)');
+    await db.execute('CREATE INDEX stock_item_serials_device_idx ON stock_item_serials(assigned_device_id)');
   }
 
   Future<void> _createCustodySchema(Database db) async {
