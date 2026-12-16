@@ -135,6 +135,9 @@ class LocalAuthService {
       throw ArgumentError('كلمة المرور الجديدة يجب ألا تقل عن 10 محارف.');
     }
     if (backupPassword.isEmpty) throw ArgumentError('أدخل كلمة المرور الاحتياطية.');
+    if (backupPassword == newPassword) {
+      throw ArgumentError('يجب ألا تكون كلمة المرور الجديدة مطابقة لكلمة المرور الاحتياطية.');
+    }
     final db = await _database.database;
     final outcome = await db.transaction<LocalUser?>((txn) async {
       final candidates = await txn.query('app_users',
