@@ -39,13 +39,13 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     setState(() { _busy = true; _error = null; });
     try {
       final values = await Future.wait([
-        _service.warehouses(),
-        _service.items(),
-        _service.devices(),
-        _service.balances(),
-        _service.movements(),
-        _service.compatibilities(),
-        _service.serials(),
+        _service.warehouses(actorId: widget.user.id, actorUsername: widget.user.username),
+        _service.items(actorId: widget.user.id, actorUsername: widget.user.username),
+        _service.devices(actorId: widget.user.id, actorUsername: widget.user.username),
+        _service.balances(actorId: widget.user.id, actorUsername: widget.user.username),
+        _service.movements(actorId: widget.user.id, actorUsername: widget.user.username),
+        _service.compatibilities(actorId: widget.user.id, actorUsername: widget.user.username),
+        _service.serials(actorId: widget.user.id, actorUsername: widget.user.username),
       ]);
       if (!mounted) return;
       setState(() {
