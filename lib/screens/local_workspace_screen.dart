@@ -159,6 +159,88 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     confirmation.dispose();
   }
 
+  Future<void> _setBackupPassword() async {
+    final current = TextEditingController();
+    final backup = TextEditingController();
+    final confirmation = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('إعداد كلمة المرور الاحتياطية'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextFormField(
+                  controller: current,
+                  obscureText: true,
+                  autofocus: true,
+                  decoration: const InputDecoration(labelText: 'كلمة مرور المدير الحالية'),
+                  validator: (v) => (v?.isNotEmpty ?? false) ? null : 'أدخل كلمة المرور الحالية.',
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: backup,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'كلمة المرور الاحتياطية (12 محرفاً على الأقل)'),
+                  validator: (v) {
+                    if ((v?.length ?? 0) < 12) return 'يجب ألا تقل عن 12 محرفاً.';
+                    if (v == current.text) return 'يجب أن تختلف عن كلمة مرور الدخول.';
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: confirmation,
+                  obscureText: true,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) {
+                    if (formKey.currentState?.validate() ?? false) Navigator.pop(dialogContext, true);
+                  },
+                  decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور الاحتياطية'),
+                  validator: (v) => v == backup.text ? null : 'التأكيد غير مطابق.',
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'تُحفظ بصيغة مشتقة آمنة داخل قاعدة البيانات المحلية، ولا تُخزّن كنص واضح. احفظها خارج الجهاز.',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                  textAlign: TextAlign.center,
+                ),
+              ]),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState?.validate() ?? false) Navigator.pop(dialogContext, true);
+            },
+            child: const Text('حفظ كلمة المرور الاحتياطية'),
+          ),
+        ],
+      ),
+    );
+    if (accepted == true) {
+      try {
+        await _auth.setBackupPassword(
+          userId: widget.user.id,
+          currentPassword: current.text,
+          backupPassword: backup.text,
+        );
+        _msg('تم إعداد كلمة المرور الاحتياطية محلياً.');
+      } catch (error) {
+        _msg('تعذر إعداد كلمة المرور الاحتياطية: $error');
+      }
+    }
+    current.dispose();
+    backup.dispose();
+    confirmation.dispose();
+  }
+
   Future<String?> _backupPasswordDialog({required bool confirm}) async {
     final password = TextEditingController();
     final repeated = TextEditingController();
@@ -899,6 +981,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         PopupMenuButton<String>(onSelected:(v)async{
           if(v=='logout')widget.onLogout();
           if(v=='password')await _changePassword();
+          if(v=='recovery')await _setBackupPassword();
           if(v=='backup'){
             final password = await _backupPasswordDialog(confirm: true);
             if(password == null)return;
@@ -942,6 +1025,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         },itemBuilder:(_)=>[
           PopupMenuItem(enabled:false,child:Text('${widget.user.displayName} — ${widget.user.username}')),
           const PopupMenuItem(value:'password',child:Text('تغيير كلمة المرور')),
+          if(_admin)const PopupMenuItem(value:'recovery',child:Text('إعداد كلمة المرور الاحتياطية')),
           if(_admin)const PopupMenuItem(value:'backup',child:Text('نسخ احتياطي محلي')),
           if(_admin)const PopupMenuItem(value:'restore',child:Text('استعادة نسخة محلية')),
           const PopupMenuItem(value:'logout',child:Text('تسجيل الخروج')),
