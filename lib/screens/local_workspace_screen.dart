@@ -66,6 +66,11 @@ const Map<String, Set<String>> _assetTypeMetadataKeys = {
   'جهاز علمي / قياس': {'measurement_type','measurement_range','measurement_accuracy','calibration_date','calibration_due','measurement_unit'},
   'معدات ورشة': {'equipment_power','equipment_voltage','equipment_capacity','equipment_safety_check','equipment_condition'},
 };
+Set<String> visibleAssetMetadataKeysForType(String type) => {
+  ..._assetCommonMetadataKeys,
+  ...assetFieldsForType(type),
+  if (type == 'جهاز آخر') 'asset_type_other',
+};
 const Set<String> _assetNumericMetadataKeys = {
   'cpu_cores','ram_modules','switch_ports','router_lan_ports',
   'printer_page_counter','projector_lamp_hours','ups_battery_count',
@@ -821,6 +826,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       final decoded=jsonDecode(row['data_json']?.toString()??'{}');
       if(decoded is Map) meta=Map<String,dynamic>.from(decoded);
     } catch (_) {}
+    final visibleMetadataKeys=visibleAssetMetadataKeysForType(meta['asset_type']?.toString()??'');
     const fields=<String,String>{
       'asset_type':'نوع الأصل / الجهاز',
       'asset_type_other':'اسم الجهاز الآخر (عند اختيار جهاز آخر)',
@@ -899,7 +905,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             ListTile(dense:true,title:Text(entry.key),subtitle:SelectableText(entry.value)),
           const Divider(),
           Text('المواصفات الفنية',style:Theme.of(context).textTheme.titleMedium),
-          for(final entry in fields.entries)
+          for(final entry in fields.entries.where((entry)=>visibleMetadataKeys.contains(entry.key)))
             ListTile(dense:true,title:Text(entry.value),subtitle:SelectableText(value(meta[entry.key]))),
           if(meta['custom_specs'] is Map && (meta['custom_specs'] as Map).isNotEmpty) ...[
             const Divider(),
