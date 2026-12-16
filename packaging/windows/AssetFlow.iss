@@ -43,7 +43,7 @@ Name: "{group}\\Asset Flow"; Filename: "{app}\\{#AppExeName}"; WorkingDir: "{app
 Name: "{autodesktop}\\Asset Flow"; Filename: "{app}\\{#AppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\\{#AppExeName}"; Parameters: "{code:GetLaunchParameters}"; Description: "Launch Asset Flow"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\\{#AppExeName}"; Parameters: "{code:GetLaunchParameters}"; Description: "Launch Asset Flow"; Flags: nowait skipifsilent
 
 [Code]
 var
