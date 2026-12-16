@@ -54,7 +54,7 @@ void main() {
       actorId: technician.id,
       actorUsername: technician.username,
     );
-    expect(await repository.byId('devices', 'device-1'), isNotNull);
+    expect(await repository.byId('devices', 'device-1', actorId: technician.id, actorUsername: technician.username), isNotNull);
   });
 
   test('viewer cannot create or delete records', () async {
@@ -84,7 +84,7 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect(await repository.byId('devices', 'owned-device'), isNotNull);
+    expect(await repository.byId('devices', 'owned-device', actorId: technician.id, actorUsername: technician.username), isNotNull);
   });
 
   test('only a director can create or review approval requests', () async {
@@ -155,7 +155,7 @@ void main() {
     );
 
     await expectLater(
-      repository.all('pending_requests'),
+      repository.all('pending_requests', actorId: technician.id, actorUsername: technician.username),
       throwsA(isA<StateError>()),
     );
     await expectLater(
@@ -171,7 +171,7 @@ void main() {
       throwsA(isA<StateError>()),
     );
     await expectLater(
-      repository.byId('pending_requests', 'request-read-test'),
+      repository.byId('pending_requests', 'request-read-test', actorId: technician.id, actorUsername: technician.username),
       throwsA(isA<StateError>()),
     );
   });
@@ -192,6 +192,10 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
+    await expectLater(
+      repository.all('devices', actorId: technician.id, actorUsername: technician.username),
+      throwsA(isA<StateError>()),
+    );
   });
 
   test('employee create and update always maintain required UTC timestamps', () async {
@@ -209,7 +213,7 @@ void main() {
       actorUsername: admin.username,
     );
 
-    final created = await repository.byId('employees', employeeId);
+    final created = await repository.byId('employees', employeeId, actorId: admin.id, actorUsername: admin.username);
     expect(created, isNotNull);
     expect(DateTime.tryParse(created!['created_at'] as String), isNotNull);
     expect(DateTime.tryParse(created['updated_at'] as String), isNotNull);
@@ -228,7 +232,7 @@ void main() {
       actorUsername: admin.username,
     );
 
-    final updated = await repository.byId('employees', employeeId);
+    final updated = await repository.byId('employees', employeeId, actorId: admin.id, actorUsername: admin.username);
     expect(updated, isNotNull);
     expect(updated!['created_at'], originalCreatedAt);
     expect(DateTime.tryParse(updated['updated_at'] as String), isNotNull);
@@ -265,7 +269,7 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect(await repository.byId('employees', 'employee-1'), isNotNull);
+    expect(await repository.byId('employees', 'employee-1', actorId: admin.id, actorUsername: admin.username), isNotNull);
   });
 
   test('movement history remains readable but cannot be changed through generic repository actions', () async {
@@ -280,7 +284,7 @@ void main() {
       'created_at': DateTime.now().toUtc().toIso8601String(),
     });
 
-    expect(await repository.all('movements'), hasLength(1));
+    expect(await repository.all('movements', actorId: technician.id, actorUsername: technician.username), hasLength(1));
     await expectLater(
       repository.save(
         'movements',
@@ -300,7 +304,7 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect(await repository.all('movements'), hasLength(1));
+    expect(await repository.all('movements', actorId: technician.id, actorUsername: technician.username), hasLength(1));
   });
 
   test('generic deletion fails closed for a device with a non-available status even when assignee is blank', () async {
@@ -325,7 +329,7 @@ void main() {
       throwsA(isA<StateError>()),
     );
     expect(
-      await repository.byId('devices', 'inconsistent-custody-device'),
+      await repository.byId('devices', 'inconsistent-custody-device', actorId: technician.id, actorUsername: technician.username),
       isNotNull,
     );
   });
