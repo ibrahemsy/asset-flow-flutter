@@ -255,8 +255,8 @@ void main() {
       actorUsername: director.username,
       source: 'قائمة توافق معتمدة',
     );
-    expect((await inventory.compatibleItemsForDevice('printer-a')).single['id'], 'toner-shared');
-    expect((await inventory.compatibleItemsForDevice('printer-b')).single['id'], 'toner-shared');
+    expect((await inventory.compatibleItemsForDevice('printer-a', actorId: director.id, actorUsername: director.username)).single['id'], 'toner-shared');
+    expect((await inventory.compatibleItemsForDevice('printer-b', actorId: director.id, actorUsername: director.username)).single['id'], 'toner-shared');
     expect(await inventory.compatibilities(itemId: 'toner-shared', actorId: director.id, actorUsername: director.username), hasLength(1));
   });
 
@@ -587,7 +587,7 @@ void main() {
       actorUsername: director.username,
       source: 'دليل الشركة المصنعة',
     );
-    expect((await inventory.compatibleItemsForDevice('printer-01')).single['id'], 'toner-58a');
+    expect((await inventory.compatibleItemsForDevice('printer-01', actorId: director.id, actorUsername: director.username)).single['id'], 'toner-58a');
     await inventory.issueForDevice(
       itemId: 'toner-58a',
       warehouseId: 'main',
