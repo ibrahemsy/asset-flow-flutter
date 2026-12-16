@@ -90,7 +90,7 @@ class LocalDatabase {
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
-        schemaVersion: 6,
+        schemaVersion: 7,
       );
       return coordinator.open(filePath);
     }
@@ -98,7 +98,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
-        version: 6,
+        version: 7,
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
@@ -122,6 +122,18 @@ class LocalDatabase {
         locked_until TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE local_password_recovery (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        password_salt TEXT NOT NULL,
+        password_iterations INTEGER NOT NULL DEFAULT 600000 CHECK (password_iterations >= 120000),
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(user_id) REFERENCES app_users(id) ON DELETE CASCADE
       )
     ''');
 
@@ -356,6 +368,19 @@ class LocalDatabase {
         )
       ''');
       await db.execute('CREATE INDEX employees_name_idx ON employees(full_name COLLATE NOCASE)');
+    }
+    if (oldVersion < 7) {
+      await db.execute('''
+        CREATE TABLE local_password_recovery (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL UNIQUE,
+          password_hash TEXT NOT NULL,
+          password_salt TEXT NOT NULL,
+          password_iterations INTEGER NOT NULL DEFAULT 600000 CHECK (password_iterations >= 120000),
+          updated_at TEXT NOT NULL,
+          FOREIGN KEY(user_id) REFERENCES app_users(id) ON DELETE CASCADE
+        )
+      ''');
     }
     await db.execute('PRAGMA user_version = $newVersion');
   }
