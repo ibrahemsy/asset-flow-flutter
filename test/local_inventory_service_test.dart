@@ -310,6 +310,21 @@ void main() {
     final movements = await db.query('stock_movements', where: 'item_id = ?', whereArgs: ['serial-ssd']);
     expect(movements, hasLength(4)); // receipt, transfer out/in, issue
     expect(jsonDecode(movements.first['data_json'] as String), contains('serial_numbers'));
+
+    await inventory.returnSerials(
+      itemId: 'serial-ssd',
+      warehouseId: 'main',
+      serialNumbers: ['SSD-A-002'],
+      actorId: director.id,
+      actorUsername: director.username,
+      reason: 'إرجاع من الموظف',
+    );
+    final returned = await inventory.serials(itemId: 'serial-ssd', status: 'available');
+    expect(returned, hasLength(2));
+    final returnedUnit = returned.singleWhere((row) => row['serial_number'] == 'SSD-A-002');
+    expect(returnedUnit['warehouse_id'], 'main');
+    expect(returnedUnit['assigned_employee'], isNull);
+    expect((await inventory.balances(warehouseId: 'main')).single['quantity'], 2);
   });
 
   test('serial tracking rejects duplicates, unknown serials and generic quantity movements', () async {
@@ -344,6 +359,15 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
+    await expectLater(
+      inventory.receiveSerials(
+        itemId: 'serial-ram', warehouseId: 'main',
+        serialNumbers: ['RAM-NEW', 'RAM-001'],
+        actorId: director.id, actorUsername: director.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(await inventory.serials(itemId: 'serial-ram'), hasLength(1));
     await expectLater(
       inventory.issue(
         itemId: 'serial-ram', warehouseId: 'main', quantity: 1,
