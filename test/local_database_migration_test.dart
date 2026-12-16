@@ -78,14 +78,14 @@ void main() {
     );
     await oldDatabase.execute('DROP TABLE device_component_movements');
     await oldDatabase.execute('DROP TABLE device_components');
-    await oldDatabase.execute('PRAGMA user_version = 11');
+    await oldDatabase.execute('PRAGMA user_version = 12');
     await activeDatabase.close();
 
     activeDatabase = LocalDatabase.forTesting(databasePath);
     final upgraded = await activeDatabase.database;
 
     final version = await upgraded.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 12);
+    expect(version.single.values.single, 13);
 
     final employee = (await upgraded.query(
       'employees',
