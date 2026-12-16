@@ -36,22 +36,19 @@ class LocalRepository {
 
   Future<List<Map<String, Object?>>> all(
     String table, {
-    String? actorId,
-    String? actorUsername,
+    required String actorId,
+    required String actorUsername,
   }) async {
     _checkTable(table);
     final db = await _database.database;
-    if (table == 'pending_requests') {
-      return db.transaction((txn) async {
-        await _requireDirector(
-          txn,
-          actorId: actorId,
-          actorUsername: actorUsername,
-        );
-        return txn.query(table, orderBy: 'rowid DESC');
-      });
-    }
-    return db.query(table, orderBy: 'rowid DESC');
+    return db.transaction((txn) async {
+      if (table == 'pending_requests') {
+        await _requireDirector(txn, actorId: actorId, actorUsername: actorUsername);
+      } else {
+        await _requireActiveUser(txn, actorId: actorId, actorUsername: actorUsername);
+      }
+      return txn.query(table, orderBy: 'rowid DESC');
+    });
   }
 
   Future<List<Map<String, Object?>>> auditLogs({
@@ -77,34 +74,42 @@ class LocalRepository {
   Future<Map<String, Object?>?> byId(
     String table,
     String id, {
-    String? actorId,
-    String? actorUsername,
+    required String actorId,
+    required String actorUsername,
   }) async {
     _checkTable(table);
     final db = await _database.database;
-    if (table == 'pending_requests') {
-      return db.transaction((txn) async {
-        await _requireDirector(
-          txn,
-          actorId: actorId,
-          actorUsername: actorUsername,
-        );
-        final rows = await txn.query(
-          table,
-          where: 'id = ?',
-          whereArgs: [id],
-          limit: 1,
-        );
-        return rows.isEmpty ? null : rows.first;
-      });
-    }
-    final rows = await db.query(
-      table,
-      where: 'id = ?',
-      whereArgs: [id],
+    return db.transaction((txn) async {
+      if (table == 'pending_requests') {
+        await _requireDirector(txn, actorId: actorId, actorUsername: actorUsername);
+      } else {
+        await _requireActiveUser(txn, actorId: actorId, actorUsername: actorUsername);
+      }
+      final rows = await txn.query(
+        table,
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      return rows.isEmpty ? null : rows.first;
+    });
+  }
+
+  Future<void> _requireActiveUser(
+    DatabaseExecutor executor, {
+    required String actorId,
+    required String actorUsername,
+  }) async {
+    final rows = await executor.query(
+      'app_users',
+      columns: ['id'],
+      where: 'id = ? AND username = ? COLLATE NOCASE AND is_active = 1',
+      whereArgs: [actorId, actorUsername],
       limit: 1,
     );
-    return rows.isEmpty ? null : rows.first;
+    if (rows.isEmpty) {
+      throw StateError('الحساب غير نشط أو لا يطابق المستخدم المسجل.');
+    }
   }
 
   Future<void> _requireDirector(
