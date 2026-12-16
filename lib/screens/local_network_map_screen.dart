@@ -105,8 +105,8 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
     if (!_canEdit) { _message('إدارة المنافذ تتطلب صلاحية مدير أو فني.'); return; }
     try {
       await _service.ensurePortsForSwitch(switchId: sw['id'].toString(), actorId: widget.user.id, username: widget.user.username);
-      final devices = await _service.unassignedDevices();
-      final ports = await _service.assignments();
+      final devices = await _service.unassignedDevices(actorId:widget.user.id,username:widget.user.username);
+      final ports = await _service.assignments(actorId:widget.user.id,username:widget.user.username);
       if (!mounted) return;
       await showDialog<void>(context: context, builder: (dialogContext) {
         String? selectedDevice = devices.isEmpty ? null : devices.first['id']?.toString();
