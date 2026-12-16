@@ -379,6 +379,60 @@ void main() {
     expect(await inventory.serials(itemId: 'serial-ram'), hasLength(1));
   });
 
+  test('serial parts can be installed on an asset and returned with their identity preserved', () async {
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('devices', {
+      'id': 'serial-device-01',
+      'asset_number': 'PC-SERIAL-01',
+      'name': 'حاسوب اختبار القطع',
+      'category': 'حاسوب',
+      'status': 'متاح',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+    await inventory.saveItem(
+      id: 'serial-component',
+      code: 'SERIAL-COMPONENT',
+      name: 'قرص SSD برقم تسلسلي',
+      category: 'تخزين',
+      unit: 'قطعة',
+      trackSerial: true,
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    await inventory.receiveSerials(
+      itemId: 'serial-component',
+      warehouseId: 'main',
+      serialNumbers: ['SSD-INST-001'],
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    await inventory.issueSerials(
+      itemId: 'serial-component',
+      warehouseId: 'main',
+      serialNumbers: ['SSD-INST-001'],
+      actorId: director.id,
+      actorUsername: director.username,
+      deviceId: 'serial-device-01',
+    );
+    final installed = await inventory.serials(itemId: 'serial-component', status: 'installed');
+    expect(installed.single['assigned_device_id'], 'serial-device-01');
+    expect(installed.single['device_name'], 'حاسوب اختبار القطع');
+
+    await inventory.returnSerials(
+      itemId: 'serial-component',
+      warehouseId: 'main',
+      serialNumbers: ['SSD-INST-001'],
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    final returned = await inventory.serials(itemId: 'serial-component', status: 'available');
+    expect(returned.single['assigned_device_id'], isNull);
+    expect(returned.single['warehouse_id'], 'main');
+  });
+
   test('viewer cannot perform serial stock operations', () async {
     final viewer = await LocalAuthService(database: database).createUser(
       username: 'inventory.viewer',
