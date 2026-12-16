@@ -16,7 +16,7 @@ import 'services/local_database_key_store.dart';
 import 'services/fresh_start_reset.dart';
 import 'utils/app_theme.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   String? startupError;
   try {
@@ -24,7 +24,7 @@ Future<void> main() async {
     // to delete old local data. Normal launches and keep-data upgrades never
     // reset the database or encryption keys.
     if (Platform.isWindows &&
-        Platform.executableArguments.contains('--reset-local-data')) {
+        args.contains('--reset-local-data')) {
       await FreshStartReset().run(
         supportDirectory: await getApplicationSupportDirectory(),
         keyStore: LocalDatabaseKeyStore(),
