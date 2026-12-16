@@ -112,19 +112,22 @@ void main() {
 
     await db.insert('warehouses', {
       'id': 'schema-warehouse',
+      'code': 'WH-SCHEMA-TEST',
       'name': 'مستودع الاختبار',
       'warehouse_type': 'main',
-      'status': 'active',
+      'is_active': 1,
       'data_json': '{}',
       'created_at': now,
       'updated_at': now,
     });
     await db.insert('stock_items', {
       'id': 'schema-stock-item',
+      'item_code': 'RAM-DDR4-SCHEMA',
       'name': 'RAM DDR4',
+      'category': 'قطع غيار',
       'unit': 'قطعة',
       'track_serial': 1,
-      'status': 'active',
+      'is_active': 1,
       'data_json': '{}',
       'created_at': now,
       'updated_at': now,
