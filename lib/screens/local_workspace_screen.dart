@@ -533,8 +533,28 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     } catch (_) {}
     const metadataFields=<String,String>{
       'asset_type':'نوع الأصل / الجهاز',
+      'asset_type_other':'اسم الجهاز الآخر (عند اختيار جهاز آخر)',
       'manufacturer':'الشركة المصنعة',
       'model':'الطراز / الموديل',
+      'switch_number':'رقم السويتش',
+      'switch_managed':'إدارة السويتش: Managed / Unmanaged',
+      'switch_ports':'عدد المنافذ',
+      'switch_port_speed':'سرعة المنافذ',
+      'switch_poe':'دعم PoE',
+      'switch_vlan':'دعم VLAN',
+      'router_wan':'نوع منفذ WAN',
+      'router_lan_ports':'عدد منافذ LAN',
+      'router_wireless':'دعم Wi-Fi',
+      'router_firmware':'إصدار البرنامج الثابت',
+      'printer_type':'نوع الطابعة / البلوتر',
+      'printer_color':'ملون / أبيض وأسود',
+      'printer_functions':'طباعة / نسخ / مسح / فاكس',
+      'printer_connection':'USB / Ethernet / Wi-Fi',
+      'printer_ip':'عنوان IP للطابعة',
+      'printer_paper_width':'عرض الورق الأقصى',
+      'printer_ink_system':'نظام الحبر / التونر',
+      'printer_page_counter':'عداد الصفحات / الأمتار',
+      'printer_cartridge_models':'موديلات المحابر المتوافقة',
       'processor':'المعالج',
       'cpu_manufacturer':'شركة المعالج',
       'cpu_model':'طراز المعالج',
@@ -574,16 +594,34 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       'warranty_end':'انتهاء الضمان',
       'notes':'ملاحظات فنية',
     };
+    const assetTypes=['حاسوب','طابعة','بلوتر / راسم مخططات','ماسح ضوئي','راوتر','سويتش','خادم','UPS','كاميرا مراقبة','جهاز عرض','هاتف','جهاز علمي / قياس','معدات ورشة','أثاث','جهاز آخر'];
+    final savedType=oldMetadata['asset_type']?.toString()??'';
+    final knownType=assetTypes.contains(savedType)?savedType:'جهاز آخر';
     for(final entry in metadataFields.entries) {
-      fields[entry.key]=TextEditingController(text:oldMetadata[entry.key]?.toString()??'');
+      final initial=entry.key=='asset_type'
+          ? knownType
+          : entry.key=='asset_type_other'
+              ? (oldMetadata['asset_type_other']?.toString()??(knownType=='جهاز آخر'?savedType:''))
+              : oldMetadata[entry.key]?.toString()??'';
+      fields[entry.key]=TextEditingController(text:initial);
     }
+    final customSpecs=TextEditingController(text:oldMetadata['custom_specs'] is Map
+        ? (oldMetadata['custom_specs'] as Map).entries.map((e)=>'\${e.key}: \${e.value}').join('\n')
+        : '');
     const labels={'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود / قارئ USB','serial_number':'الرقم التسلسلي','category':'الفئة','location':'الموقع / الطابق',...metadataFields};
     final form=GlobalKey<FormState>();
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:Text(row==null?'إضافة أصل':'تعديل أصل'),
       content:SizedBox(width:460,child:SingleChildScrollView(child:Form(key:form,child:Column(mainAxisSize:MainAxisSize.min,children:fields.entries.map((e)=>Padding(
         padding:const EdgeInsets.only(bottom:10),
-        child:e.key=='operational_status'
+        child:e.key=='asset_type'
+            ? DropdownButtonFormField<String>(
+                value:assetTypes.contains(e.value.text)?e.value.text:'جهاز آخر',
+                decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
+                items:assetTypes.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
+                onChanged:(v)=>e.value.text=v??'جهاز آخر',
+              )
+            : e.key=='operational_status'
             ? DropdownButtonFormField<String>(
                 value:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].contains(e.value.text)?e.value.text:null,
                 decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
@@ -591,7 +629,19 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                 onChanged:(v)=>e.value.text=v??'',
               )
             : TextFormField(controller:e.value, textInputAction:TextInputAction.next, decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()), validator:e.key=='name'?(v)=>(v?.trim().isEmpty??true)?'اسم الأصل مطلوب':null:null),
-      )).toList())))),
+      )).toList()..add(Padding(
+        padding:const EdgeInsets.only(bottom:10),
+        child:TextFormField(
+          controller:customSpecs,
+          minLines:3,
+          maxLines:6,
+          decoration:const InputDecoration(
+            labelText:'مواصفات إضافية / بيانات جهاز آخر',
+            hintText:'كل سطر: اسم الحقل: القيمة\nمثال: نوع المنفذ: SFP+',
+            border:OutlineInputBorder(),
+          ),
+        ),
+      )))))),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('حفظ'))],
     ));
     if(ok==true) {
@@ -608,6 +658,11 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             ...oldMetadata,
             for(final entry in metadataFields.entries)
               entry.key:_nullIfEmpty(fields[entry.key]!.text),
+            'custom_specs':{
+              for(final line in customSpecs.text.split('\n'))
+                if(line.contains(':') && line.substring(0,line.indexOf(':')).trim().isNotEmpty)
+                  line.substring(0,line.indexOf(':')).trim():line.substring(line.indexOf(':')+1).trim(),
+            },
             'origin':oldMetadata['origin']??'windows_local',
           }),
         };
@@ -622,6 +677,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       } catch(e) {_msg('فشل الحفظ: $e');}
     }
     for(final c in fields.values){c.dispose();}
+    customSpecs.dispose();
   }
   Future<void> _showDeviceDetails(Map<String,Object?> row) async {
     Map<String,dynamic> meta={};
@@ -631,8 +687,28 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     } catch (_) {}
     const fields=<String,String>{
       'asset_type':'نوع الأصل / الجهاز',
+      'asset_type_other':'اسم الجهاز الآخر (عند اختيار جهاز آخر)',
       'manufacturer':'الشركة المصنعة',
       'model':'الطراز / الموديل',
+      'switch_number':'رقم السويتش',
+      'switch_managed':'إدارة السويتش: Managed / Unmanaged',
+      'switch_ports':'عدد المنافذ',
+      'switch_port_speed':'سرعة المنافذ',
+      'switch_poe':'دعم PoE',
+      'switch_vlan':'دعم VLAN',
+      'router_wan':'نوع منفذ WAN',
+      'router_lan_ports':'عدد منافذ LAN',
+      'router_wireless':'دعم Wi-Fi',
+      'router_firmware':'إصدار البرنامج الثابت',
+      'printer_type':'نوع الطابعة / البلوتر',
+      'printer_color':'ملون / أبيض وأسود',
+      'printer_functions':'طباعة / نسخ / مسح / فاكس',
+      'printer_connection':'USB / Ethernet / Wi-Fi',
+      'printer_ip':'عنوان IP للطابعة',
+      'printer_paper_width':'عرض الورق الأقصى',
+      'printer_ink_system':'نظام الحبر / التونر',
+      'printer_page_counter':'عداد الصفحات / الأمتار',
+      'printer_cartridge_models':'موديلات المحابر المتوافقة',
       'processor':'المعالج',
       'cpu_manufacturer':'شركة المعالج',
       'cpu_model':'طراز المعالج',
@@ -689,6 +765,12 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           Text('المواصفات الفنية',style:Theme.of(context).textTheme.titleMedium),
           for(final entry in fields.entries)
             ListTile(dense:true,title:Text(entry.value),subtitle:SelectableText(value(meta[entry.key]))),
+          if(meta['custom_specs'] is Map && (meta['custom_specs'] as Map).isNotEmpty) ...[
+            const Divider(),
+            Text('مواصفات مخصصة',style:Theme.of(context).textTheme.titleMedium),
+            for(final entry in (meta['custom_specs'] as Map).entries)
+              ListTile(dense:true,title:Text(entry.key.toString()),subtitle:SelectableText(value(entry.value))),
+          ],
         ],
       ))),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))],
