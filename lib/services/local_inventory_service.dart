@@ -223,7 +223,7 @@ class LocalInventoryService {
       throw ArgumentError('يجب تحديد الجهاز لهذه القاعدة.');
     }
     if (kind != 'device_instance' &&
-        (manufacturer?.trim().isEmpty ?? true || model?.trim().isEmpty ?? true)) {
+        ((manufacturer?.trim().isEmpty ?? true) || (model?.trim().isEmpty ?? true))) {
       throw ArgumentError('الشركة وموديل الجهاز مطلوبان لقاعدة التوافق.');
     }
     final db = await _database.database;
