@@ -41,7 +41,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
     final employeeById={for(final e in employees)e['id'].toString():e};
     final employeeOptions=employees.where((e)=>(e['id']?.toString()??'').isNotEmpty).toList();
     final activeEmployeeOptions=employeeOptions.where((e)=>e['status']?.toString()=='active').toList();
-    final options=type=='handover'?all.where((d)=>(d['assigned_employee']?.toString().trim().isEmpty??true)&&(d['status']=='متاح')).toList():all;
+    final options=type=='handover'?all.where((d)=>d['assigned_employee_id']==null&&(d['assigned_employee']?.toString().trim().isEmpty??true)&&(d['status']=='متاح')).toList():all;
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
       title:Text(_type(type)),
       content:SizedBox(width:590,height:550,child:Column(children:[
