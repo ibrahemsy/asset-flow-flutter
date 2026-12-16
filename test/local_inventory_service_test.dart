@@ -241,6 +241,22 @@ void main() {
     expect(await inventory.compatibilities(itemId: 'toner-shared'), hasLength(1));
   });
 
+  test('serial-tracked stock items retain the tracking flag', () async {
+    await inventory.saveItem(
+      id: 'ssd-nvme-serial',
+      code: 'SSD-NVME-SERIAL',
+      name: 'قرص NVMe برقم تسلسلي',
+      category: 'تخزين',
+      unit: 'قطعة',
+      trackSerial: true,
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    final db = await database.database;
+    final rows = await db.query('stock_items', where: 'id = ?', whereArgs: ['ssd-nvme-serial']);
+    expect(rows.single['track_serial'], 1);
+  });
+
   test('printer cartridge compatibility is explicit and enforced at issue time', () async {
     final db = await database.database;
     final now = DateTime.now().toUtc().toIso8601String();
