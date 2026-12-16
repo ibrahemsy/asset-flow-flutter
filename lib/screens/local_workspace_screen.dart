@@ -18,6 +18,7 @@ import 'help_screen.dart';
 import 'local_reports_screen.dart';
 import 'local_maintenance_screen.dart';
 import 'local_network_map_screen.dart';
+import 'local_asset_components_screen.dart';
 
 class LocalWorkspaceScreen extends StatefulWidget {
   const LocalWorkspaceScreen({super.key, required this.user, required this.onLogout});
@@ -1127,6 +1128,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       if(_admin)(title:'سجل التدقيق',icon:Icons.history),
       if(_admin)(title:'طلبات الموافقة',icon:Icons.approval_outlined),
       if(_admin)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
+      if(_admin)(title:'المكونات الداخلية للأصول',icon:Icons.memory_outlined),
       (title:'دليل الموظفين',icon:Icons.badge_outlined),
       (title:'المساعدة',icon:Icons.help_outline),
     ];
@@ -1328,6 +1330,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_admin&&_tab==12)return _list('سجل التدقيق',_auditLogs,table:'audit_logs');
     if(_admin&&_tab==13)return _list('طلبات الموافقة',_requests,table:'pending_requests');
     if(_admin&&_tab==14)return LocalUserAdministrationScreen(administrator:widget.user);
+    if(_admin&&_tab==15)return LocalAssetComponentsScreen(user:widget.user);
     if(_tab==tabCount-2)return _list('دليل الموظفين',_employees,table:'employees',editable:true);
     if(_tab==tabCount-1)return const LocalHelpScreen();
     return const Center(child:Text('القسم غير متاح'));
