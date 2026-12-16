@@ -606,7 +606,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       fields[entry.key]=TextEditingController(text:initial);
     }
     final customSpecs=TextEditingController(text:oldMetadata['custom_specs'] is Map
-        ? (oldMetadata['custom_specs'] as Map).entries.map((e)=>'\${e.key}: \${e.value}').join('\n')
+        ? (oldMetadata['custom_specs'] as Map).entries.map((e)=>'${e.key}: ${e.value}').join('\n')
         : '');
     const labels={'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود / قارئ USB','serial_number':'الرقم التسلسلي','category':'الفئة','location':'الموقع / الطابق',...metadataFields};
     final form=GlobalKey<FormState>();
