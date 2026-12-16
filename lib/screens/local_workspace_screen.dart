@@ -1163,7 +1163,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             final password = await _backupPasswordDialog(confirm: true);
             if(password == null)return;
             try {
-              final path = await _backup.exportDatabase(password: password);
+              final path = await _backup.exportDatabase(password: password, actorId: widget.user.id, actorUsername: widget.user.username);
               if(path != null) _msg('تم حفظ النسخة الاحتياطية المشفرة: $path');
             } catch(e) {
               _msg('فشل النسخ الاحتياطي: $e');
@@ -1185,7 +1185,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             final password = await _backupPasswordDialog(confirm: false);
             if(password == null)return;
             try{
-              final restored=await _backup.restoreDatabase(password: password);
+              final restored=await _backup.restoreDatabase(password: password, actorId: widget.user.id, actorUsername: widget.user.username);
               if(restored&&mounted){
                 await showDialog<void>(
                   context:context,

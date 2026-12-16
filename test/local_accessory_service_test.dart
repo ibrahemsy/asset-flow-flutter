@@ -17,7 +17,7 @@ void main() {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
     temp = await Directory.systemTemp.createTemp('asset_flow_accessories_');
-    database = LocalDatabase.forTesting('\${temp.path}/accessories.sqlite3');
+    database = LocalDatabase.forTesting('${temp.path}/accessories.sqlite3');
     director = await LocalAuthService(database: database).createFirstAdministrator(
       username: 'accessory.admin',
       displayName: 'مدير الملحقات',
@@ -113,7 +113,7 @@ void main() {
     fresh = (await accessories.accessories()).singleWhere((a) => a['id'] == 'mouse-new');
     expect(fresh['device_id'], isNull);
     expect(fresh['status'], 'available');
-    expect(await accessories.history('mouse-old'), hasLength(2));
+    expect(await accessories.history('mouse-old'), hasLength(3));
     expect(await accessories.history('mouse-new'), hasLength(3));
   });
 

@@ -418,7 +418,6 @@ class LocalDatabase {
       }
       await db.update('employees', {'department_id': departmentId}, where: 'department = ? COLLATE NOCASE', whereArgs: [name]);
     }
-    await db.execute('CREATE INDEX employee_department_history_idx ON employee_department_movements(employee_id, effective_date)');
     await _createDeviceComponentTables(db);
   }
 
@@ -450,6 +449,9 @@ class LocalDatabase {
         FOREIGN KEY(actor_id) REFERENCES app_users(id) ON DELETE SET NULL
       )
     ''');
+    await db.execute(
+      'CREATE INDEX employee_department_history_idx ON employee_department_movements(employee_id, effective_date)',
+    );
   }
 
   Future<void> _createDeviceComponentTables(Database db) async {
