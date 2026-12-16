@@ -1,0 +1,40 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:asset_flow_flutter/screens/local_workspace_screen.dart';
+
+void main() {
+  group('asset type metadata templates', () {
+    test('provides dedicated fields for common equipment types', () {
+      expect(assetFieldsForType('حاسوب'), containsAll(['processor', 'ram', 'storage_capacity']));
+      expect(assetFieldsForType('شاشة'), containsAll(['monitor_size', 'monitor_resolution']));
+      expect(assetFieldsForType('طابعة'), containsAll(['printer_type', 'printer_ink_system']));
+      expect(assetFieldsForType('سويتش'), containsAll(['switch_ports', 'switch_vlan']));
+      expect(assetFieldsForType('UPS'), containsAll(['ups_capacity', 'ups_battery_count']));
+      expect(assetFieldsForType('جهاز علمي / قياس'), containsAll(['measurement_accuracy', 'calibration_due']));
+    });
+
+    test('unknown types do not expose unrelated technical fields', () {
+      expect(assetFieldsForType('أثاث'), isEmpty);
+      expect(assetFieldsForType('نوع غير معروف'), isEmpty);
+    });
+
+    test('switching an asset type removes incompatible old type metadata', () {
+      final migrated = metadataCompatibleWithAssetType({
+        'asset_type': 'حاسوب',
+        'manufacturer': 'Vendor',
+        'processor': 'CPU',
+        'ram': '16 GB',
+        'printer_type': 'Laser',
+        'printer_ink_system': 'Toner',
+        'legacy_custom_value': 'keep',
+      }, 'طابعة');
+
+      expect(migrated['asset_type'], 'حاسوب');
+      expect(migrated['manufacturer'], 'Vendor');
+      expect(migrated['printer_type'], 'Laser');
+      expect(migrated['printer_ink_system'], 'Toner');
+      expect(migrated, isNot(contains('processor')));
+      expect(migrated, isNot(contains('ram')));
+      expect(migrated['legacy_custom_value'], 'keep');
+    });
+  });
+}
