@@ -35,6 +35,15 @@ void main() {
     );
     final tables = tableRows.map((row) => row['name'].toString()).toSet();
 
+    final deviceColumns = await db.rawQuery('PRAGMA table_info(devices)');
+    expect(deviceColumns.map((row) => row['name']), contains('assigned_employee_id'));
+    final accessoryColumns = await db.rawQuery('PRAGMA table_info(asset_accessories)');
+    expect(accessoryColumns.map((row) => row['name']), contains('assigned_employee_id'));
+    final custodyColumns = await db.rawQuery('PRAGMA table_info(custody_documents)');
+    expect(custodyColumns.map((row) => row['name']), containsAll(['employee_from_id', 'employee_to_id']));
+    final accessoryMovementColumns = await db.rawQuery('PRAGMA table_info(accessory_movements)');
+    expect(accessoryMovementColumns.map((row) => row['name']), containsAll(['from_employee_id', 'to_employee_id']));
+
     const requiredTables = {
       'app_users',
       'local_password_recovery',
