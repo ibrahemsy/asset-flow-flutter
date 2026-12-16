@@ -481,7 +481,7 @@ class LocalDatabase {
         movement_number TEXT NOT NULL,
         component_id TEXT NOT NULL,
         device_id TEXT NOT NULL,
-        movement_type TEXT NOT NULL CHECK (movement_type IN ('install','remove','replace','repair','condition_update','retire')),
+        movement_type TEXT NOT NULL CHECK (movement_type IN ('register','install','remove','replace','repair','condition_update','retire')),
         from_status TEXT,
         to_status TEXT,
         reason TEXT NOT NULL,
