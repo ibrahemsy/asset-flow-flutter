@@ -42,6 +42,7 @@ void main() {
       'category': 'حاسوب',
       'status': 'بعهدة موظف',
       'assigned_employee': 'أحمد',
+      'assigned_employee_id': 'employee-1',
       'data_json': '{}',
       'created_at': now,
       'updated_at': now,
@@ -102,6 +103,7 @@ void main() {
     expect(fresh['device_id'], 'computer-1');
     expect(fresh['status'], 'attached');
     expect(fresh['assigned_employee'], 'أحمد');
+    expect(fresh['assigned_employee_id'], 'employee-1');
 
     await accessories.detachFromDevice(
       accessoryId: 'mouse-new',
