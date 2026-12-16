@@ -28,7 +28,7 @@ void main() {
       () async {
     final db = await database.database;
     final version = await db.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 12);
+    expect(version.single.values.single, 13);
 
     final tableRows = await db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table'",
@@ -64,6 +64,7 @@ void main() {
       'stock_balances',
       'stock_movements',
       'stock_item_compatibility',
+      'stock_item_serials',
     };
 
     expect(tables, containsAll(requiredTables));
@@ -86,6 +87,9 @@ void main() {
         'stock_movements_number_idx',
         'stock_item_compatibility_item_idx',
         'stock_item_compatibility_model_idx',
+        'stock_item_serials_item_status_idx',
+        'stock_item_serials_warehouse_idx',
+        'stock_item_serials_device_idx',
         'custody_documents_date_idx',
         'custody_items_document_idx',
         'custody_items_device_idx',
