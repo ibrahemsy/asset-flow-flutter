@@ -263,14 +263,45 @@ class LocalDepartmentService {
   }
 
   Future<void> createDepartment({
-    required String id, required String code, required String name,
+    required String id,
+    required String code,
+    required String name,
+    required String actorId,
+    required String actorUsername,
   }) async {
-    if(code.trim().isEmpty || name.trim().isEmpty) throw ArgumentError('رمز القسم واسمه مطلوبان.');
+    if (code.trim().isEmpty || name.trim().isEmpty) {
+      throw ArgumentError('رمز القسم واسمه مطلوبان.');
+    }
     final db = await _database.database;
     final now = DateTime.now().toUtc().toIso8601String();
-    await db.insert('departments', {
-      'id':id,'code':code.trim(),'name':name.trim(),
-      'created_at':now,'updated_at':now,
+    await db.transaction((txn) async {
+      final actor = await txn.query(
+        'app_users',
+        columns: ['id'],
+        where: "id = ? AND username = ? COLLATE NOCASE AND role = 'director' AND is_active = 1",
+        whereArgs: [actorId, actorUsername],
+        limit: 1,
+      );
+      if (actor.isEmpty) {
+        throw StateError('إنشاء الأقسام يتطلب حساب مدير نظام نشط.');
+      }
+      await txn.insert('departments', {
+        'id': id,
+        'code': code.trim(),
+        'name': name.trim(),
+        'created_at': now,
+        'updated_at': now,
+      });
+      await txn.insert('audit_logs', {
+        'id': _uuid.v4(),
+        'user_id': actorId,
+        'username': actorUsername,
+        'action': 'create_department',
+        'entity_type': 'departments',
+        'entity_id': id,
+        'details_json': jsonEncode({'code': code.trim(), 'name': name.trim()}),
+        'created_at': now,
+      });
     });
   }
 
