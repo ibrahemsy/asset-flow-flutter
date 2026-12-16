@@ -149,6 +149,11 @@ class LocalAuthService {
       final lock = DateTime.tryParse(user['locked_until']?.toString() ?? '');
       final isLocked = lock != null && lock.isAfter(now);
 
+      // Recovery shares the account lockout with sign-in. Reject before
+      // running PBKDF2 so a valid backup credential cannot bypass an active
+      // lock and invalid guesses cannot be tried without limit during it.
+      if (isLocked) return null;
+
       final recoveryRows = await txn.query('local_password_recovery',
           where: 'user_id = ?', whereArgs: [user['id']], limit: 1);
       if (recoveryRows.isEmpty) return null;
