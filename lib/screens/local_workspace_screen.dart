@@ -21,6 +21,32 @@ import 'local_network_map_screen.dart';
 import 'local_asset_components_screen.dart';
 import 'local_inventory_screen.dart';
 
+List<({String title, IconData icon})> localWorkspaceTabsForRole(String role) {
+  final isDirector = role == 'director';
+  final canWrite = isDirector || role == 'technician';
+  return <({String title, IconData icon})>[
+    (title:'الرئيسية',icon:Icons.dashboard_outlined),
+    (title:'الأصول والأجهزة',icon:Icons.devices_outlined),
+    (title:'العهد',icon:Icons.assignment_ind_outlined),
+    (title:'الحركات',icon:Icons.swap_horiz),
+    (title:'الصيانة',icon:Icons.build_outlined),
+    (title:'دليل الهواتف',icon:Icons.contact_phone_outlined),
+    (title:'الشبكات',icon:Icons.settings_input_antenna),
+    (title:'السويتشات',icon:Icons.settings_ethernet),
+    (title:'منافذ السويتشات',icon:Icons.cable_outlined),
+    (title:'إدارة العهدة',icon:Icons.assignment_turned_in_outlined),
+    (title:'التقارير',icon:Icons.assessment_outlined),
+    (title:'خريطة الشبكة',icon:Icons.account_tree_outlined),
+    if(isDirector)(title:'سجل التدقيق',icon:Icons.history),
+    if(isDirector)(title:'طلبات الموافقة',icon:Icons.approval_outlined),
+    if(isDirector)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
+    if(canWrite)(title:'المكونات الداخلية للأصول',icon:Icons.memory_outlined),
+    if(canWrite)(title:'المستودعات والمخزون',icon:Icons.warehouse_outlined),
+    (title:'دليل الموظفين',icon:Icons.badge_outlined),
+    (title:'المساعدة',icon:Icons.help_outline),
+  ];
+}
+
 class LocalWorkspaceScreen extends StatefulWidget {
   const LocalWorkspaceScreen({super.key, required this.user, required this.onLogout});
   final LocalUser user;
@@ -1124,27 +1150,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   }
   @override
   Widget build(BuildContext context) {
-    final tabs=<({String title,IconData icon})>[
-      (title:'الرئيسية',icon:Icons.dashboard_outlined),
-      (title:'الأصول والأجهزة',icon:Icons.devices_outlined),
-      (title:'العهد',icon:Icons.assignment_ind_outlined),
-      (title:'الحركات',icon:Icons.swap_horiz),
-      (title:'الصيانة',icon:Icons.build_outlined),
-      (title:'دليل الهواتف',icon:Icons.contact_phone_outlined),
-      (title:'الشبكات',icon:Icons.settings_input_antenna),
-      (title:'السويتشات',icon:Icons.settings_ethernet),
-      (title:'منافذ السويتشات',icon:Icons.cable_outlined),
-      (title:'إدارة العهدة',icon:Icons.assignment_turned_in_outlined),
-      (title:'التقارير',icon:Icons.assessment_outlined),
-      (title:'خريطة الشبكة',icon:Icons.account_tree_outlined),
-      if(_admin)(title:'سجل التدقيق',icon:Icons.history),
-      if(_admin)(title:'طلبات الموافقة',icon:Icons.approval_outlined),
-      if(_admin)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
-      if(_canWrite)(title:'المكونات الداخلية للأصول',icon:Icons.memory_outlined),
-      if(_canWrite)(title:'المستودعات والمخزون',icon:Icons.warehouse_outlined),
-      (title:'دليل الموظفين',icon:Icons.badge_outlined),
-      (title:'المساعدة',icon:Icons.help_outline),
-    ];
+    final tabs = localWorkspaceTabsForRole(widget.user.role);
     return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
       appBar:AppBar(title:const Text('نظام إدارة الأصول والعهدة'),actions:[
         if(widget.user.role=='viewer')IconButton(onPressed:_requestNewRecord,tooltip:'طلب إضافة سجل للموافقة',icon:const Icon(Icons.post_add_outlined)),
