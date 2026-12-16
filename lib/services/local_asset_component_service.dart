@@ -23,24 +23,36 @@ class LocalAssetComponentService {
     String? deviceId,
     String? status,
     String? componentType,
+    required String actorId,
+    required String actorUsername,
   }) async {
     final db = await _database.database;
-    final where = <String>[];
-    final args = <Object?>[];
-    if (deviceId != null) { where.add('device_id = ?'); args.add(deviceId); }
-    if (status != null) { where.add('status = ?'); args.add(status); }
-    if (componentType != null) { where.add('component_type = ?'); args.add(componentType); }
-    return db.query('device_components',
-      where: where.isEmpty ? null : where.join(' AND '),
-      whereArgs: args.isEmpty ? null : args,
-      orderBy: 'created_at DESC');
+    return db.transaction((txn) async {
+      await _requireOperator(txn, actorId, actorUsername);
+      final where = <String>[];
+      final args = <Object?>[];
+      if (deviceId != null) { where.add('device_id = ?'); args.add(deviceId); }
+      if (status != null) { where.add('status = ?'); args.add(status); }
+      if (componentType != null) { where.add('component_type = ?'); args.add(componentType); }
+      return txn.query('device_components',
+        where: where.isEmpty ? null : where.join(' AND '),
+        whereArgs: args.isEmpty ? null : args,
+        orderBy: 'created_at DESC');
+    });
   }
 
-  Future<List<Map<String, Object?>>> history(String componentId) async {
+  Future<List<Map<String, Object?>>> history(
+    String componentId, {
+    required String actorId,
+    required String actorUsername,
+  }) async {
     final db = await _database.database;
-    return db.query('device_component_movements',
-      where: 'component_id = ?', whereArgs: [componentId],
-      orderBy: 'created_at DESC');
+    return db.transaction((txn) async {
+      await _requireOperator(txn, actorId, actorUsername);
+      return txn.query('device_component_movements',
+        where: 'component_id = ?', whereArgs: [componentId],
+        orderBy: 'created_at DESC');
+    });
   }
 
   Future<void> register({
