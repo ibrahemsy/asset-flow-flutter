@@ -1,7 +1,5 @@
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
-
 import 'local_database_key_store.dart';
 
 /// Destructive reset used only when the Windows installer explicitly starts
