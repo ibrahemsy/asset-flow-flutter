@@ -168,6 +168,79 @@ void main() {
     expect(await inventory.movements(), isEmpty);
   });
 
+  test('custom asset types store administrator-defined fields locally', () async {
+    await inventory.saveAssetTypeDefinition(
+      id: 'weather-sensor',
+      code: 'weather_sensor',
+      name: 'حساس أرصاد جوية',
+      description: 'أجهزة القياس الميدانية',
+      fields: [
+        {'key': 'sensor_range', 'label': 'مجال القياس', 'type': 'text'},
+        {'key': 'calibration_due', 'label': 'موعد المعايرة', 'type': 'date'},
+      ],
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    final definitions = await inventory.assetTypeDefinitions();
+    final sensor = definitions.singleWhere((row) => row['id'] == 'weather-sensor');
+    expect(sensor['display_name'], 'حساس أرصاد جوية');
+    expect(jsonDecode(sensor['field_schema_json'] as String), hasLength(2));
+    await expectLater(
+      inventory.saveAssetTypeDefinition(
+        id: 'invalid-type',
+        code: 'invalid_type',
+        name: 'نوع غير صالح',
+        fields: [
+          {'key': 'bad key', 'label': 'حقل غير صالح'},
+        ],
+        actorId: director.id,
+        actorUsername: director.username,
+      ),
+      throwsA(isA<ArgumentError>()),
+    );
+  });
+
+  test('one cartridge model can be approved for multiple printer models', () async {
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    for (final device in [
+      {'id': 'printer-a', 'model': 'LaserJet M404dn'},
+      {'id': 'printer-b', 'model': 'LaserJet M404dw'},
+    ]) {
+      await db.insert('devices', {
+        'id': device['id'],
+        'name': device['model'],
+        'category': 'طابعة ليزر',
+        'status': 'متاح',
+        'data_json': jsonEncode({'manufacturer': 'HP', 'model': device['model']}),
+        'created_at': now,
+        'updated_at': now,
+      });
+    }
+    await inventory.saveItem(
+      id: 'toner-shared',
+      code: 'TONER-SHARED',
+      name: 'تونر مشترك',
+      category: 'تونر',
+      unit: 'خرطوشة',
+      actorId: director.id,
+      actorUsername: director.username,
+      data: {'color': 'black', 'supply_type': 'toner'},
+    );
+    await inventory.saveCompatibility(
+      itemId: 'toner-shared',
+      manufacturer: 'HP',
+      model: 'LaserJet M404',
+      kind: 'model_series',
+      actorId: director.id,
+      actorUsername: director.username,
+      source: 'قائمة توافق معتمدة',
+    );
+    expect((await inventory.compatibleItemsForDevice('printer-a')).single['id'], 'toner-shared');
+    expect((await inventory.compatibleItemsForDevice('printer-b')).single['id'], 'toner-shared');
+    expect(await inventory.compatibilities(itemId: 'toner-shared'), hasLength(1));
+  });
+
   test('printer cartridge compatibility is explicit and enforced at issue time', () async {
     final db = await database.database;
     final now = DateTime.now().toUtc().toIso8601String();
