@@ -184,20 +184,20 @@ class LocalCustodyService {
       final accessoryId = accessory['id'].toString();
       await txn.update('asset_accessories', {'assigned_employee': toEmployee, 'updated_at': now}, where: 'id = ?', whereArgs: [accessoryId]);
       index++;
-      final movementNumber = '\$documentNumber-ACC-\${index.toString().padLeft(3, '0')}';
+      final movementNumber = '$documentNumber-ACC-${index.toString().padLeft(3, '0')}';
       final detail = {'parent_document': documentNumber, 'device_id': deviceId, 'accessory_number': accessory['accessory_number']};
       await txn.insert('accessory_movements', {
         'id': _uuid.v4(), 'movement_number': movementNumber, 'accessory_id': accessoryId,
         'movement_type': movementType, 'from_device_id': deviceId, 'to_device_id': deviceId,
         'from_employee': fromEmployee, 'to_employee': toEmployee, 'warehouse_id': accessory['warehouse_id'],
         'condition': accessory['condition'],
-        'reason': reason.trim().isEmpty ? 'حركة ملحق مرتبطة بمحضر العهدة \$documentNumber' : reason.trim(),
+        'reason': reason.trim().isEmpty ? 'حركة ملحق مرتبطة بمحضر العهدة $documentNumber' : reason.trim(),
         'actor_id': actorId, 'actor_username': actorUsername, 'custody_document_id': documentId,
         'data_json': jsonEncode(detail), 'created_at': now,
       });
       await txn.insert('audit_logs', {
         'id': _uuid.v4(), 'user_id': actorId, 'username': actorUsername,
-        'action': 'accessory_\$movementType', 'entity_type': 'asset_accessories', 'entity_id': accessoryId,
+        'action': 'accessory_$movementType', 'entity_type': 'asset_accessories', 'entity_id': accessoryId,
         'details_json': jsonEncode({'movement_number': movementNumber, 'document_number': documentNumber, 'from_employee': fromEmployee, 'to_employee': toEmployee, ...detail}),
         'created_at': now,
       });
