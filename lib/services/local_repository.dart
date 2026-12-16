@@ -150,11 +150,20 @@ class LocalRepository {
       await _requireOperator(txn, actorId: actorId, actorUsername: actorUsername, table: table);
       final existing = await txn.query(
         table,
-        columns: table == 'devices' ? ['id', 'assigned_employee', 'status'] : table == 'network_switches' ? ['id', 'ports_count'] : ['id'],
+        columns: table == 'devices'
+            ? ['id', 'assigned_employee', 'status']
+            : table == 'network_switches'
+                ? ['id', 'ports_count']
+                : table == 'employees'
+                    ? ['id', 'department']
+                    : ['id'],
         where: 'id = ?',
         whereArgs: [id],
         limit: 1,
       );
+      if (table == 'employees' && existing.isNotEmpty && values.containsKey('department') && values['department']?.toString().trim() != existing.first['department']?.toString().trim()) {
+        throw StateError('تغيير قسم الموظف يجب أن يتم عبر عملية نقل القسم حتى يُسجّل في سجل التنقلات.');
+      }
       if (table == 'network_switches') {
         final rawCount = values.containsKey('ports_count') ? values['ports_count'] : (existing.isEmpty ? null : existing.first['ports_count']);
         if (rawCount is! int || rawCount < 1 || rawCount > 4096) {
