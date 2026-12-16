@@ -142,16 +142,16 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             )
           : Future.value(<Map<String, Object?>>[]);
       final values = await Future.wait([
-        _repo.all('devices'),
-        _repo.all('custody_cards'),
-        _repo.all('movements'),
-        _repo.all('maintenance_tickets'),
-        _repo.all('phone_directory'),
-        _repo.all('telecom_networks'),
-        _repo.all('network_switches'),
+        _repo.all('devices', actorId: widget.user.id, actorUsername: widget.user.username),
+        _repo.all('custody_cards', actorId: widget.user.id, actorUsername: widget.user.username),
+        _repo.all('movements', actorId: widget.user.id, actorUsername: widget.user.username),
+        _repo.all('maintenance_tickets', actorId: widget.user.id, actorUsername: widget.user.username),
+        _repo.all('phone_directory', actorId: widget.user.id, actorUsername: widget.user.username),
+        _repo.all('telecom_networks', actorId: widget.user.id, actorUsername: widget.user.username),
+        _repo.all('network_switches', actorId: widget.user.id, actorUsername: widget.user.username),
         privilegedRequests,
         privilegedAudit,
-        _repo.all('employees'),
+        _repo.all('employees', actorId: widget.user.id, actorUsername: widget.user.username),
       ]);
       if (mounted) setState(() { _devices=values[0]; _cards=values[1]; _moves=values[2]; _tickets=values[3]; _phones=values[4]; _networks=values[5]; _switches=values[6]; _requests=values[7]; _auditLogs=values[8]; _employees=values[9]; });
     } catch(e) { if(mounted) setState(()=>_error=e.toString()); }
