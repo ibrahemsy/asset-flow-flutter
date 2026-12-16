@@ -18,38 +18,41 @@ class LocalAccessoryService {
     String? deviceId,
     String? status,
     String? category,
+    required String actorId,
+    required String actorUsername,
   }) async {
     final db = await _database.database;
-    final clauses = <String>[];
-    final args = <Object?>[];
-    if (deviceId != null) {
-      clauses.add('device_id = ?');
-      args.add(deviceId);
-    }
-    if (status != null) {
-      clauses.add('status = ?');
-      args.add(status);
-    }
-    if (category != null) {
-      clauses.add('category = ?');
-      args.add(category);
-    }
-    return db.query(
-      'asset_accessories',
-      where: clauses.isEmpty ? null : clauses.join(' AND '),
-      whereArgs: args.isEmpty ? null : args,
-      orderBy: 'name COLLATE NOCASE',
-    );
+    return db.transaction((txn) async {
+      await _requireOperator(txn, actorId, actorUsername);
+      final clauses = <String>[];
+      final args = <Object?>[];
+      if (deviceId != null) { clauses.add('device_id = ?'); args.add(deviceId); }
+      if (status != null) { clauses.add('status = ?'); args.add(status); }
+      if (category != null) { clauses.add('category = ?'); args.add(category); }
+      return txn.query(
+        'asset_accessories',
+        where: clauses.isEmpty ? null : clauses.join(' AND '),
+        whereArgs: args.isEmpty ? null : args,
+        orderBy: 'name COLLATE NOCASE',
+      );
+    });
   }
 
-  Future<List<Map<String, Object?>>> history(String accessoryId) async {
+  Future<List<Map<String, Object?>>> history(
+    String accessoryId, {
+    required String actorId,
+    required String actorUsername,
+  }) async {
     final db = await _database.database;
-    return db.query(
-      'accessory_movements',
-      where: 'accessory_id = ?',
-      whereArgs: [accessoryId],
-      orderBy: 'created_at DESC',
-    );
+    return db.transaction((txn) async {
+      await _requireOperator(txn, actorId, actorUsername);
+      return txn.query(
+        'accessory_movements',
+        where: 'accessory_id = ?',
+        whereArgs: [accessoryId],
+        orderBy: 'created_at DESC',
+      );
+    });
   }
 
   Future<void> register({
