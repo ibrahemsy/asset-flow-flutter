@@ -666,36 +666,45 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     final form=GlobalKey<FormState>();
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:Text(row==null?'إضافة أصل':'تعديل أصل'),
-      content:SizedBox(width:460,child:SingleChildScrollView(child:Form(key:form,child:Column(mainAxisSize:MainAxisSize.min,children:fields.entries.map((e)=>Padding(
-        padding:const EdgeInsets.only(bottom:10),
-        child:e.key=='asset_type'
-            ? DropdownButtonFormField<String>(
-                value:assetTypes.contains(e.value.text)?e.value.text:'جهاز آخر',
-                decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
-                items:assetTypes.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
-                onChanged:(v)=>e.value.text=v??'جهاز آخر',
-              )
-            : e.key=='operational_status'
-            ? DropdownButtonFormField<String>(
-                value:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].contains(e.value.text)?e.value.text:null,
-                decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
-                items:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
-                onChanged:(v)=>e.value.text=v??'',
-              )
-            : TextFormField(controller:e.value, textInputAction:TextInputAction.next, decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()), validator:e.key=='name'?(v)=>(v?.trim().isEmpty??true)?'اسم الأصل مطلوب':null:null),
-      )).toList()..add(Padding(
-        padding:const EdgeInsets.only(bottom:10),
-        child:TextFormField(
-          controller:customSpecs,
-          minLines:3,
-          maxLines:6,
-          decoration:const InputDecoration(
-            labelText:'مواصفات إضافية / بيانات جهاز آخر',
-            hintText:'كل سطر: اسم الحقل: القيمة\nمثال: نوع المنفذ: SFP+',
-            border:OutlineInputBorder(),
-          ),
-        ),
-      )))))),
+      content:SizedBox(width:520,child:SingleChildScrollView(child:Form(key:form,child:StatefulBuilder(builder:(formContext,refreshForm){
+        final selectedType=fields['asset_type']!.text;
+        const commonFields=['asset_type','asset_type_other','manufacturer','model','operational_status','purchase_date','warranty_end','notes'];
+        const computerFields=['processor','cpu_manufacturer','cpu_model','cpu_cores','ram','ram_type','ram_modules','storage','storage_type','storage_capacity','storage_location','gpu_manufacturer','gpu_model','gpu_memory','operating_system','camera','camera_model','camera_serial','ip_address','mac_address'];
+        const printerFields=['printer_type','printer_color','printer_functions','printer_connection','printer_ip','printer_paper_width','printer_ink_system','printer_page_counter','printer_cartridge_models','printer_capability','scanner_capability','ip_address','mac_address'];
+        const switchFields=['switch_number','switch_managed','switch_ports','switch_port_speed','switch_poe','switch_vlan','ip_address','mac_address'];
+        const routerFields=['router_wan','router_lan_ports','router_wireless','router_firmware','ip_address','mac_address'];
+        final typeFields=selectedType=='حاسوب'||selectedType=='خادم'?computerFields
+          :selectedType=='طابعة'||selectedType=='بلوتر / راسم مخططات'?printerFields
+          :selectedType=='ماسح ضوئي'?['printer_connection','scanner_capability','ip_address','mac_address']
+          :selectedType=='سويتش'?switchFields
+          :selectedType=='راوتر'?routerFields
+          :selectedType=='كاميرا مراقبة'?['camera','camera_model','camera_serial','ip_address','mac_address']
+          :selectedType=='هاتف'?['ip_address','mac_address','operating_system']
+          :selectedType=='UPS'?['operational_status']
+          :<String>[];
+        final visibleKeys=[...fields.keys.where((key)=>!metadataFields.containsKey(key)),...metadataFields.keys.where((key)=>commonFields.contains(key)||typeFields.contains(key))];
+        return Column(mainAxisSize:MainAxisSize.min,children:[
+          for(final key in visibleKeys)
+            Padding(padding:const EdgeInsets.only(bottom:10),child:
+              key=='asset_type'
+                ?DropdownButtonFormField<String>(
+                  value:assetTypes.contains(fields[key]!.text)?fields[key]!.text:'جهاز آخر',
+                  decoration:InputDecoration(labelText:labels[key],border:const OutlineInputBorder()),
+                  items:assetTypes.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
+                  onChanged:(v){fields[key]!.text=v??'جهاز آخر';refreshForm((){});},
+                )
+                :key=='operational_status'
+                  ?DropdownButtonFormField<String>(
+                    value:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].contains(fields[key]!.text)?fields[key]!.text:null,
+                    decoration:InputDecoration(labelText:labels[key],border:const OutlineInputBorder()),
+                    items:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
+                    onChanged:(v)=>fields[key]!.text=v??'',
+                  )
+                  :TextFormField(controller:fields[key],textInputAction:TextInputAction.next,decoration:InputDecoration(labelText:labels[key],border:const OutlineInputBorder()),validator:key=='name'?(v)=>(v?.trim().isEmpty??true)?'اسم الأصل مطلوب':null:null)
+            ),
+          Padding(padding:const EdgeInsets.only(bottom:10),child:TextFormField(controller:customSpecs,minLines:3,maxLines:6,decoration:const InputDecoration(labelText:'مواصفات إضافية / بيانات جهاز آخر',hintText:'كل سطر: اسم الحقل: القيمة\\nمثال: نوع المنفذ: SFP+',border:OutlineInputBorder())),
+        ]);
+      }))))),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('حفظ'))],
     ));
     if(ok==true) {
