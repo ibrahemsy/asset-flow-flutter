@@ -14,10 +14,8 @@ class LocalInventoryService {
   final LocalDatabase _database;
   static const _uuid = Uuid();
 
-  Future<List<Map<String, Object?>>> assetTypeDefinitions() async {
-    final db = await _database.database;
-    return db.query('asset_type_definitions', where: 'is_active = 1', orderBy: 'display_name COLLATE NOCASE');
-  }
+  Future<List<Map<String, Object?>>> assetTypeDefinitions({required String actorId, required String actorUsername}) =>
+      _readRows(actorId: actorId, actorUsername: actorUsername, query: (txn) => txn.query('asset_type_definitions', where: 'is_active = 1', orderBy: 'display_name COLLATE NOCASE'));
 
   /// Lets administrators add institution-specific equipment types and fields
   /// without changing the application or the SQLite schema.
@@ -67,63 +65,58 @@ class LocalInventoryService {
     });
   }
 
-  Future<List<Map<String, Object?>>> warehouses() async {
-    final db = await _database.database;
-    return db.query('warehouses', orderBy: 'name COLLATE NOCASE');
-  }
+  Future<List<Map<String, Object?>>> warehouses({required String actorId, required String actorUsername}) =>
+      _readRows(actorId: actorId, actorUsername: actorUsername, query: (txn) => txn.query('warehouses', orderBy: 'name COLLATE NOCASE'));
 
-  Future<List<Map<String, Object?>>> items() async {
-    final db = await _database.database;
-    return db.query('stock_items', orderBy: 'name COLLATE NOCASE');
-  }
+  Future<List<Map<String, Object?>>> items({required String actorId, required String actorUsername}) =>
+      _readRows(actorId: actorId, actorUsername: actorUsername, query: (txn) => txn.query('stock_items', orderBy: 'name COLLATE NOCASE'));
 
-  Future<List<Map<String, Object?>>> devices() async {
-    final db = await _database.database;
-    return db.query('devices', orderBy: 'name COLLATE NOCASE');
-  }
+  Future<List<Map<String, Object?>>> devices({required String actorId, required String actorUsername}) =>
+      _readRows(actorId: actorId, actorUsername: actorUsername, query: (txn) => txn.query('devices', orderBy: 'name COLLATE NOCASE'));
 
-  Future<List<Map<String, Object?>>> balances({String? warehouseId}) async {
-    final db = await _database.database;
-    return db.query(
-      'stock_balances',
-      where: warehouseId == null ? null : 'warehouse_id = ?',
-      whereArgs: warehouseId == null ? null : [warehouseId],
-      orderBy: 'updated_at DESC',
-    );
-  }
+  Future<List<Map<String, Object?>>> balances({String? warehouseId, required String actorId, required String actorUsername}) =>
+      _readRows(actorId: actorId, actorUsername: actorUsername, query: (txn) => txn.query(
+        'stock_balances',
+        where: warehouseId == null ? null : 'warehouse_id = ?',
+        whereArgs: warehouseId == null ? null : [warehouseId],
+        orderBy: 'updated_at DESC',
+      ));
 
-  Future<List<Map<String, Object?>>> movements({String? itemId}) async {
-    final db = await _database.database;
-    return db.query(
-      'stock_movements',
-      where: itemId == null ? null : 'item_id = ?',
-      whereArgs: itemId == null ? null : [itemId],
-      orderBy: 'created_at DESC',
-    );
-  }
+  Future<List<Map<String, Object?>>> movements({String? itemId, required String actorId, required String actorUsername}) =>
+      _readRows(actorId: actorId, actorUsername: actorUsername, query: (txn) => txn.query(
+        'stock_movements',
+        where: itemId == null ? null : 'item_id = ?',
+        whereArgs: itemId == null ? null : [itemId],
+        orderBy: 'created_at DESC',
+      ));
 
   Future<List<Map<String, Object?>>> serials({
     String? itemId,
     String? warehouseId,
     String? status,
-  }) async {
-    final db = await _database.database;
-    final clauses = <String>[];
-    final args = <Object?>[];
-    if (itemId != null) { clauses.add('s.item_id = ?'); args.add(itemId); }
-    if (warehouseId != null) { clauses.add('s.warehouse_id = ?'); args.add(warehouseId); }
-    if (status != null) { clauses.add('s.status = ?'); args.add(status); }
-    return db.rawQuery(
-      'SELECT s.*, i.name AS item_name, i.item_code, w.name AS warehouse_name, d.name AS device_name '
-      'FROM stock_item_serials s '
-      'JOIN stock_items i ON i.id = s.item_id '
-      'LEFT JOIN warehouses w ON w.id = s.warehouse_id '
-      'LEFT JOIN devices d ON d.id = s.assigned_device_id '
-      '${clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}'} '
-      'ORDER BY s.updated_at DESC, s.serial_number COLLATE NOCASE',
-      args,
-    );
-  }
+    required String actorId,
+    required String actorUsername,
+  }) => _readRows(
+    actorId: actorId,
+    actorUsername: actorUsername,
+    query: (txn) {
+      final clauses = <String>[];
+      final args = <Object?>[];
+      if (itemId != null) { clauses.add('s.item_id = ?'); args.add(itemId); }
+      if (warehouseId != null) { clauses.add('s.warehouse_id = ?'); args.add(warehouseId); }
+      if (status != null) { clauses.add('s.status = ?'); args.add(status); }
+      return txn.rawQuery(
+        'SELECT s.*, i.name AS item_name, i.item_code, w.name AS warehouse_name, d.name AS device_name '
+        'FROM stock_item_serials s '
+        'JOIN stock_items i ON i.id = s.item_id '
+        'LEFT JOIN warehouses w ON w.id = s.warehouse_id '
+        'LEFT JOIN devices d ON d.id = s.assigned_device_id '
+        '${clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}'} '
+        'ORDER BY s.updated_at DESC, s.serial_number COLLATE NOCASE',
+        args,
+      );
+    },
+  );
 
   Future<String> receiveSerials({
     required String itemId,
@@ -556,55 +549,67 @@ class LocalInventoryService {
     return id;
   }
 
-  Future<List<Map<String, Object?>>> compatibilities({String? itemId}) async {
-    final db = await _database.database;
-    return db.query(
+  Future<List<Map<String, Object?>>> compatibilities({
+    String? itemId,
+    required String actorId,
+    required String actorUsername,
+  }) => _readRows(
+    actorId: actorId,
+    actorUsername: actorUsername,
+    query: (txn) => txn.query(
       'stock_item_compatibility',
       where: itemId == null ? null : 'item_id = ?',
       whereArgs: itemId == null ? null : [itemId],
       orderBy: 'created_at DESC',
-    );
-  }
+    ),
+  );
 
   /// Returns only stock items whose approved compatibility rule matches
   /// the selected printer/device model or its exact registered instance.
-  Future<List<Map<String, Object?>>> compatibleItemsForDevice(String deviceId) async {
+  Future<List<Map<String, Object?>>> compatibleItemsForDevice(
+    String deviceId, {
+    required String actorId,
+    required String actorUsername,
+  }) async {
     final db = await _database.database;
-    final devices = await db.query('devices', where: 'id = ?', whereArgs: [deviceId], limit: 1);
-    if (devices.isEmpty) throw StateError('الجهاز المحدد غير موجود.');
-    final device = devices.first;
-    Map<String, dynamic> details = {};
-    try {
-      details = jsonDecode(device['data_json']?.toString() ?? '{}') as Map<String, dynamic>;
-    } catch (_) {
-      details = {};
-    }
-    final manufacturer = _normalize(details['manufacturer'] ?? details['brand']);
-    final model = _normalize(details['model'] ?? details['model_number']);
-    final rules = await db.query('stock_item_compatibility');
-    final itemIds = <String>{};
-    for (final rule in rules) {
-      final kind = rule['compatibility_kind']?.toString();
-      if (kind == 'device_instance' && rule['device_id'] == deviceId) {
-        itemIds.add(rule['item_id'].toString());
-      } else if (kind == 'exact_model' &&
-          _normalize(rule['manufacturer']) == manufacturer &&
-          _normalize(rule['model']) == model && model.isNotEmpty) {
-        itemIds.add(rule['item_id'].toString());
-      } else if (kind == 'model_series' &&
-          _normalize(rule['manufacturer']) == manufacturer &&
-          model.isNotEmpty &&
-          _normalize(rule['model']).isNotEmpty &&
-          model.startsWith(_normalize(rule['model']))) {
-        itemIds.add(rule['item_id'].toString());
+    return db.transaction((txn) async {
+      await _requireOperator(txn, actorId, actorUsername);
+      final devices = await txn.query('devices', where: 'id = ?', whereArgs: [deviceId], limit: 1);
+      if (devices.isEmpty) throw StateError('الجهاز المحدد غير موجود.');
+      final device = devices.first;
+      Map<String, dynamic> details = {};
+      try {
+        details = jsonDecode(device['data_json']?.toString() ?? '{}') as Map<String, dynamic>;
+      } catch (_) {
+        details = {};
       }
-    }
-    if (itemIds.isEmpty) return [];
-    final placeholders = List.filled(itemIds.length, '?').join(',');
-    return db.rawQuery(
-      'SELECT * FROM stock_items WHERE is_active = 1 AND id IN ($placeholders) ORDER BY name COLLATE NOCASE',
-      itemIds.toList(),
-    );
+      final manufacturer = _normalize(details['manufacturer'] ?? details['brand']);
+      final model = _normalize(details['model'] ?? details['model_number']);
+      final rules = await txn.query('stock_item_compatibility');
+      final itemIds = <String>{};
+      for (final rule in rules) {
+        final kind = rule['compatibility_kind']?.toString();
+        if (kind == 'device_instance' && rule['device_id'] == deviceId) {
+          itemIds.add(rule['item_id'].toString());
+        } else if (kind == 'exact_model' &&
+            _normalize(rule['manufacturer']) == manufacturer &&
+            _normalize(rule['model']) == model && model.isNotEmpty) {
+          itemIds.add(rule['item_id'].toString());
+        } else if (kind == 'model_series' &&
+            _normalize(rule['manufacturer']) == manufacturer &&
+            model.isNotEmpty &&
+            _normalize(rule['model']).isNotEmpty &&
+            model.startsWith(_normalize(rule['model']))) {
+          itemIds.add(rule['item_id'].toString());
+        }
+      }
+      if (itemIds.isEmpty) return [];
+      final placeholders = List.filled(itemIds.length, '?').join(',');
+      return txn.rawQuery(
+        'SELECT * FROM stock_items WHERE is_active = 1 AND id IN ($placeholders) ORDER BY name COLLATE NOCASE',
+        itemIds.toList(),
+      );
+    });
   }
 
   String _normalize(Object? value) => (value?.toString() ?? '')
@@ -881,6 +886,18 @@ class LocalInventoryService {
     );
     final count = (rows.first['total'] as int? ?? 0) + 1;
     return 'STK-$stamp-${count.toString().padLeft(4, '0')}';
+  }
+
+  Future<List<Map<String, Object?>>> _readRows({
+    required String actorId,
+    required String actorUsername,
+    required Future<List<Map<String, Object?>>> Function(Transaction txn) query,
+  }) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireOperator(txn, actorId, actorUsername);
+      return query(txn);
+    });
   }
 
   Future<void> _requireOperator(Transaction txn, String actorId, String username) async {
