@@ -5,6 +5,7 @@ String buildCustodyPrintableHtml({
   required Map<String, Object?> document,
   required List<Map<String, Object?>> items,
   required String documentTypeLabel,
+  List<Map<String, Object?>> accessories = const [],
 }) {
   String e(Object? value) => const HtmlEscape().convert(
         value == null || value.toString().trim().isEmpty
@@ -22,6 +23,18 @@ String buildCustodyPrintableHtml({
         '<td>${e(item['condition'])}</td>'
         '<td>${e(item['accessories'])}</td>'
         '<td>${e(item['notes'])}</td>'
+        '</tr>';
+  }).join();
+  final accessoryRows = accessories.map((item) {
+    return '<tr>'
+        '<td>\${e(item['accessory_name'])}</td>'
+        '<td>\${e(item['accessory_number'])}</td>'
+        '<td>\${e(item['category'])}</td>'
+        '<td>\${e(item['manufacturer'])}</td>'
+        '<td>\${e(item['model'])}</td>'
+        '<td>\${e(item['serial_number'])}</td>'
+        '<td>\${e(item['movement_type'])}</td>'
+        '<td>\${e(item['reason'])}</td>'
         '</tr>';
   }).join();
 
@@ -72,6 +85,11 @@ String buildCustodyPrintableHtml({
 <th>الإجراء</th><th>الحالة</th><th>الملحقات</th><th>ملاحظات الجهاز</th>
 </tr></thead>
 <tbody>${rows.isEmpty ? '<tr><td colspan="8">لا توجد أجهزة مرتبطة بهذا المحضر.</td></tr>' : rows}</tbody>
+</table>
+<h2>الملحقات المسجلة تفصيلياً</h2>
+<table>
+<thead><tr><th>الملحق</th><th>رقم الملحق</th><th>التصنيف</th><th>الشركة</th><th>الموديل</th><th>الرقم التسلسلي</th><th>الحركة</th><th>السبب</th></tr></thead>
+<tbody>\${accessoryRows.isEmpty ? '<tr><td colspan="8">لا توجد حركات ملحقات مرتبطة بهذا المحضر.</td></tr>' : accessoryRows}</tbody>
 </table>
 <div class="notes"><b>ملاحظات المحضر:</b> ${e(document['notes'])}</div>
 <section class="signatures">
