@@ -336,11 +336,13 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     model.dispose();
     notes.dispose();
     if (result != true) return;
-    await _run(() => _service.saveCompatibility(
-      itemId: itemId, manufacturer: maker, model: modelName,
-      notes: note, source: 'إدخال واعتماد يدوي',
-      actorId: widget.user.id, actorUsername: widget.user.username,
-    ));
+    await _run(() async {
+      await _service.saveCompatibility(
+        itemId: itemId, manufacturer: maker, model: modelName,
+        notes: note, source: 'إدخال واعتماد يدوي',
+        actorId: widget.user.id, actorUsername: widget.user.username,
+      );
+    });
   }
 
   Widget _compatibilitiesView() => _compatibilities.isEmpty
@@ -408,11 +410,13 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     );
     quantity.dispose();
     if (form == null) return;
-    await _run(() => _service.transfer(
-      itemId: form['item']!, fromWarehouseId: form['from']!,
-      toWarehouseId: form['to']!, quantity: double.parse(form['quantity']!),
-      actorId: widget.user.id, actorUsername: widget.user.username,
-    ));
+    await _run(() async {
+      await _service.transfer(
+        itemId: form['item']!, fromWarehouseId: form['from']!,
+        toWarehouseId: form['to']!, quantity: double.parse(form['quantity']!),
+        actorId: widget.user.id, actorUsername: widget.user.username,
+      );
+    });
   }
 
   Widget _empty(String text) => Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(text)));
