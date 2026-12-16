@@ -79,7 +79,8 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     }
   }
 
-  Future<Map<String, String>?> _formDialog(String title, List<({String key, String label, bool required})> fields) async {
+  Future<Map<String, String>?> _formDialog(String title, List<({String key, String label, bool required})> fields, {bool includeSerialTracking = false}) async {
+    bool trackSerial = false;
     final controllers = <String, TextEditingController>{
       for (final field in fields) field.key: TextEditingController(),
     };
@@ -104,6 +105,14 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
                     ),
                     const SizedBox(height: 10),
                   ],
+                  if (includeSerialTracking)
+                    StatefulBuilder(builder: (ctx, refresh) => CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: trackSerial,
+                      title: const Text('تتبع الرقم التسلسلي لكل قطعة'),
+                      subtitle: const Text('فعّله للأقراص والذاكرة والقطع التي يجب تتبع كل وحدة منها منفردة.'),
+                      onChanged: (value) => refresh(() => trackSerial = value ?? false),
+                    )),
                 ],
               ),
             ),
@@ -114,7 +123,10 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
           FilledButton(
             onPressed: () {
               if (!(formKey.currentState?.validate() ?? false)) return;
-              Navigator.pop(ctx, {for (final f in fields) f.key: controllers[f.key]!.text.trim()});
+              Navigator.pop(ctx, {
+                for (final f in fields) f.key: controllers[f.key]!.text.trim(),
+                if (includeSerialTracking) '_track_serial': trackSerial ? '1' : '0',
+              });
             },
             child: const Text('حفظ'),
           ),
@@ -152,7 +164,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
       (key: 'manufacturer', label: 'الشركة المصنعة', required: false),
       (key: 'model', label: 'الموديل أو رقم القطعة', required: false),
       (key: 'minimum', label: 'حد التنبيه الأدنى (رقم)', required: true),
-    ]);
+    ], includeSerialTracking: true);
     if (form == null) return;
     final minimum = double.tryParse(form['minimum']!);
     if (minimum == null || minimum < 0 || !minimum.isFinite) {
@@ -163,7 +175,8 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
       id: _uuid.v4(), code: form['code']!, name: form['name']!,
       category: form['category']!, unit: form['unit']!,
       manufacturer: form['manufacturer'], model: form['model'],
-      minimumQuantity: minimum, actorId: widget.user.id, actorUsername: widget.user.username,
+      minimumQuantity: minimum, trackSerial: form['_track_serial'] == '1',
+      actorId: widget.user.id, actorUsername: widget.user.username,
     ));
   }
 
