@@ -94,8 +94,8 @@ void main() {
       oldWarehouseId: 'warehouse-1',
     );
     expect(number, startsWith('ACC-'));
-    var old = (await accessories.accessories()).singleWhere((a) => a['id'] == 'mouse-old');
-    var fresh = (await accessories.accessories()).singleWhere((a) => a['id'] == 'mouse-new');
+    var old = (await accessories.accessories(actorId:director.id,actorUsername:director.username)).singleWhere((a) => a['id'] == 'mouse-old');
+    var fresh = (await accessories.accessories(actorId:director.id,actorUsername:director.username)).singleWhere((a) => a['id'] == 'mouse-new');
     expect(old['device_id'], isNull);
     expect(old['status'], 'available');
     expect(old['warehouse_id'], 'warehouse-1');
@@ -110,11 +110,11 @@ void main() {
       reason: 'إعادة الفأرة للمستودع',
       warehouseId: 'warehouse-1',
     );
-    fresh = (await accessories.accessories()).singleWhere((a) => a['id'] == 'mouse-new');
+    fresh = (await accessories.accessories(actorId:director.id,actorUsername:director.username)).singleWhere((a) => a['id'] == 'mouse-new');
     expect(fresh['device_id'], isNull);
     expect(fresh['status'], 'available');
-    expect(await accessories.history('mouse-old'), hasLength(3));
-    expect(await accessories.history('mouse-new'), hasLength(3));
+    expect(await accessories.history('mouse-old', actorId:director.id,actorUsername:director.username), hasLength(3));
+    expect(await accessories.history('mouse-new', actorId:director.id,actorUsername:director.username), hasLength(3));
   });
 
   test('a failed replacement leaves both accessories unchanged', () async {
@@ -138,13 +138,13 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    final old = (await accessories.accessories()).singleWhere((a) => a['id'] == 'mouse-old');
-    final fresh = (await accessories.accessories()).singleWhere((a) => a['id'] == 'mouse-new');
+    final old = (await accessories.accessories(actorId:director.id,actorUsername:director.username)).singleWhere((a) => a['id'] == 'mouse-old');
+    final fresh = (await accessories.accessories(actorId:director.id,actorUsername:director.username)).singleWhere((a) => a['id'] == 'mouse-new');
     expect(old['device_id'], 'computer-1');
     expect(old['status'], 'attached');
     expect(fresh['device_id'], isNull);
     expect(fresh['status'], 'available');
-    expect(await accessories.history('mouse-old'), hasLength(2));
+    expect(await accessories.history('mouse-old', actorId:director.id,actorUsername:director.username), hasLength(2));
   });
 
   test('one accessory cannot be attached to two devices at once', () async {
@@ -177,6 +177,6 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect((await accessories.accessories()).single['device_id'], 'computer-1');
+    expect((await accessories.accessories(actorId:director.id,actorUsername:director.username)).single['device_id'], 'computer-1');
   });
 }
