@@ -66,9 +66,9 @@ const Map<String, Set<String>> _assetTypeMetadataKeys = {
   'جهاز علمي / قياس': {'measurement_type','measurement_range','measurement_accuracy','calibration_date','calibration_due','measurement_unit'},
   'معدات ورشة': {'equipment_power','equipment_voltage','equipment_capacity','equipment_safety_check','equipment_condition'},
 };
-Set<String> _assetFieldsForType(String type) => _assetTypeMetadataKeys[type] ?? const <String>{};
-Map<String, dynamic> _metadataCompatibleWithAssetType(Map<String, dynamic> source, String selectedType) {
-  final allowed = <String>{..._assetCommonMetadataKeys,..._assetFieldsForType(selectedType)};
+Set<String> assetFieldsForType(String type) => _assetTypeMetadataKeys[type] ?? const <String>{};
+Map<String, dynamic> metadataCompatibleWithAssetType(Map<String, dynamic> source, String selectedType) {
+  final allowed = <String>{..._assetCommonMetadataKeys,...assetFieldsForType(selectedType)};
   final result = Map<String, dynamic>.from(source);
   final allTypeKeys = _assetTypeMetadataKeys.values.expand((keys) => keys).toSet();
   result.removeWhere((key, value) => allTypeKeys.contains(key) && !allowed.contains(key));
@@ -729,7 +729,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       title:Text(row==null?'إضافة أصل':'تعديل أصل'),
       content:SizedBox(width:520,child:SingleChildScrollView(child:Form(key:form,child:StatefulBuilder(builder:(formContext,refreshForm){
         final selectedType=fields['asset_type']!.text;
-        final typeFields=_assetFieldsForType(selectedType);
+        final typeFields=assetFieldsForType(selectedType);
         final visibleKeys=[...fields.keys.where((key)=>!metadataFields.containsKey(key)),...metadataFields.keys.where((key)=>_assetCommonMetadataKeys.contains(key)||typeFields.contains(key))];
         return Column(mainAxisSize:MainAxisSize.min,children:[
           for(final key in visibleKeys)
@@ -758,8 +758,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(ok==true) {
       try {
         final selectedType=fields['asset_type']!.text;
-        final retainedMetadata=_metadataCompatibleWithAssetType(oldMetadata,selectedType);
-        final allowedMetadataKeys=<String>{..._assetCommonMetadataKeys,..._assetFieldsForType(selectedType)};
+        final retainedMetadata=metadataCompatibleWithAssetType(oldMetadata,selectedType);
+        final allowedMetadataKeys=<String>{..._assetCommonMetadataKeys,...assetFieldsForType(selectedType)};
         final baseValues=<String,Object?>{
           'name':fields['name']!.text.trim(),
           'asset_number':_nullIfEmpty(fields['asset_number']!.text),
