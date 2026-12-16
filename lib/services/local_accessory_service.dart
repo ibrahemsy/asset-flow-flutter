@@ -137,7 +137,6 @@ class LocalAccessoryService {
       }
       final employee = device['assigned_employee']?.toString();
       final employeeId = device['assigned_employee_id']?.toString();
-      final employeeId = device['assigned_employee_id']?.toString();
       await txn.update(
         'asset_accessories',
         {
@@ -272,6 +271,7 @@ class LocalAccessoryService {
       }
       if (oldWarehouseId != null) await _requireWarehouse(txn, oldWarehouseId);
       final employee = device['assigned_employee']?.toString();
+      final employeeId = device['assigned_employee_id']?.toString();
       final oldStatus = oldCondition == 'تالف'
           ? 'damaged'
           : oldCondition == 'متضرر'
