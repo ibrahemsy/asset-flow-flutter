@@ -930,7 +930,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   }
 
   Future<void> _manageDepartments() async {
-    if (!_canWrite) { _msg('إدارة الأقسام تتطلب صلاحية مدير أو فني.'); return; }
+    if (!_admin) { _msg('إنشاء الأقسام متاح لمدير النظام فقط.'); return; }
     final code=TextEditingController(),name=TextEditingController();
     final accepted=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:const Text('إضافة قسم / إدارة'),
@@ -948,7 +948,13 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     ));
     if(accepted==true){
       try{
-        await _departments.createDepartment(id:_uuid.v4(),code:code.text.trim(),name:name.text.trim());
+        await _departments.createDepartment(
+          id: _uuid.v4(),
+          code: code.text.trim(),
+          name: name.text.trim(),
+          actorId: widget.user.id,
+          actorUsername: widget.user.username,
+        );
         _msg('تم إنشاء القسم.');
       }catch(e){_msg('تعذر إنشاء القسم: $e');}
     }
@@ -1016,9 +1022,9 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             'الحالة':value(employee['status']),
           }.entries)
             ListTile(dense:true,title:Text(entry.key),subtitle:SelectableText(entry.value)),
-          if(_canWrite) Align(alignment:Alignment.centerLeft,child:Wrap(spacing:8,children:[
-            OutlinedButton.icon(onPressed:()=>_transferEmployeeDepartment(employee),icon:const Icon(Icons.swap_horiz),label:const Text('نقل إلى قسم آخر')),
-            OutlinedButton.icon(onPressed:_manageDepartments,icon:const Icon(Icons.domain_add),label:const Text('إدارة الأقسام')),
+          if(_canWrite || _admin) Align(alignment:Alignment.centerLeft,child:Wrap(spacing:8,children:[
+            if(_canWrite) OutlinedButton.icon(onPressed:()=>_transferEmployeeDepartment(employee),icon:const Icon(Icons.swap_horiz),label:const Text('نقل إلى قسم آخر')),
+            if(_admin) OutlinedButton.icon(onPressed:_manageDepartments,icon:const Icon(Icons.domain_add),label:const Text('إدارة الأقسام')),
           ])),
           const Divider(),
           Text('سجل الانتقال بين الأقسام (${departmentMovements.length})',style:Theme.of(context).textTheme.titleMedium),
