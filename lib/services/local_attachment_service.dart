@@ -43,7 +43,10 @@ class LocalAttachmentService {
   Future<List<LocalAttachment>> addFiles({
     required String entityType,
     required String entityId,
+    required String actorId,
+    required String actorUsername,
   }) async {
+    await _requireOperator(actorId, actorUsername);
     if (entityType.trim().isEmpty || entityId.trim().isEmpty) {
       throw ArgumentError('نوع السجل ومعرّفه مطلوبان.');
     }
@@ -216,7 +219,12 @@ class LocalAttachmentService {
     return Uint8List.fromList(clear);
   }
 
-  Future<void> delete(String id) async {
+  Future<void> delete(
+    String id, {
+    required String actorId,
+    required String actorUsername,
+  }) async {
+    await _requireOperator(actorId, actorUsername);
     final root = await getApplicationSupportDirectory();
     final db = await _database.database;
     final rows = await db.query('attachments', where: 'id = ?', whereArgs: [id], limit: 1);
@@ -232,6 +240,21 @@ class LocalAttachmentService {
     for (final suffix in ['.encrypted-staging', '.plaintext-recovery']) {
       final sidecar = File('$absolute$suffix');
       if (await sidecar.exists()) await sidecar.delete();
+    }
+  }
+
+  Future<void> _requireOperator(String actorId, String actorUsername) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'app_users',
+      columns: ['username', 'role'],
+      where: 'id = ? AND username = ? COLLATE NOCASE AND is_active = 1',
+      whereArgs: [actorId, actorUsername],
+      limit: 1,
+    );
+    if (rows.isEmpty ||
+        !{'director', 'technician'}.contains(rows.first['role'])) {
+      throw StateError('إضافة المرفقات وحذفها يتطلب حساب مدير أو فني نشط.');
     }
   }
 
