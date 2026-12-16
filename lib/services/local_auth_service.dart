@@ -147,7 +147,7 @@ class LocalAuthService {
       final user = candidates.first;
       final now = DateTime.now().toUtc();
       final lock = DateTime.tryParse(user['locked_until']?.toString() ?? '');
-      if (lock != null && lock.isAfter(now)) return null;
+      final isLocked = lock != null && lock.isAfter(now);
 
       final recoveryRows = await txn.query('local_password_recovery',
           where: 'user_id = ?', whereArgs: [user['id']], limit: 1);
@@ -161,6 +161,7 @@ class LocalAuthService {
             iterations: iterations),
       );
       if (!valid) {
+        if (isLocked) return null;
         final failures = (user['failed_login_attempts'] as int? ?? 0) + 1;
         final lockedUntil = failures >= _maximumFailedLogins
             ? now.add(_loginLockDuration).toIso8601String()
