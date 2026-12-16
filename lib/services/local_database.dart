@@ -456,6 +456,26 @@ class LocalDatabase {
     ''');
     await db.execute('CREATE INDEX stock_balances_item_idx ON stock_balances(item_id)');
     await db.execute('CREATE INDEX stock_movements_number_idx ON stock_movements(movement_number)');
+    await db.execute('''
+      CREATE TABLE stock_item_compatibility (
+        id TEXT PRIMARY KEY,
+        item_id TEXT NOT NULL,
+        device_id TEXT,
+        manufacturer TEXT,
+        model TEXT,
+        compatibility_kind TEXT NOT NULL DEFAULT 'exact_model'
+          CHECK (compatibility_kind IN ('exact_model','model_series','device_instance')),
+        notes TEXT,
+        source TEXT,
+        approved_by TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(item_id) REFERENCES stock_items(id) ON DELETE RESTRICT,
+        FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('CREATE INDEX stock_item_compatibility_item_idx ON stock_item_compatibility(item_id)');
+    await db.execute('CREATE INDEX stock_item_compatibility_model_idx ON stock_item_compatibility(manufacturer, model)');
+
     await db.execute('CREATE INDEX stock_movements_item_date_idx ON stock_movements(item_id, created_at)');
     await db.execute('CREATE INDEX stock_movements_warehouse_date_idx ON stock_movements(source_warehouse_id, destination_warehouse_id, created_at)');
   }
