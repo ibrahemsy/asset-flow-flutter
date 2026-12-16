@@ -136,11 +136,14 @@ class LocalAccessoryService {
         throw StateError('لا يمكن إلحاق ملحق تالف أو متضرر.');
       }
       final employee = device['assigned_employee']?.toString();
+      final employeeId = device['assigned_employee_id']?.toString();
+      final employeeId = device['assigned_employee_id']?.toString();
       await txn.update(
         'asset_accessories',
         {
           'device_id': deviceId,
           'assigned_employee': employee,
+          'assigned_employee_id': employeeId,
           'warehouse_id': null,
           'status': 'attached',
           'updated_at': now,
@@ -158,6 +161,7 @@ class LocalAccessoryService {
         reason: reason,
         toDeviceId: deviceId,
         toEmployee: employee,
+        toEmployeeId: employeeId,
         custodyDocumentId: custodyDocumentId,
         movementNumber: number,
         now: now,
@@ -190,6 +194,7 @@ class LocalAccessoryService {
       if (warehouseId != null) await _requireWarehouse(txn, warehouseId);
       final oldDeviceId = accessory['device_id'].toString();
       final oldEmployee = accessory['assigned_employee']?.toString();
+      final oldEmployeeId = accessory['assigned_employee_id']?.toString();
       final status = condition == 'تالف'
           ? 'damaged'
           : condition == 'متضرر'
@@ -200,6 +205,7 @@ class LocalAccessoryService {
         {
           'device_id': null,
           'assigned_employee': null,
+          'assigned_employee_id': null,
           'warehouse_id': warehouseId,
           'condition': condition,
           'status': status,
@@ -218,6 +224,7 @@ class LocalAccessoryService {
         reason: reason,
         fromDeviceId: oldDeviceId,
         fromEmployee: oldEmployee,
+        fromEmployeeId: oldEmployeeId,
         warehouseId: warehouseId,
         condition: condition,
         custodyDocumentId: custodyDocumentId,
@@ -273,6 +280,7 @@ class LocalAccessoryService {
       await txn.update('asset_accessories', {
         'device_id': null,
         'assigned_employee': null,
+        'assigned_employee_id': null,
         'warehouse_id': oldWarehouseId,
         'condition': oldCondition,
         'status': oldStatus,
@@ -281,6 +289,7 @@ class LocalAccessoryService {
       await txn.update('asset_accessories', {
         'device_id': deviceId,
         'assigned_employee': employee,
+        'assigned_employee_id': employeeId,
         'warehouse_id': null,
         'status': 'attached',
         'updated_at': now,
@@ -295,6 +304,7 @@ class LocalAccessoryService {
         reason: reason,
         fromDeviceId: deviceId,
         fromEmployee: employee,
+        fromEmployeeId: employeeId,
         warehouseId: oldWarehouseId,
         condition: oldCondition,
         custodyDocumentId: custodyDocumentId,
@@ -311,6 +321,7 @@ class LocalAccessoryService {
         reason: reason,
         toDeviceId: deviceId,
         toEmployee: employee,
+        toEmployeeId: employeeId,
         custodyDocumentId: custodyDocumentId,
         movementNumber: number,
         now: now,
@@ -387,7 +398,9 @@ class LocalAccessoryService {
     String? fromDeviceId,
     String? toDeviceId,
     String? fromEmployee,
+    String? fromEmployeeId,
     String? toEmployee,
+    String? toEmployeeId,
     String? warehouseId,
     String? condition,
     String? custodyDocumentId,
@@ -403,6 +416,8 @@ class LocalAccessoryService {
       'to_device_id': toDeviceId,
       'from_employee': fromEmployee,
       'to_employee': toEmployee,
+      'from_employee_id': fromEmployeeId,
+      'to_employee_id': toEmployeeId,
       'warehouse_id': warehouseId,
       'condition': condition,
       'reason': reason.trim(),
