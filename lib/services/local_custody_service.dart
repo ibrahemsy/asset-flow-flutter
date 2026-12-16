@@ -66,23 +66,23 @@ class LocalCustodyService {
       return txn.query('employees',orderBy:'full_name COLLATE NOCASE');
     });
   }
-  Future<String> handover({required String employee,required List<String> deviceIds,
+  Future<String> handover({required String employee, String? employeeId, required List<String> deviceIds,
     required String actorId,required String actorUsername,String accessories='',
     Map<String,String> accessoriesByDevice=const {},String notes=''}) =>
-    _create(type:'handover',employeeTo:employee,deviceIds:deviceIds,actorId:actorId,
+    _create(type:'handover',employeeTo:employee,employeeToId:employeeId,deviceIds:deviceIds,actorId:actorId,
       actorUsername:actorUsername,accessories:accessories,accessoriesByDevice:accessoriesByDevice,notes:notes);
-  Future<String> returnDevices({required String employee,required List<String> deviceIds,
+  Future<String> returnDevices({required String employee, String? employeeId, required List<String> deviceIds,
     required String actorId,required String actorUsername,String condition='سليم',String accessories='',
     Map<String,String> accessoriesByDevice=const {},String notes=''}) =>
-    _create(type:'return',employeeFrom:employee,deviceIds:deviceIds,actorId:actorId,
+    _create(type:'return',employeeFrom:employee,employeeFromId:employeeId,deviceIds:deviceIds,actorId:actorId,
       actorUsername:actorUsername,condition:condition,accessories:accessories,accessoriesByDevice:accessoriesByDevice,notes:notes);
   Future<String> transfer({required String fromEmployee,required String toEmployee,
-    required List<String> deviceIds,required String actorId,required String actorUsername,String accessories='',
+    String? fromEmployeeId, String? toEmployeeId, required List<String> deviceIds,required String actorId,required String actorUsername,String accessories='',
     Map<String,String> accessoriesByDevice=const {},String notes=''}) =>
-    _create(type:'transfer',employeeFrom:fromEmployee,employeeTo:toEmployee,deviceIds:deviceIds,
+    _create(type:'transfer',employeeFrom:fromEmployee,employeeTo:toEmployee,employeeFromId:fromEmployeeId,employeeToId:toEmployeeId,deviceIds:deviceIds,
       actorId:actorId,actorUsername:actorUsername,accessories:accessories,accessoriesByDevice:accessoriesByDevice,notes:notes);
 
-  Future<String> replaceDevice({required String employee,required String oldDeviceId,
+  Future<String> replaceDevice({required String employee, String? employeeId, required String oldDeviceId,
     required String newDeviceId,required String actorId,required String actorUsername,String condition='سليم',String oldAccessories='',String newAccessories='',String notes=''}) async {
     if(!{'سليم','يحتاج فحص','متضرر'}.contains(condition)) throw ArgumentError('حالة الجهاز عند الاستبدال غير صالحة.');
     if(oldDeviceId==newDeviceId) throw ArgumentError('يجب اختيار جهازين مختلفين للاستبدال.');
@@ -91,12 +91,13 @@ class LocalCustodyService {
     final db=await _database.database, now=DateTime.now().toUtc().toIso8601String();
     return db.transaction((txn) async {
       await _requireOperator(txn,actorId,actorUsername);
-      await _requireEmployee(txn,normalizedEmployee,requireActive:true);
+      final employeeRow=await _resolveEmployee(txn,fullName:normalizedEmployee,employeeId:employeeId,requireActive:true);
+      final resolvedEmployee=employeeRow['full_name'].toString(), resolvedEmployeeId=employeeRow['id'].toString();
       final oldD=await _device(txn,oldDeviceId), newD=await _device(txn,newDeviceId);
-      _requireAssigned(oldD,normalizedEmployee); _requireAvailable(newD);
+      _requireAssigned(oldD,resolvedEmployee,resolvedEmployeeId); _requireAvailable(newD);
       final number=await _nextNumber(txn,'REP'), docId=_uuid.v4();
       await txn.insert('custody_documents',{'id':docId,'document_number':number,'document_type':'replacement',
-        'employee_from':normalizedEmployee,'employee_to':normalizedEmployee,'document_date':now,'status':'completed',
+        'employee_from':resolvedEmployee,'employee_to':resolvedEmployee,'employee_from_id':resolvedEmployeeId,'employee_to_id':resolvedEmployeeId,'document_date':now,'status':'completed',
         'notes':notes,'issued_by':actorUsername,'received_by':normalizedEmployee,
         'data_json':jsonEncode({'operation':'replacement','old_accessories':oldAccessories,'new_accessories':newAccessories}),'created_at':now});
       await _item(txn,docId,oldD,'returned',condition,oldAccessories,notes);
@@ -104,8 +105,8 @@ class LocalCustodyService {
       await _syncAttachedAccessories(txn, deviceId: oldDeviceId, documentId: docId, documentNumber: number, movementType: 'custody_replacement', fromEmployee: normalizedEmployee, toEmployee: null, actorId: actorId, actorUsername: actorUsername, reason: notes);
       await _syncAttachedAccessories(txn, deviceId: newDeviceId, documentId: docId, documentNumber: number, movementType: 'custody_replacement', fromEmployee: null, toEmployee: normalizedEmployee, actorId: actorId, actorUsername: actorUsername, reason: notes);
       final returnedStatus = condition == 'سليم' ? 'متاح' : condition;
-      await txn.update('devices',{'assigned_employee':null,'status':returnedStatus,'updated_at':now},where:'id=?',whereArgs:[oldDeviceId]);
-      await txn.update('devices',{'assigned_employee':normalizedEmployee,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[newDeviceId]);
+      await txn.update('devices',{'assigned_employee':null,'assigned_employee_id':null,'status':returnedStatus,'updated_at':now},where:'id=?',whereArgs:[oldDeviceId]);
+      await txn.update('devices',{'assigned_employee':resolvedEmployee,'assigned_employee_id':resolvedEmployeeId,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[newDeviceId]);
       await _movement(txn,oldDeviceId,'replacement_return',now,number,actorId,actorUsername,{'employee':normalizedEmployee,'replacement_device_id':newDeviceId,'condition':condition,'returned_accessories':oldAccessories});
       await _movement(txn,newDeviceId,'replacement_handover',now,number,actorId,actorUsername,{'employee':normalizedEmployee,'replaced_device_id':oldDeviceId,'issued_accessories':newAccessories});
       return number;
@@ -114,7 +115,7 @@ class LocalCustodyService {
 
   Future<String> _create({required String type,required List<String> deviceIds,
     required String actorId,required String actorUsername,String? employeeFrom,String? employeeTo,
-    String accessories='',Map<String,String> accessoriesByDevice=const {},String condition='سليم',String notes=''}) async {
+    String? employeeFromId,String? employeeToId,String accessories='',Map<String,String> accessoriesByDevice=const {},String condition='سليم',String notes=''}) async {
     final normalizedFrom = employeeFrom?.trim();
     final normalizedTo = employeeTo?.trim();
     final employee = type == 'return' ? (normalizedFrom ?? '') : (normalizedTo ?? '');
@@ -131,31 +132,27 @@ class LocalCustodyService {
     final db=await _database.database, now=DateTime.now().toUtc().toIso8601String();
     return db.transaction((txn) async {
       await _requireOperator(txn,actorId,actorUsername);
-      if(type=='handover') {
-        await _requireEmployee(txn,normalizedTo!,requireActive:true);
-      } else if(type=='return') {
-        await _requireEmployee(txn,normalizedFrom!);
-      } else {
-        await _requireEmployee(txn,normalizedFrom!);
-        await _requireEmployee(txn,normalizedTo!,requireActive:true);
-      }
+      final fromRow=normalizedFrom==null?null:await _resolveEmployee(txn,fullName:normalizedFrom,employeeId:employeeFromId);
+      final toRow=normalizedTo==null?null:await _resolveEmployee(txn,fullName:normalizedTo,employeeId:employeeToId,requireActive:type=='handover'||type=='transfer');
+      final resolvedFrom=fromRow?['full_name']?.toString(), resolvedFromId=fromRow?['id']?.toString();
+      final resolvedTo=toRow?['full_name']?.toString(), resolvedToId=toRow?['id']?.toString();
       final prefix=type=='handover'?'HND':type=='return'?'RTN':'TRF';
       final number=await _nextNumber(txn,prefix), docId=_uuid.v4();
       await txn.insert('custody_documents',{'id':docId,'document_number':number,'document_type':type,
-        'employee_from':normalizedFrom,'employee_to':normalizedTo,'document_date':now,'status':'completed',
-        'notes':notes,'issued_by':actorUsername,'received_by':employee,
+        'employee_from':resolvedFrom,'employee_to':resolvedTo,'employee_from_id':resolvedFromId,'employee_to_id':resolvedToId,'document_date':now,'status':'completed',
+        'notes':notes,'issued_by':actorUsername,'received_by':type=='return'?resolvedFrom:resolvedTo,
         'data_json':jsonEncode({'accessories':accessories,'condition':condition}),'created_at':now});
       for(final id in deviceIds) {
         final d=await _device(txn,id);
         final deviceAccessories=accessoriesByDevice[id] ?? accessories;
         if(type=='handover') {
           _requireAvailable(d);
-          await txn.update('devices',{'assigned_employee':normalizedTo,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[id]);
+          await txn.update('devices',{'assigned_employee':resolvedTo,'assigned_employee_id':resolvedToId,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[id]);
           await _item(txn,docId,d,'handed_over',condition,deviceAccessories,notes);
           await _movement(txn,id,'handover',now,number,actorId,actorUsername,{'employee':normalizedTo,'accessories':deviceAccessories});
           await _syncAttachedAccessories(txn, deviceId: id, documentId: docId, documentNumber: number, movementType: 'custody_handover', fromEmployee: null, toEmployee: normalizedTo, actorId: actorId, actorUsername: actorUsername, reason: notes);
         } else if(type=='return') {
-          _requireAssigned(d,normalizedFrom!);
+          _requireAssigned(d,resolvedFrom!,resolvedFromId!);
           final returnedStatus = condition == 'سليم' ? 'متاح' : condition;
           await txn.update('devices',{'assigned_employee':null,'status':returnedStatus,'updated_at':now},where:'id=?',whereArgs:[id]);
           await _item(txn,docId,d,'returned',condition,deviceAccessories,notes);
@@ -201,18 +198,19 @@ class LocalCustodyService {
       });
     }
   }
-  Future<void> _requireEmployee(Transaction txn,String fullName,{bool requireActive=false}) async {
+  Future<Map<String,Object?>> _resolveEmployee(Transaction txn,{required String fullName,String? employeeId,bool requireActive=false}) async {
     final normalized=fullName.trim();
     if(normalized.isEmpty) throw ArgumentError('اختر موظفاً من دليل الموظفين.');
-    final rows=await txn.query('employees',columns:['id','full_name','status'],
-      where:'full_name = ? COLLATE NOCASE',whereArgs:[normalized],limit:2);
+    final rows=employeeId==null
+      ? await txn.query('employees',columns:['id','full_name','status'],where:'full_name = ? COLLATE NOCASE',whereArgs:[normalized],limit:2)
+      : await txn.query('employees',columns:['id','full_name','status'],where:'id = ?',whereArgs:[employeeId],limit:1);
     if(rows.isEmpty) throw StateError('الموظف غير مسجل في دليل الموظفين: $normalized');
     if(rows.length > 1) {
       throw StateError('يوجد أكثر من موظف بالاسم نفسه ($normalized). يجب تمييز الموظفين قبل تنفيذ حركة العهدة لتجنب إسنادها إلى الشخص الخطأ.');
     }
-    if(requireActive && rows.first['status']?.toString()!='active') {
-      throw StateError('لا يمكن تسليم عهدة إلى موظف غير نشط: $normalized');
-    }
+    if(employeeId!=null && rows.first['full_name']?.toString().trim().toLowerCase()!=normalized.toLowerCase()) throw StateError('معرّف الموظف لا يطابق الاسم المحدد.');
+    if(requireActive && rows.first['status']?.toString()!='active') throw StateError('لا يمكن تسليم عهدة إلى موظف غير نشط: $normalized');
+    return rows.first;
   }
   Future<void> _requireActiveUser(Transaction txn,String actorId,String actorUsername) async {
     final rows=await txn.query('app_users',columns:['username'],
@@ -242,9 +240,10 @@ class LocalCustodyService {
       throw StateError('الجهاز ${d['name']} ليس متاحاً للتسليم.');
     }
   }
-  void _requireAssigned(Map<String,Object?> d,String employee) {
-    if(employee.trim().isEmpty || (d['assigned_employee']?.toString()??'').trim().isEmpty ||
-      (d['assigned_employee']?.toString()??'').trim()!=employee.trim()) {
+  void _requireAssigned(Map<String,Object?> d,String employee,String employeeId) {
+    final assignedId=d['assigned_employee_id']?.toString();
+    final legacyName=(d['assigned_employee']?.toString()??'').trim();
+    if(employee.trim().isEmpty || (assignedId!=null && assignedId!=employeeId) || (assignedId==null && legacyName!=employee.trim()) || (assignedId==null && legacyName.isEmpty)) {
       throw StateError('الجهاز ${d['name']} ليس بعهدة الموظف $employee.');
     }
   }
