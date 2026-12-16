@@ -22,14 +22,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install unzip for Flutter SDK extraction
-        timeout-minutes: 5
+      - name: Locate the runner-provided unzip utility
+        timeout-minutes: 2
         shell: pwsh
         run: |
-          choco install unzip -y --no-progress
-          $unzip = Get-Command unzip -ErrorAction Stop
-          Add-Content -Path $env:GITHUB_PATH -Value (Split-Path $unzip.Source)
-          & $unzip.Source -v
+          # Git for Windows ships unzip.exe on hosted Windows runners.
+          # Avoid a Chocolatey install/network dependency before Flutter setup.
+          $unzip = Join-Path $env:ProgramFiles 'Git\usr\bin\unzip.exe'
+          if (!(Test-Path $unzip)) {
+            $command = Get-Command unzip.exe -ErrorAction SilentlyContinue
+            if ($null -eq $command) { throw "The Windows runner does not provide unzip.exe." }
+            $unzip = $command.Source
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value (Split-Path $unzip)
+          & $unzip -v
 
       - name: Set up Flutter
         timeout-minutes: 12
