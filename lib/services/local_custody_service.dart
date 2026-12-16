@@ -126,7 +126,7 @@ class LocalCustodyService {
     }
     if(deviceIds.toSet().length!=deviceIds.length) throw ArgumentError('توجد أجهزة مكررة في الاختيار.');
     if(type=='transfer'&&(normalizedFrom==null||normalizedTo==null||normalizedFrom.isEmpty||
-      normalizedTo.isEmpty||normalizedFrom==normalizedTo)) {
+      normalizedTo.isEmpty||((employeeFromId!=null&&employeeToId!=null)?employeeFromId==employeeToId:normalizedFrom==normalizedTo))) {
       throw ArgumentError('يجب تحديد الموظف الحالي والموظف الجديد بشكل صحيح لنقل العهدة.');
     }
     final db=await _database.database, now=DateTime.now().toUtc().toIso8601String();
@@ -242,7 +242,7 @@ class LocalCustodyService {
   }
   void _requireAssigned(Map<String,Object?> d,String employee,String employeeId) {
     final assignedId=d['assigned_employee_id']?.toString();
-    if(employee.trim().isEmpty || (assignedId!=null && assignedId!=employeeId) || assignedId==null) {
+    if(employee.trim().isEmpty || assignedId==null || assignedId!=employeeId || (d['assigned_employee']?.toString().trim()??'')!=employee.trim()) {
       throw StateError('الجهاز ${d['name']} ليس بعهدة الموظف $employee.');
     }
   }
