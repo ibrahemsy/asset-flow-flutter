@@ -468,7 +468,7 @@ class LocalDatabase {
         condition TEXT NOT NULL DEFAULT 'سليم',
         status TEXT NOT NULL DEFAULT 'installed'
           CHECK (status IN ('installed','removed','in_stock','maintenance','damaged','retired')),
-        installed_at TEXT NOT NULL,
+        installed_at TEXT,
         removed_at TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
