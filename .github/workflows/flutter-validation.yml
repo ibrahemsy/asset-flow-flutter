@@ -37,7 +37,12 @@ jobs:
         with:
           channel: stable
           flutter-version: 3.50.3
-          cache: true
+          cache: false
+          pub-cache: false
+
+      - name: Verify Flutter SDK
+        timeout-minutes: 2
+        run: flutter --version
 
       - name: Enable Windows desktop
         run: flutter config --enable-windows-desktop
