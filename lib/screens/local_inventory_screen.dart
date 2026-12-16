@@ -24,6 +24,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
   List<Map<String, Object?>> _balances = [];
   List<Map<String, Object?>> _movements = [];
   List<Map<String, Object?>> _compatibilities = [];
+  List<Map<String, Object?>> _serials = [];
   String? _error;
 
   bool get _canWrite => widget.user.role == 'director' || widget.user.role == 'technician';
@@ -44,6 +45,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
         _service.balances(),
         _service.movements(),
         _service.compatibilities(),
+        _service.serials(),
       ]);
       if (!mounted) return;
       setState(() {
@@ -53,6 +55,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
         _balances = values[3];
         _movements = values[4];
         _compatibilities = values[5];
+        _serials = values[6];
       });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -405,6 +408,162 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     });
   }
 
+  Future<void> _serialMovement(String operation) async {
+    final trackedItems = _items.where((row) => row['track_serial'] == 1).toList();
+    if (trackedItems.isEmpty || _warehouses.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('أنشئ صنفاً مع تفعيل التتبع التسلسلي وأضف المستودعات أولاً.')),
+      );
+      return;
+    }
+    String itemId = trackedItems.first['id'].toString();
+    String warehouseId = _warehouses.first['id'].toString();
+    String toWarehouseId = _warehouses.length > 1 ? _warehouses[1]['id'].toString() : warehouseId;
+    final serials = TextEditingController();
+    final employee = TextEditingController();
+    final reason = TextEditingController(text: operation == 'receipt' ? 'استلام قطع جديدة' : operation == 'issue' ? 'صرف قطع' : 'تحويل بين المستودعات');
+    final formKey = GlobalKey<FormState>();
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => AlertDialog(
+        title: Text(operation == 'receipt' ? 'استلام قطع بأرقامها التسلسلية' : operation == 'issue' ? 'صرف قطع بأرقامها التسلسلية' : 'تحويل قطع بأرقامها التسلسلية'),
+        content: SizedBox(
+          width: 480,
+          child: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                DropdownButtonFormField<String>(
+                  value: itemId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'الصنف المتتبع تسلسلياً'),
+                  items: trackedItems.map((row) => DropdownMenuItem(
+                    value: row['id'].toString(),
+                    child: Text(row['name'].toString(), overflow: TextOverflow.ellipsis),
+                  )).toList(),
+                  onChanged: (value) => refresh(() => itemId = value!),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  value: warehouseId,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: operation == 'receipt' ? 'المستودع المستلم' : 'المستودع المصدر'),
+                  items: _warehouses.map((row) => DropdownMenuItem(
+                    value: row['id'].toString(),
+                    child: Text(row['name'].toString(), overflow: TextOverflow.ellipsis),
+                  )).toList(),
+                  onChanged: (value) => refresh(() => warehouseId = value!),
+                ),
+                if (operation == 'transfer') ...[
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    value: toWarehouseId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'المستودع الوجهة'),
+                    items: _warehouses.map((row) => DropdownMenuItem(
+                      value: row['id'].toString(),
+                      child: Text(row['name'].toString(), overflow: TextOverflow.ellipsis),
+                    )).toList(),
+                    onChanged: (value) => refresh(() => toWarehouseId = value!),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: serials,
+                  minLines: 4,
+                  maxLines: 7,
+                  decoration: const InputDecoration(
+                    labelText: 'الأرقام التسلسلية',
+                    hintText: 'أدخل رقماً واحداً في كل سطر',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) => (value ?? '').split(RegExp(r'[\r\n,;]+')).map((v) => v.trim()).where((v) => v.isNotEmpty).isEmpty
+                      ? 'أدخل رقماً تسلسلياً واحداً على الأقل'
+                      : null,
+                ),
+                if (operation == 'issue') ...[
+                  const SizedBox(height: 10),
+                  TextField(controller: employee, decoration: const InputDecoration(labelText: 'اسم الموظف المستلم (اختياري)')),
+                ],
+                const SizedBox(height: 10),
+                TextFormField(controller: reason, decoration: const InputDecoration(labelText: 'سبب الحركة'), validator: (v) => v == null || v.trim().isEmpty ? 'سبب الحركة مطلوب' : null),
+              ]),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () {
+            if (!(formKey.currentState?.validate() ?? false)) return;
+            Navigator.pop(ctx, {
+              'item': itemId,
+              'warehouse': warehouseId,
+              'toWarehouse': toWarehouseId,
+              'serials': serials.text,
+              'employee': employee.text,
+              'reason': reason.text,
+            });
+          }, child: const Text('تنفيذ')),
+        ],
+      )),
+    );
+    final serialText = serials.text;
+    final employeeName = employee.text.trim();
+    final reasonText = reason.text.trim();
+    serials.dispose();
+    employee.dispose();
+    reason.dispose();
+    if (result == null) return;
+    final serialNumbers = serialText.split(RegExp(r'[\r\n,;]+')).map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
+    await _run(() async {
+      if (operation == 'receipt') {
+        await _service.receiveSerials(
+          itemId: result['item']!, warehouseId: result['warehouse']!,
+          serialNumbers: serialNumbers, actorId: widget.user.id,
+          actorUsername: widget.user.username, reason: reasonText,
+        );
+      } else if (operation == 'issue') {
+        await _service.issueSerials(
+          itemId: result['item']!, warehouseId: result['warehouse']!,
+          serialNumbers: serialNumbers, actorId: widget.user.id,
+          actorUsername: widget.user.username, employeeName: employeeName.isEmpty ? null : employeeName,
+          reason: reasonText,
+        );
+      } else {
+        if (result['warehouse'] == result['toWarehouse']) {
+          throw ArgumentError('يجب اختيار مستودعين مختلفين.');
+        }
+        await _service.transferSerials(
+          itemId: result['item']!, fromWarehouseId: result['warehouse']!,
+          toWarehouseId: result['toWarehouse']!, serialNumbers: serialNumbers,
+          actorId: widget.user.id, actorUsername: widget.user.username, reason: reasonText,
+        );
+      }
+    });
+  }
+
+  Widget _serialsView() => _serials.isEmpty
+      ? _empty('لا توجد قطع مسجلة بأرقام تسلسلية. أضف صنفاً مع تفعيل التتبع ثم سجّل الاستلام.')
+      : ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            for (final row in _serials)
+              Card(child: ListTile(
+                leading: Icon(
+                  row['status'] == 'available' ? Icons.inventory_2_outlined : row['status'] == 'installed' ? Icons.memory : Icons.assignment_turned_in_outlined,
+                ),
+                title: Text(row['serial_number'].toString()),
+                subtitle: Text(
+                  '${row['item_name']} • ${row['item_code']}\n'
+                  'الحالة: ${row['status']} • المستودع: ${row['warehouse_name'] ?? 'خارج المستودع'}'
+                  '${row['device_name'] == null ? '' : ' • الجهاز: ${row['device_name']}'}'
+                  '${row['assigned_employee'] == null ? '' : ' • الموظف: ${row['assigned_employee']}'}',
+                ),
+                isThreeLine: true,
+              )),
+          ],
+        );
+
   Widget _empty(String text) => Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(text)));
 
   Widget _warehousesView() => _warehouses.isEmpty ? _empty('لا توجد مستودعات بعد.') : ListView(
@@ -447,7 +606,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final views = [_warehousesView(), _itemsView(), _balancesView(), _movementsView(), _compatibilitiesView()];
+    final views = [_warehousesView(), _itemsView(), _balancesView(), _movementsView(), _compatibilitiesView(), _serialsView()];
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Column(children: [
@@ -459,9 +618,15 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
             ChoiceChip(label: const Text('الأرصدة'), selected: _section == 2, onSelected: (_) => setState(() => _section = 2)),
             ChoiceChip(label: const Text('سجل الحركات'), selected: _section == 3, onSelected: (_) => setState(() => _section = 3)),
             ChoiceChip(label: const Text('توافق المحابر والقطع'), selected: _section == 4, onSelected: (_) => setState(() => _section = 4)),
+            ChoiceChip(label: const Text('الأرقام التسلسلية'), selected: _section == 5, onSelected: (_) => setState(() => _section = 5)),
             if (_canWrite && _section == 0) FilledButton.icon(onPressed: _busy ? null : _addWarehouse, icon: const Icon(Icons.add), label: const Text('إضافة مستودع')),
             if (_canWrite && _section == 1) FilledButton.icon(onPressed: _busy ? null : _addItem, icon: const Icon(Icons.add), label: const Text('إضافة صنف')),
             if (_canWrite && _section == 4) FilledButton.icon(onPressed: _busy ? null : _addCompatibility, icon: const Icon(Icons.add_link), label: const Text('إضافة توافق موديل')),
+            if (_canWrite && _section == 5) ...[
+              FilledButton.icon(onPressed: _busy ? null : () => _serialMovement('receipt'), icon: const Icon(Icons.move_to_inbox), label: const Text('استلام أرقام')),
+              OutlinedButton.icon(onPressed: _busy ? null : () => _serialMovement('issue'), icon: const Icon(Icons.outbox), label: const Text('صرف أرقام')),
+              OutlinedButton.icon(onPressed: _busy ? null : () => _serialMovement('transfer'), icon: const Icon(Icons.swap_horiz), label: const Text('تحويل أرقام')),
+            ],
             if (_canWrite && _section == 2) ...[
               FilledButton.icon(onPressed: _busy ? null : () => _movement(receipt: true), icon: const Icon(Icons.move_to_inbox), label: const Text('استلام')),
               OutlinedButton.icon(onPressed: _busy ? null : () => _movement(receipt: false), icon: const Icon(Icons.outbox), label: const Text('صرف')),
