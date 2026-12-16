@@ -46,7 +46,36 @@ void main() {
     await oldDatabase.execute('PRAGMA foreign_keys = OFF');
     await oldDatabase.execute('DROP TABLE employee_department_movements');
     await oldDatabase.execute('DROP TABLE departments');
-    await oldDatabase.execute('ALTER TABLE employees DROP COLUMN department_id');
+    await oldDatabase.execute('''
+      CREATE TABLE employees_v11 (
+        id TEXT PRIMARY KEY,
+        employee_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        full_name TEXT NOT NULL,
+        department TEXT,
+        job_title TEXT,
+        phone TEXT,
+        email TEXT,
+        status TEXT NOT NULL DEFAULT 'active',
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await oldDatabase.execute('''
+      INSERT INTO employees_v11 (
+        id, employee_number, full_name, department, job_title, phone, email,
+        status, data_json, created_at, updated_at
+      )
+      SELECT
+        id, employee_number, full_name, department, job_title, phone, email,
+        status, data_json, created_at, updated_at
+      FROM employees
+    ''');
+    await oldDatabase.execute('DROP TABLE employees');
+    await oldDatabase.execute('ALTER TABLE employees_v11 RENAME TO employees');
+    await oldDatabase.execute(
+      'CREATE INDEX employees_name_idx ON employees(full_name COLLATE NOCASE)',
+    );
     await oldDatabase.execute('DROP TABLE device_component_movements');
     await oldDatabase.execute('DROP TABLE device_components');
     await oldDatabase.execute('PRAGMA user_version = 11');
