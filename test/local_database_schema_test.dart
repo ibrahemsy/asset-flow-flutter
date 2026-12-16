@@ -147,5 +147,45 @@ void main() {
       whereArgs: ['schema-warehouse'],
     );
     expect(warehouse.single['name'], 'مستودع الاختبار');
+
+    await db.insert('devices', {
+      'id': 'schema-device',
+      'asset_number': 'AST-SCHEMA-001',
+      'name': 'حاسوب اختبار',
+      'status': 'متاح',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+    await db.insert('custody_documents', {
+      'id': 'schema-document',
+      'document_number': 'HND-SCHEMA-001',
+      'document_type': 'handover',
+      'employee_to': 'موظف اختبار',
+      'document_date': now,
+      'status': 'completed',
+      'issued_by': 'مدير الاختبار',
+      'data_json': '{}',
+      'created_at': now,
+    });
+    await db.insert('custody_document_items', {
+      'id': 'schema-document-item',
+      'document_id': 'schema-document',
+      'device_id': 'schema-device',
+      'asset_number': 'AST-SCHEMA-001',
+      'device_name': 'حاسوب اختبار',
+      'action': 'handover',
+    });
+
+    final custodyRows = await db.rawQuery(
+      'SELECT d.document_number, i.device_name, i.asset_number '
+      'FROM custody_documents d '
+      'JOIN custody_document_items i ON i.document_id = d.id '
+      'WHERE d.id = ?',
+      ['schema-document'],
+    );
+    expect(custodyRows, hasLength(1));
+    expect(custodyRows.single['document_number'], 'HND-SCHEMA-001');
+    expect(custodyRows.single['device_name'], 'حاسوب اختبار');
   });
 }
