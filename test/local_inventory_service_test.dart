@@ -12,13 +12,14 @@ void main() {
   late LocalDatabase database;
   late LocalInventoryService inventory;
   late LocalUser director;
+  late LocalAuthService auth;
 
   setUp(() async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
     temp = await Directory.systemTemp.createTemp('asset_flow_inventory_');
     database = LocalDatabase.forTesting('${temp.path}/inventory.sqlite3');
-    final auth = LocalAuthService(database: database);
+    auth = LocalAuthService(database: database);
     director = await auth.createFirstAdministrator(
       username: 'inventory.admin',
       displayName: 'مدير المستودع',
@@ -60,6 +61,24 @@ void main() {
     await temp.delete(recursive: true);
   });
 
+  test('viewer cannot read private inventory and serial records', () async {
+    final viewer = await auth.createUser(
+      username: 'inventory.viewer',
+      displayName: 'مشاهد المخزون',
+      password: 'ViewerPass123!',
+      role: 'viewer',
+      actingAdministratorId: director.id,
+    );
+    await expectLater(
+      inventory.serials(actorId: viewer.id, actorUsername: viewer.username),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(
+      inventory.warehouses(actorId: viewer.id, actorUsername: viewer.username),
+      throwsA(isA<StateError>()),
+    );
+  });
+
   test('receipts, transfers and issues update balances and keep ledger history', () async {
     final receipt = await inventory.receive(
       itemId: 'ram-ddr4-16',
@@ -92,13 +111,13 @@ void main() {
       reason: 'صرف لفني الصيانة',
     );
 
-    final balances = await inventory.balances();
+    final balances = await inventory.balances(actorId: director.id, actorUsername: director.username);
     final main = balances.singleWhere((row) => row['warehouse_id'] == 'main');
     final repair = balances.singleWhere((row) => row['warehouse_id'] == 'repair');
     expect(main['quantity'], 7);
     expect(repair['quantity'], 2);
 
-    final movements = await inventory.movements(itemId: 'ram-ddr4-16');
+    final movements = await inventory.movements(itemId: 'ram-ddr4-16', actorId: director.id, actorUsername: director.username);
     expect(movements, hasLength(4));
     expect(movements.where((row) => row['movement_number'] == transfer), hasLength(2));
     expect(movements.map((row) => row['movement_type']).toSet(),
@@ -124,8 +143,8 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect((await inventory.balances()).single['quantity'], 2);
-    expect(await inventory.movements(itemId: 'ram-ddr4-16'), hasLength(1));
+    expect((await inventory.balances(actorId: director.id, actorUsername: director.username)).single['quantity'], 2);
+    expect(await inventory.movements(itemId: 'ram-ddr4-16', actorId: director.id, actorUsername: director.username), hasLength(1));
   });
 
   test('negative and non-finite quantities are rejected', () async {
@@ -149,7 +168,7 @@ void main() {
       ),
       throwsA(isA<ArgumentError>()),
     );
-    expect(await inventory.balances(), isEmpty);
+    expect(await inventory.balances(actorId: director.id, actorUsername: director.username), isEmpty);
   });
 
   test('inactive warehouse cannot receive or issue stock', () async {
@@ -165,7 +184,7 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect(await inventory.movements(), isEmpty);
+    expect(await inventory.movements(actorId: director.id, actorUsername: director.username), isEmpty);
   });
 
   test('custom asset types store administrator-defined fields locally', () async {
@@ -181,7 +200,7 @@ void main() {
       actorId: director.id,
       actorUsername: director.username,
     );
-    final definitions = await inventory.assetTypeDefinitions();
+    final definitions = await inventory.assetTypeDefinitions(actorId: director.id, actorUsername: director.username);
     final sensor = definitions.singleWhere((row) => row['id'] == 'weather-sensor');
     expect(sensor['display_name'], 'حساس أرصاد جوية');
     expect(jsonDecode(sensor['field_schema_json'] as String), hasLength(2));
@@ -238,7 +257,7 @@ void main() {
     );
     expect((await inventory.compatibleItemsForDevice('printer-a')).single['id'], 'toner-shared');
     expect((await inventory.compatibleItemsForDevice('printer-b')).single['id'], 'toner-shared');
-    expect(await inventory.compatibilities(itemId: 'toner-shared'), hasLength(1));
+    expect(await inventory.compatibilities(itemId: 'toner-shared', actorId: director.id, actorUsername: director.username), hasLength(1));
   });
 
   test('serial-tracked stock items retain the tracking flag', () async {
@@ -279,8 +298,8 @@ void main() {
       referenceNumber: 'SERIAL-RECEIPT-01',
     );
     expect(receipt, 'SERIAL-RECEIPT-01');
-    expect((await inventory.balances(warehouseId: 'main')).single['quantity'], 2);
-    expect(await inventory.serials(itemId: 'serial-ssd', warehouseId: 'main', status: 'available'), hasLength(2));
+    expect((await inventory.balances(warehouseId: 'main', actorId: director.id, actorUsername: director.username)).single['quantity'], 2);
+    expect(await inventory.serials(itemId: 'serial-ssd', warehouseId: 'main', status: 'available', actorId: director.id, actorUsername: director.username), hasLength(2));
 
     await inventory.transferSerials(
       itemId: 'serial-ssd',
@@ -290,8 +309,8 @@ void main() {
       actorId: director.id,
       actorUsername: director.username,
     );
-    expect((await inventory.balances(warehouseId: 'main')).single['quantity'], 1);
-    expect((await inventory.balances(warehouseId: 'repair')).single['quantity'], 1);
+    expect((await inventory.balances(warehouseId: 'main', actorId: director.id, actorUsername: director.username)).single['quantity'], 1);
+    expect((await inventory.balances(warehouseId: 'repair', actorId: director.id, actorUsername: director.username)).single['quantity'], 1);
 
     await inventory.issueSerials(
       itemId: 'serial-ssd',
@@ -301,10 +320,10 @@ void main() {
       actorUsername: director.username,
       employeeName: 'موظف الاختبار',
     );
-    final issued = await inventory.serials(itemId: 'serial-ssd', status: 'issued');
+    final issued = await inventory.serials(itemId: 'serial-ssd', status: 'issued', actorId: director.id, actorUsername: director.username);
     expect(issued.single['serial_number'], 'SSD-A-002');
     expect(issued.single['assigned_employee'], 'موظف الاختبار');
-    expect((await inventory.balances(warehouseId: 'repair')).single['quantity'], 0);
+    expect((await inventory.balances(warehouseId: 'repair', actorId: director.id, actorUsername: director.username)).single['quantity'], 0);
 
     final db = await database.database;
     final movements = await db.query('stock_movements', where: 'item_id = ?', whereArgs: ['serial-ssd']);
@@ -319,12 +338,12 @@ void main() {
       actorUsername: director.username,
       reason: 'إرجاع من الموظف',
     );
-    final returned = await inventory.serials(itemId: 'serial-ssd', status: 'available');
+    final returned = await inventory.serials(itemId: 'serial-ssd', status: 'available', actorId: director.id, actorUsername: director.username);
     expect(returned, hasLength(2));
     final returnedUnit = returned.singleWhere((row) => row['serial_number'] == 'SSD-A-002');
     expect(returnedUnit['warehouse_id'], 'main');
     expect(returnedUnit['assigned_employee'], isNull);
-    expect((await inventory.balances(warehouseId: 'main')).single['quantity'], 2);
+    expect((await inventory.balances(warehouseId: 'main', actorId: director.id, actorUsername: director.username)).single['quantity'], 2);
   });
 
   test('serial tracking rejects duplicates, unknown serials and generic quantity movements', () async {
@@ -367,7 +386,7 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect(await inventory.serials(itemId: 'serial-ram'), hasLength(1));
+    expect(await inventory.serials(itemId: 'serial-ram', actorId: director.id, actorUsername: director.username), hasLength(1));
     await expectLater(
       inventory.issue(
         itemId: 'serial-ram', warehouseId: 'main', quantity: 1,
@@ -375,8 +394,8 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect((await inventory.balances(warehouseId: 'main')).single['quantity'], 1);
-    expect(await inventory.serials(itemId: 'serial-ram'), hasLength(1));
+    expect((await inventory.balances(warehouseId: 'main', actorId: director.id, actorUsername: director.username)).single['quantity'], 1);
+    expect(await inventory.serials(itemId: 'serial-ram', actorId: director.id, actorUsername: director.username), hasLength(1));
   });
 
   test('serial parts can be installed on an asset and returned with their identity preserved', () async {
@@ -417,7 +436,7 @@ void main() {
       actorUsername: director.username,
       deviceId: 'serial-device-01',
     );
-    final installed = await inventory.serials(itemId: 'serial-component', status: 'installed');
+    final installed = await inventory.serials(itemId: 'serial-component', status: 'installed', actorId: director.id, actorUsername: director.username);
     expect(installed.single['assigned_device_id'], 'serial-device-01');
     expect(installed.single['device_name'], 'حاسوب اختبار القطع');
 
@@ -428,7 +447,7 @@ void main() {
       actorId: director.id,
       actorUsername: director.username,
     );
-    final returned = await inventory.serials(itemId: 'serial-component', status: 'available');
+    final returned = await inventory.serials(itemId: 'serial-component', status: 'available', actorId: director.id, actorUsername: director.username);
     expect(returned.single['assigned_device_id'], isNull);
     expect(returned.single['warehouse_id'], 'main');
   });
@@ -461,8 +480,8 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect(await inventory.serials(itemId: 'viewer-serial-item'), isEmpty);
-    expect(await inventory.balances(warehouseId: 'main'), isEmpty);
+    expect(await inventory.serials(itemId: 'viewer-serial-item', actorId: director.id, actorUsername: director.username), isEmpty);
+    expect(await inventory.balances(warehouseId: 'main', actorId: director.id, actorUsername: director.username), isEmpty);
   });
 
   test('serial tracking cannot be enabled over unnumbered legacy stock or disabled after registration', () async {
@@ -578,6 +597,6 @@ void main() {
       actorUsername: director.username,
       reason: 'تركيب تونر متوافق',
     );
-    expect((await inventory.balances(warehouseId: 'main')).single['quantity'], 3);
+    expect((await inventory.balances(warehouseId: 'main', actorId: director.id, actorUsername: director.username)).single['quantity'], 3);
   });
 }
