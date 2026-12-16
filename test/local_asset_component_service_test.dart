@@ -11,6 +11,7 @@ void main() {
   late LocalDatabase database;
   late LocalUser admin;
   late LocalAssetComponentService components;
+  late LocalAuthService auth;
   late LocalDepartmentService departments;
 
   setUp(() async {
@@ -18,7 +19,8 @@ void main() {
     databaseFactory = databaseFactoryFfi;
     temp = await Directory.systemTemp.createTemp('asset_flow_components_');
     database = LocalDatabase.forTesting('${temp.path}/components.sqlite3');
-    admin = await LocalAuthService(database: database).createFirstAdministrator(
+    auth = LocalAuthService(database: database);
+    admin = await auth.createFirstAdministrator(
       username: 'parts.admin',
       displayName: 'مدير القطع',
       password: 'PartsAdmin123!',
@@ -44,6 +46,24 @@ void main() {
     await temp.delete(recursive: true);
   });
 
+  test('viewer cannot read internal component inventory or movement history', () async {
+    final viewer = await auth.createUser(
+      username: 'parts.viewer',
+      displayName: 'مشاهد القطع',
+      password: 'ViewerPass123!',
+      role: 'viewer',
+      actingAdministratorId: admin.id,
+    );
+    await expectLater(
+      components.components(actorId: viewer.id, actorUsername: viewer.username),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(
+      components.history('missing', actorId: viewer.id, actorUsername: viewer.username),
+      throwsA(isA<StateError>()),
+    );
+  });
+
   test('internal component can be installed, replaced and removed with history', () async {
     await components.register(
       id:'ram-old',number:'CMP-RAM-001',deviceId:'pc-1',
@@ -67,7 +87,7 @@ void main() {
       reason:'ترقية الذاكرة',
     );
     expect(movement,startsWith('CMP-'));
-    var rows=await components.components(deviceId:'pc-1');
+    var rows=await components.components(deviceId:'pc-1', actorId:admin.id,actorUsername:admin.username);
     expect(rows.singleWhere((r)=>r['id']=='ram-old')['status'],'in_stock');
     expect(rows.singleWhere((r)=>r['id']=='ram-new')['status'],'installed');
     await components.remove(
@@ -75,10 +95,10 @@ void main() {
       actorUsername:admin.username,reason:'فك الذاكرة للفحص',
       condition:'يحتاج فحص',
     );
-    rows=await components.components(deviceId:'pc-1');
+    rows=await components.components(deviceId:'pc-1', actorId:admin.id,actorUsername:admin.username);
     expect(rows.singleWhere((r)=>r['id']=='ram-new')['status'],'maintenance');
-    expect(await components.history('ram-old'),hasLength(3));
-    expect(await components.history('ram-new'),hasLength(3));
+    expect(await components.history('ram-old',actorId:admin.id,actorUsername:admin.username),hasLength(3));
+    expect(await components.history('ram-new',actorId:admin.id,actorUsername:admin.username),hasLength(3));
   });
 
   test('failed component replacement changes neither component', () async {
@@ -103,7 +123,7 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    final rows=await components.components(deviceId:'pc-1');
+    final rows=await components.components(deviceId:'pc-1', actorId:admin.id,actorUsername:admin.username);
     expect(rows.singleWhere((r)=>r['id']=='ssd-old')['status'],'installed');
     expect(rows.singleWhere((r)=>r['id']=='ssd-new')['status'],'in_stock');
   });
