@@ -27,14 +27,14 @@ String buildCustodyPrintableHtml({
   }).join();
   final accessoryRows = accessories.map((item) {
     return '<tr>'
-        '<td>\${e(item['accessory_name'])}</td>'
-        '<td>\${e(item['accessory_number'])}</td>'
-        '<td>\${e(item['category'])}</td>'
-        '<td>\${e(item['manufacturer'])}</td>'
-        '<td>\${e(item['model'])}</td>'
-        '<td>\${e(item['serial_number'])}</td>'
-        '<td>\${e(item['movement_type'])}</td>'
-        '<td>\${e(item['reason'])}</td>'
+        '<td>${e(item['accessory_name'])}</td>'
+        '<td>${e(item['accessory_number'])}</td>'
+        '<td>${e(item['category'])}</td>'
+        '<td>${e(item['manufacturer'])}</td>'
+        '<td>${e(item['model'])}</td>'
+        '<td>${e(item['serial_number'])}</td>'
+        '<td>${e(item['movement_type'])}</td>'
+        '<td>${e(item['reason'])}</td>'
         '</tr>';
   }).join();
 
@@ -89,7 +89,7 @@ String buildCustodyPrintableHtml({
 <h2>الملحقات المسجلة تفصيلياً</h2>
 <table>
 <thead><tr><th>الملحق</th><th>رقم الملحق</th><th>التصنيف</th><th>الشركة</th><th>الموديل</th><th>الرقم التسلسلي</th><th>الحركة</th><th>السبب</th></tr></thead>
-<tbody>\${accessoryRows.isEmpty ? '<tr><td colspan="8">لا توجد حركات ملحقات مرتبطة بهذا المحضر.</td></tr>' : accessoryRows}</tbody>
+<tbody>${accessoryRows.isEmpty ? '<tr><td colspan="8">لا توجد حركات ملحقات مرتبطة بهذا المحضر.</td></tr>' : accessoryRows}</tbody>
 </table>
 <div class="notes"><b>ملاحظات المحضر:</b> ${e(document['notes'])}</div>
 <section class="signatures">
