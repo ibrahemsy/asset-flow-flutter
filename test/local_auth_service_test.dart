@@ -66,6 +66,52 @@ void main() {
     expect(audit, hasLength(1));
   });
 
+  test('backup password cannot bypass an active account lockout', () async {
+    final admin = await auth.createFirstAdministrator(
+      username: 'locked.recovery',
+      displayName: 'Locked Recovery',
+      password: 'Primary-Password-123',
+      backupPassword: 'Unique-Backup-Password-2026',
+    );
+    final db = await database.database;
+    final lockedUntil = DateTime.now().toUtc().add(const Duration(minutes: 15));
+    await db.update(
+      'app_users',
+      {
+        'failed_login_attempts': 5,
+        'locked_until': lockedUntil.toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [admin.id],
+    );
+    final before = (await db.query(
+      'app_users',
+      columns: ['password_hash', 'password_salt', 'failed_login_attempts', 'locked_until'],
+      where: 'id = ?',
+      whereArgs: [admin.id],
+    )).single;
+
+    await expectLater(
+      auth.recoverAdministratorPassword(
+        username: admin.username,
+        backupPassword: 'Unique-Backup-Password-2026',
+        newPassword: 'New-Primary-Password-456',
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    final after = (await db.query(
+      'app_users',
+      columns: ['password_hash', 'password_salt', 'failed_login_attempts', 'locked_until'],
+      where: 'id = ?',
+      whereArgs: [admin.id],
+    )).single;
+    expect(after['password_hash'], before['password_hash']);
+    expect(after['password_salt'], before['password_salt']);
+    expect(after['failed_login_attempts'], 5);
+    expect(after['locked_until'], before['locked_until']);
+  });
+
   test('backup password is stored as a salted hash and must differ from login password', () async {
     final admin = await auth.createFirstAdministrator(
       username: 'backup.secure',
