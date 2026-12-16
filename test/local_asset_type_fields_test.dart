@@ -36,7 +36,8 @@ void main() {
 
     test('switching an asset type removes incompatible old type metadata', () {
       final migrated = metadataCompatibleWithAssetType({
-        'asset_type': 'حاسوب',
+        'asset_type': 'جهاز آخر',
+        'asset_type_other': 'جهاز قديم',
         'manufacturer': 'Vendor',
         'processor': 'CPU',
         'ram': '16 GB',
