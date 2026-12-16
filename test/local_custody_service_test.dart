@@ -411,4 +411,43 @@ void main() {
     expect((await network.assignments(actorId:director.id,username:director.username)).where((row)=>row['device_id']!=null),hasLength(1));
   });
 
+  test('ambiguous duplicate employee names are rejected without changing custody', () async {
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('employees', {
+      'id': 'employee-ahmad-duplicate',
+      'employee_number': 'EMP-004',
+      'full_name': 'أحمد',
+      'status': 'active',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+
+    await expectLater(
+      custody.handover(
+        employee: 'أحمد',
+        deviceIds: ['available-1'],
+        actorId: director.id,
+        actorUsername: director.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    final device = (await db.query(
+      'devices',
+      where: 'id = ?',
+      whereArgs: ['available-1'],
+    )).single;
+    expect(device['assigned_employee'], isNull);
+    expect(device['status'], 'متاح');
+    expect(
+      await custody.documents(
+        actorId: director.id,
+        actorUsername: director.username,
+      ),
+      isEmpty,
+    );
+  });
+
 }
