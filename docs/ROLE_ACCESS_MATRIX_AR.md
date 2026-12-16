@@ -5,6 +5,7 @@
 - التطبيق مبني بـ **Flutter / Dart** ويبدأ من `lib/main.dart`.
 - الواجهات معرفة ضمن `lib/screens/` والخدمات المحلية ضمن `lib/services/`.
 - لم تظهر في شجرة هذا الفرع ملفات Angular المعتادة مثل `angular.json` أو `package.json` أو ملفات `*.component.ts`.
+- مجلد `web/` يحتوي غلاف Flutter Web (`index.html` يشغّل `flutter_bootstrap.js`) وليس تطبيق Angular؛ إصدار Windows يُبنى من مشروع Flutter نفسه.
 - لا يوجد خادم HTTP أو REST backend في هذا التصميم؛ طبقة الخدمات المحلية هي منطق التطبيق، وSQLite هي قاعدة البيانات. هذا اختيار مقصود للإصدار المحلي دون اتصال.
 
 ## مسار الدخول
