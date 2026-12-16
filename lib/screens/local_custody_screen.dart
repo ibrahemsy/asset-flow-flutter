@@ -100,16 +100,17 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
 
   Future<void> _replace() async {
     if (!_canOperate) { _message('استبدال الأجهزة يتطلب صلاحية مدير أو فني.'); return; }
-    late final List<Map<String,Object?>> all;
-    try{all=await _service.devices(actorId:widget.user.id,actorUsername:widget.user.username);}catch(e){_message('تعذر تحميل الأجهزة للاستبدال: '+e.toString());return;}
+    late final List<Map<String,Object?>> all, employees;
+    try{all=await _service.devices(actorId:widget.user.id,actorUsername:widget.user.username);employees=await _service.employees(actorId:widget.user.id,actorUsername:widget.user.username);}catch(e){_message('تعذر تحميل الأجهزة والموظفين للاستبدال: '+e.toString());return;}
     if(!mounted)return;
+    final employeeNumbers={for(final e in employees)e['id'].toString():e['employee_number'].toString()};
     final oldDevices=all.where((d)=>(d['assigned_employee_id']?.toString().isNotEmpty??false)).toList();
     final newDevices=all.where((d)=>(d['assigned_employee_id']==null)&&(d['assigned_employee']?.toString().trim().isEmpty??true)&&(d['status']=='متاح')).toList();
     String? oldId,newId;var condition='سليم';final oldAccessories=TextEditingController(),newAccessories=TextEditingController(),notes=TextEditingController();
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
       title:const Text('استبدال جهاز بعهدة موظف'),
       content:SizedBox(width:480,child:Column(mainAxisSize:MainAxisSize.min,children:[
-        DropdownButtonFormField<String>(value:oldId,decoration:const InputDecoration(labelText:'الجهاز القديم',border:OutlineInputBorder()),items:oldDevices.map((d)=>DropdownMenuItem(value:d['id'].toString(),child:Text(d['name'].toString()+' — '+d['assigned_employee'].toString()))).toList(),onChanged:(v)=>setLocal(()=>oldId=v)),
+        DropdownButtonFormField<String>(value:oldId,decoration:const InputDecoration(labelText:'الجهاز القديم',border:OutlineInputBorder()),items:oldDevices.map((d)=>DropdownMenuItem(value:d['id'].toString(),child:Text(d['name'].toString()+' — '+d['assigned_employee'].toString()+' • '+(employeeNumbers[d['assigned_employee_id']?.toString()]??'رقم موظف غير متاح')))).toList(),onChanged:(v)=>setLocal(()=>oldId=v)),
         const SizedBox(height:12),
         DropdownButtonFormField<String>(value:newId,decoration:const InputDecoration(labelText:'الجهاز البديل المتاح',border:OutlineInputBorder()),items:newDevices.map((d)=>DropdownMenuItem(value:d['id'].toString(),child:Text(d['name'].toString()+' — '+(d['asset_number']??'').toString()))).toList(),onChanged:(v)=>setLocal(()=>newId=v)),
         const SizedBox(height:12),DropdownButtonFormField<String>(value:condition,decoration:const InputDecoration(labelText:'حالة الجهاز القديم عند الاستبدال',border:OutlineInputBorder()),items:['سليم','يحتاج فحص','متضرر'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??'سليم')),
