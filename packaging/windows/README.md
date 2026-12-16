@@ -7,10 +7,15 @@ The CI pipeline produces both:
 
 The installer registers Asset Flow in Windows Apps & Features and creates Start Menu shortcuts. A desktop shortcut can be selected during setup.
 
-## Data safety
+## Data choice during setup
 
-The installer writes application binaries under Program Files. It does not install, reset, or delete the user's local database. The application database, attachments, encryption keys, and backups remain in the user's Windows application-data locations. The Inno Setup script intentionally contains no `UninstallDelete` directive and no custom uninstall cleanup.
+Every interactive install or upgrade displays an Arabic data-choice page:
 
-Uninstalling the application removes its installed binaries and Windows shortcuts only. It does not remove local user data. Users should use the application's own backup/export tools before moving to another PC or manually removing local data.
+- **Keep existing data (default):** updates application binaries only. The existing SQLite database, attachments, encryption keys, accounts, and settings are preserved.
+- **Delete old data and start fresh:** after an explicit confirmation, the installer launches the app once with a reset flag. On that launch the app clears its own local support data and its two SQLite encryption keys before creating a new empty database and showing first-admin setup.
 
-Upgrades use the same stable Inno Setup AppId and installation directory. They replace application binaries while leaving user data outside the installation directory untouched.
+Keeping data is selected by default. Choosing deletion is destructive and cannot be undone. The reset flag is only passed for that install launch; normal subsequent launches never reset data again.
+
+Uninstalling the application removes its installed binaries and Windows shortcuts only. It does not remove local user data. The installer does not delete files outside Asset Flow's own application-data location.
+
+Upgrades use the same stable Inno Setup AppId and installation directory. They replace application binaries while leaving user data outside the installation directory untouched when the keep-data option is selected.
