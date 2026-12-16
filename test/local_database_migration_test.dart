@@ -78,6 +78,7 @@ void main() {
     );
     await oldDatabase.execute('DROP TABLE device_component_movements');
     await oldDatabase.execute('DROP TABLE device_components');
+    await oldDatabase.execute('DROP TABLE stock_item_serials');
     await oldDatabase.execute('PRAGMA user_version = 11');
     await activeDatabase.close();
 
