@@ -350,17 +350,22 @@ class LocalAuthService {
     );
   }
 
-  Future<List<LocalUser>> listUsers() async {
+  Future<List<LocalUser>> listUsers({
+    required String actingAdministratorId,
+  }) async {
     final db = await _database.database;
-    final rows = await db.query('app_users', orderBy: 'created_at ASC');
-    return rows.map((row) => LocalUser(
-      id: row['id'] as String,
-      username: row['username'] as String,
-      displayName: row['display_name'] as String,
-      role: row['role'] as String,
-      isActive: row['is_active'] == 1,
-      mustChangePassword: row['must_change_password'] == 1,
-    )).toList();
+    return db.transaction((txn) async {
+      await _requireAdministrator(txn, actingAdministratorId);
+      final rows = await txn.query('app_users', orderBy: 'created_at ASC');
+      return rows.map((row) => LocalUser(
+        id: row['id'] as String,
+        username: row['username'] as String,
+        displayName: row['display_name'] as String,
+        role: row['role'] as String,
+        isActive: row['is_active'] == 1,
+        mustChangePassword: row['must_change_password'] == 1,
+      )).toList();
+    });
   }
 
   Future<void> setUserRole({
