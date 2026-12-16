@@ -99,7 +99,7 @@ void main() {
     expect(devices.every((d)=>d['assigned_employee']=='أحمد'&&d['status']=='بعهدة موظف'),isTrue);
     expect(await custody.documents(actorId:director.id,actorUsername:director.username), hasLength(1));
     final doc=(await custody.documents(actorId:director.id,actorUsername:director.username)).single;
-    expect(await custody.documentItems(doc['id'].toString(, actorId:director.id,actorUsername:director.username)),hasLength(2));
+    expect(await custody.documentItems(doc['id'].toString(), actorId:director.id,actorUsername:director.username)),hasLength(2));
   });
 
   test('batch handover stores accessories separately for each device', () async {
@@ -115,7 +115,7 @@ void main() {
     );
     expect(number, startsWith('HND-'));
     final document = (await custody.documents(actorId:director.id,actorUsername:director.username)).single;
-    final items = await custody.documentItems(document['id'].toString(, actorId:director.id,actorUsername:director.username));
+    final items = await custody.documentItems(document['id'].toString(), actorId:director.id,actorUsername:director.username));
     expect(items, hasLength(2));
     expect(
       items.firstWhere((item) => item['device_id'] == 'available-1')['accessories'],
@@ -148,7 +148,7 @@ void main() {
     expect(transfer,startsWith('TRF-'));
     expect(device['assigned_employee'],'سارة');
     final transferDoc=(await custody.documents(actorId:director.id,actorUsername:director.username)).single;
-    expect((await custody.documentItems(transferDoc['id'].toString(, actorId:director.id,actorUsername:director.username))).single['accessories'],'شاحن وحقيبة');
+    expect((await custody.documentItems(transferDoc['id'].toString(), actorId:director.id,actorUsername:director.username))).single['accessories'],'شاحن وحقيبة');
     final returned=await custody.returnDevices(employee:'سارة',deviceIds:['assigned-1'],actorId:director.id,actorUsername:director.username,condition:'يحتاج فحص');
     db=await database.database;
     device=(await db.query('devices',where:'id = ?',whereArgs:['assigned-1'])).single;
@@ -299,7 +299,7 @@ void main() {
     expect(newDevice['status'], 'بعهدة موظف');
     expect(await custody.documents(actorId:director.id,actorUsername:director.username), hasLength(1));
     final doc=(await custody.documents(actorId:director.id,actorUsername:director.username)).single;
-    final items=await custody.documentItems(doc['id'].toString(, actorId:director.id,actorUsername:director.username));
+    final items=await custody.documentItems(doc['id'].toString(), actorId:director.id,actorUsername:director.username));
     expect(items.first['accessories'],'شاحن قديم');
     expect(items.last['accessories'],'شاحن جديد وحقيبة');
   });
