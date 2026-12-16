@@ -90,7 +90,7 @@ class LocalDatabase {
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
-        schemaVersion: 8,
+        schemaVersion: 9,
       );
       return coordinator.open(filePath);
     }
@@ -98,7 +98,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
-        version: 8,
+        version: 9,
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
@@ -384,7 +384,38 @@ class LocalDatabase {
       ''');
     }
     if (oldVersion < 8) await _createInventorySchema(db);
+    if (oldVersion < 9) await _createFlexibleCatalogSchema(db);
     await db.execute('PRAGMA user_version = $newVersion');
+  }
+
+  Future<void> _createFlexibleCatalogSchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE asset_type_definitions (
+        id TEXT PRIMARY KEY,
+        type_code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        display_name TEXT NOT NULL,
+        description TEXT,
+        field_schema_json TEXT NOT NULL DEFAULT '[]',
+        is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE stock_item_compatibility (
+        id TEXT PRIMARY KEY,
+        item_id TEXT NOT NULL,
+        device_category TEXT,
+        manufacturer TEXT,
+        model TEXT NOT NULL,
+        compatibility_notes TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(item_id) REFERENCES stock_items(id) ON DELETE CASCADE,
+        UNIQUE(item_id, device_category, manufacturer, model)
+      )
+    ''');
+    await db.execute('CREATE INDEX stock_compatibility_model_idx ON stock_item_compatibility(model COLLATE NOCASE)');
+    await db.execute('CREATE INDEX asset_type_definitions_name_idx ON asset_type_definitions(display_name COLLATE NOCASE)');
   }
 
   Future<void> _createInventorySchema(Database db) async {
