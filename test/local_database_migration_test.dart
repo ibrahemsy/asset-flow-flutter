@@ -26,7 +26,7 @@ void main() {
     }
   });
 
-  test('version 11 upgrades employee departments and component tables to v12',
+  test('version 11 upgrades employee departments, components and serial stock tables to v13',
       () async {
     final oldDatabase = await activeDatabase.database;
     final now = DateTime.now().toUtc().toIso8601String();
@@ -78,7 +78,7 @@ void main() {
     );
     await oldDatabase.execute('DROP TABLE device_component_movements');
     await oldDatabase.execute('DROP TABLE device_components');
-    await oldDatabase.execute('PRAGMA user_version = 12');
+    await oldDatabase.execute('PRAGMA user_version = 11');
     await activeDatabase.close();
 
     activeDatabase = LocalDatabase.forTesting(databasePath);
@@ -111,6 +111,7 @@ void main() {
       'employee_department_movements',
       'device_components',
       'device_component_movements',
+      'stock_item_serials',
     ]));
 
     final indexes = await upgraded.rawQuery(
@@ -118,7 +119,7 @@ void main() {
     );
     expect(
       indexes.map((row) => row['name'].toString()),
-      contains('employee_department_history_idx'),
+      containsAll(['employee_department_history_idx', 'stock_item_serials_item_status_idx']),
     );
     expect(await upgraded.rawQuery('PRAGMA foreign_key_check'), isEmpty);
     expect(
