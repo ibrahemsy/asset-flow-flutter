@@ -98,7 +98,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
-        version: 13,
+        version: 14,
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
@@ -324,7 +324,8 @@ class LocalDatabase {
     await _createFlexibleCatalogSchema(db);
     await _createAccessorySchema(db);
     await _createDeviceComponentTables(db);
-    await db.execute('PRAGMA user_version = 13');
+    await _upgradeEmployeeReferences(db);
+    await db.execute('PRAGMA user_version = 14');
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -395,10 +396,55 @@ class LocalDatabase {
     if (oldVersion < 11) await _upgradeAccessoryMovementTypes(db);
     if (oldVersion < 12) await _upgradeComponentsAndDepartments(db);
     if (oldVersion < 13) await _createSerialTrackingSchema(db);
+    if (oldVersion < 14) await _upgradeEmployeeReferences(db);
     await db.execute('PRAGMA user_version = $newVersion');
   }
 
 
+
+  /// Add stable employee foreign keys while preserving legacy display names.
+  /// Backfill only unique name matches; ambiguous historical records remain unlinked.
+  Future<void> _upgradeEmployeeReferences(Database db) async {
+    Future<void> addColumnIfMissing(String table, String column, String definition) async {
+      final info = await db.rawQuery('PRAGMA table_info($table)');
+      if (!info.any((row) => row['name'] == column)) {
+        await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+      }
+    }
+
+    await addColumnIfMissing('devices', 'assigned_employee_id', 'TEXT REFERENCES employees(id) ON DELETE SET NULL');
+    await addColumnIfMissing('asset_accessories', 'assigned_employee_id', 'TEXT REFERENCES employees(id) ON DELETE SET NULL');
+    await addColumnIfMissing('custody_documents', 'employee_from_id', 'TEXT REFERENCES employees(id) ON DELETE SET NULL');
+    await addColumnIfMissing('custody_documents', 'employee_to_id', 'TEXT REFERENCES employees(id) ON DELETE SET NULL');
+    await addColumnIfMissing('accessory_movements', 'from_employee_id', 'TEXT REFERENCES employees(id) ON DELETE SET NULL');
+    await addColumnIfMissing('accessory_movements', 'to_employee_id', 'TEXT REFERENCES employees(id) ON DELETE SET NULL');
+
+    for (final pair in [
+      ['devices', 'assigned_employee', 'assigned_employee_id'],
+      ['asset_accessories', 'assigned_employee', 'assigned_employee_id'],
+      ['custody_documents', 'employee_from', 'employee_from_id'],
+      ['custody_documents', 'employee_to', 'employee_to_id'],
+      ['accessory_movements', 'from_employee', 'from_employee_id'],
+      ['accessory_movements', 'to_employee', 'to_employee_id'],
+    ]) {
+      await db.execute('''
+        UPDATE ${pair[0]} SET ${pair[2]} = (
+          SELECT MIN(e.id) FROM employees e
+          WHERE e.full_name = ${pair[0]}.${pair[1]} COLLATE NOCASE
+          HAVING COUNT(*) = 1
+        )
+        WHERE ${pair[1]} IS NOT NULL AND trim(${pair[1]}) <> ''
+          AND ${pair[2]} IS NULL
+          AND (SELECT COUNT(*) FROM employees e
+               WHERE e.full_name = ${pair[0]}.${pair[1]} COLLATE NOCASE) = 1
+      ''');
+    }
+
+    await db.execute('CREATE INDEX IF NOT EXISTS devices_assigned_employee_id_idx ON devices(assigned_employee_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS accessories_assigned_employee_id_idx ON asset_accessories(assigned_employee_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS custody_employee_from_id_idx ON custody_documents(employee_from_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS custody_employee_to_id_idx ON custody_documents(employee_to_id)');
+  }
 
   Future<void> _upgradeComponentsAndDepartments(Database db) async {
     await _createDepartmentTables(db);
