@@ -200,10 +200,58 @@ void main() {
 
   test('existing employee department cannot be changed outside transfer workflow', () async {
     const employeeId = 'employee-department-guard';
-    await repository.save('employees', id: employeeId, values: {'employee_number':'EMP-DEPT-001','full_name':'موظف القسم','department':'تقنية المعلومات','status':'active','data_json':'{}'}, actorId:admin.id, actorUsername:admin.username);
-    await expectLater(repository.save('employees', id:employeeId, values:{'department':'الشؤون المالية'}, actorId:technician.id, actorUsername:technician.username), throwsA(isA<StateError>()));
-    final saved=await repository.byId('employees',employeeId,actorId:admin.id,actorUsername:admin.username);
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('departments', {
+      'id': 'department-guard-it',
+      'code': 'GUARD-IT',
+      'name': 'تقنية المعلومات',
+      'is_active': 1,
+      'created_at': now,
+      'updated_at': now,
+    });
+    await repository.save(
+      'employees',
+      id: employeeId,
+      values: {
+        'employee_number': 'EMP-DEPT-001',
+        'full_name': 'موظف القسم',
+        'department': 'تقنية المعلومات',
+        'department_id': 'department-guard-it',
+        'status': 'active',
+        'data_json': '{}',
+      },
+      actorId: admin.id,
+      actorUsername: admin.username,
+    );
+    await expectLater(
+      repository.save(
+        'employees',
+        id: employeeId,
+        values: {'department': 'الشؤون المالية'},
+        actorId: technician.id,
+        actorUsername: technician.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(
+      repository.save(
+        'employees',
+        id: employeeId,
+        values: {'department_id': 'department-guard-finance'},
+        actorId: technician.id,
+        actorUsername: technician.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    final saved=await repository.byId(
+      'employees',
+      employeeId,
+      actorId: admin.id,
+      actorUsername: admin.username,
+    );
     expect(saved?['department'],'تقنية المعلومات');
+    expect(saved?['department_id'],'department-guard-it');
   });
 
   test('new employee department must reference an active department and cannot bypass transfer history', () async {
@@ -248,6 +296,23 @@ void main() {
         'employees',
         id: 'employee-managed-department',
         values: {'department_id': 'department-finance'},
+        actorId: technician.id,
+        actorUsername: technician.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    await expectLater(
+      repository.save(
+        'employees',
+        id: 'employee-name-only-department',
+        values: {
+          'employee_number': 'EMP-MANAGED-003',
+          'full_name': 'موظف بقسم نصي فقط',
+          'department': 'تقنية المعلومات',
+          'status': 'active',
+          'data_json': '{}',
+        },
         actorId: technician.id,
         actorUsername: technician.username,
       ),
