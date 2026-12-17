@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -21,6 +22,7 @@ void main() {
   const backupPassword = 'End-to-End-Backup-Passphrase-2026';
 
   setUp(() async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
     root = await Directory.systemTemp.createTemp('asset_flow_backup_e2e_');
@@ -54,6 +56,7 @@ void main() {
   tearDown(() async {
     await database.close();
     if (await root.exists()) await root.delete(recursive: true);
+    debugDefaultTargetPlatformOverride = null;
   });
 
   test('exports and restores SQLite records and indexed attachments end-to-end',
