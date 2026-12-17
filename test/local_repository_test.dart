@@ -280,6 +280,86 @@ void main() {
     expect(await repository.byId('employees', 'employee-1', actorId: admin.id, actorUsername: admin.username), isNotNull);
   });
 
+  test('employee deletion distinguishes duplicate names and blocks assigned accessories', () async {
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    for (final employee in [
+      {'id': 'duplicate-employee-1', 'employee_number': 'EMP-DUP-001'},
+      {'id': 'duplicate-employee-2', 'employee_number': 'EMP-DUP-002'},
+    ]) {
+      await db.insert('employees', {
+        ...employee,
+        'full_name': 'أحمد',
+        'status': 'active',
+        'data_json': '{}',
+        'created_at': now,
+        'updated_at': now,
+      });
+    }
+    await db.insert('devices', {
+      'id': 'duplicate-owner-device',
+      'name': 'Laptop assigned to second Ahmad',
+      'asset_number': 'AST-DUP-002',
+      'status': 'بعهدة موظف',
+      'assigned_employee': 'أحمد',
+      'assigned_employee_id': 'duplicate-employee-2',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+    await db.insert('asset_accessories', {
+      'id': 'duplicate-owner-accessory',
+      'accessory_number': 'ACC-DUP-002',
+      'name': 'Mouse assigned to second Ahmad',
+      'category': 'ملحقات حاسوب',
+      'condition': 'سليم',
+      'status': 'available',
+      'assigned_employee': 'أحمد',
+      'assigned_employee_id': 'duplicate-employee-2',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+
+    // The second employee's assets must not prevent deleting the first
+    // employee merely because both people have the same display name.
+    await repository.delete(
+      'employees',
+      id: 'duplicate-employee-1',
+      actorId: admin.id,
+      actorUsername: admin.username,
+    );
+    expect(
+      await repository.byId(
+        'employees',
+        'duplicate-employee-1',
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      isNull,
+    );
+
+    // The actual owner cannot be deleted while an assigned accessory remains.
+    await expectLater(
+      repository.delete(
+        'employees',
+        id: 'duplicate-employee-2',
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(
+      await repository.byId(
+        'employees',
+        'duplicate-employee-2',
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      isNotNull,
+    );
+  });
+
   test('movement history remains readable but cannot be changed through generic repository actions', () async {
     final db = await database.database;
     await db.insert('movements', {
