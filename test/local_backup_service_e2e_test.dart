@@ -9,6 +9,24 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:asset_flow_flutter/services/local_auth_service.dart';
 import 'package:asset_flow_flutter/services/local_backup_service.dart';
 import 'package:asset_flow_flutter/services/local_database.dart';
+import 'package:asset_flow_flutter/services/local_database_key_store.dart';
+
+class _MemorySecureKeyValueStore implements SecureKeyValueStore {
+  final Map<String, String> _values = {};
+
+  @override
+  Future<String?> read(String key) async => _values[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    _values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    _values.remove(key);
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -30,6 +48,7 @@ void main() {
     await dataDirectory.create(recursive: true);
     database = LocalDatabase.forTesting(
       p.join(dataDirectory.path, 'asset_flow.sqlite3'),
+      keyStore: LocalDatabaseKeyStore(storage: _MemorySecureKeyValueStore()),
     );
     administrator = await LocalAuthService(database: database)
         .createFirstAdministrator(
