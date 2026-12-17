@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -25,10 +27,8 @@ class LocalDatabase {
     databaseFactory = databaseFactoryFfi;
 
     final supportDirectory = await getApplicationSupportDirectory();
-    final databaseDirectory =
-        await supportDirectory.createTemp('asset_flow_support_');
-    // Use a stable directory, not the temporary directory returned above.
-    final appDirectory = await supportDirectory.createDirectory('asset_flow');
+    final appDirectory = Directory(p.join(supportDirectory.path, 'asset_flow'));
+    await appDirectory.create(recursive: true);
     final databasePath = p.join(appDirectory.path, 'asset_flow.sqlite');
 
     _database = await databaseFactory.openDatabase(
@@ -50,10 +50,6 @@ class LocalDatabase {
         },
       ),
     );
-    // The temporary directory is not used; remove it to avoid littering.
-    if (await databaseDirectory.exists()) {
-      await databaseDirectory.delete(recursive: true);
-    }
     return _database!;
   }
 
