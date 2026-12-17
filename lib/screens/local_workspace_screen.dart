@@ -5,6 +5,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:uuid/uuid.dart';
 import '../services/local_auth_service.dart';
 import '../services/local_repository.dart';
+import '../services/local_inventory_service.dart';
 import '../services/local_approval_service.dart';
 import '../services/local_backup_service.dart';
 import '../services/local_attachment_service.dart';
@@ -136,6 +137,7 @@ class LocalWorkspaceScreen extends StatefulWidget {
 }
 class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   final _repo = LocalRepository();
+  final _inventory = LocalInventoryService();
   final _auth = LocalAuthService();
   final _approvals = LocalApprovalService();
   final _backup = LocalBackupService();
@@ -1095,6 +1097,21 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     final departmentMovements=await _departments.employeeHistory(employeeId,actorId:widget.user.id,actorUsername:widget.user.username);
     final assigned=employeeAssignedDevicesForId(_devices,employeeId);
     final employeeMovements=employeeCustodyMovementsForId(_moves,employeeId);
+    List<Map<String,Object?>> assignedSerialStock=[];
+    String? serialStockReadError;
+    if(_canWrite || _admin) {
+      try {
+        final serialRows=await _inventory.serials(
+          actorId:widget.user.id,
+          actorUsername:widget.user.username,
+        );
+        assignedSerialStock=serialRows
+          .where((row)=>row['assigned_employee_id']?.toString()==employeeId)
+          .toList();
+      } catch(error) {
+        serialStockReadError=error.toString();
+      }
+    }
     const movementLabels=<String,String>{
       'handover':'تسليم عهدة',
       'return':'إرجاع عهدة',
@@ -1165,6 +1182,18 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
               title:Text(value(device['name'])),
               subtitle:Text('رقم الأصل: ${value(device['asset_number'])} • تسلسلي: ${value(device['serial_number'])}'),
               onTap:()=>_showDeviceDetails(device),
+            ),
+          const Divider(),
+          Text('القطع التسلسلية المسندة إليه (${assignedSerialStock.length})',style:Theme.of(context).textTheme.titleMedium),
+          if(serialStockReadError!=null)
+            Padding(padding:const EdgeInsets.all(12),child:Text('تعذر تحميل القطع المسلسلة: $serialStockReadError')),
+          if(serialStockReadError==null && assignedSerialStock.isEmpty)
+            const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد قطع مخزنية مسلسلة مسندة لهذا الموظف.')),
+          for(final serial in assignedSerialStock)
+            ListTile(
+              leading:const Icon(Icons.memory_outlined),
+              title:Text('${value(serial['item_name'])} — ${value(serial['serial_number'])}'),
+              subtitle:Text('الحالة: ${value(serial['status'])} • الجهاز المرتبط: ${value(serial['device_name'])}'),
             ),
           const Divider(),
           Text('سجل حركات العهدة (${employeeMovements.length})',style:Theme.of(context).textTheme.titleMedium),
