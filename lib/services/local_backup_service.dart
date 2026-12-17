@@ -211,7 +211,7 @@ class LocalBackupService {
     // before the archive package allocates the expanded payloads in memory.
     LocalBackupArchiveValidator.validate(archiveBytes);
     final decoded = ZipDecoder().decodeBytes(archiveBytes);
-    final root = await getApplicationSupportDirectory();
+    final root = await _supportDirectoryProvider();
     final dataDirectory = Directory(p.join(root.path, 'data'));
     await dataDirectory.create(recursive: true);
     final staging = Directory(p.join(dataDirectory.path, 'restore_staging'));
