@@ -48,10 +48,8 @@ class LocalAuthService {
     };
 
     await db.transaction((txn) async {
-      final count = Sqflite.firstIntValue(
-            await txn.rawQuery('SELECT COUNT(*) FROM users'),
-          ) ??
-          0;
+      final countRows = await txn.rawQuery('SELECT COUNT(*) AS total FROM users');
+      final count = countRows.first['total'] as int? ?? 0;
       if (count != 0) {
         throw StateError('تم إنشاء مدير النظام مسبقاً.');
       }
