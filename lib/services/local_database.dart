@@ -34,7 +34,7 @@ class LocalDatabase {
     _database = await databaseFactory.openDatabase(
       databasePath,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
           await db.execute('PRAGMA journal_mode = WAL');
@@ -331,13 +331,51 @@ class LocalDatabase {
     int oldVersion,
     int newVersion,
   ) async {
-    // Intentionally fail closed if a migration is not implemented.
-    // This prevents opening a newer database with an older schema silently.
-    if (oldVersion < 1 || newVersion > 1) {
+    // Ordered, non-destructive migrations. Existing user data is never dropped.
+    if (oldVersion < 1 || newVersion > 2) {
       throw StateError(
         'لا يوجد مسار ترحيل آمن لقاعدة البيانات من الإصدار '
         '$oldVersion إلى $newVersion.',
       );
+    }
+    if (oldVersion < 2) {
+      await db.execute('''
+        CREATE TABLE local_records (
+          entity_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY(entity_type, entity_id)
+        )
+      ''');
+      await db.execute(
+        'CREATE INDEX idx_local_records_type_updated ON local_records(entity_type, updated_at)',
+      );
+      await db.execute('''
+        CREATE TABLE local_pending_operations (
+          id TEXT PRIMARY KEY,
+          requester_id TEXT NOT NULL REFERENCES users(id),
+          action_type TEXT NOT NULL,
+          entity_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending'
+            CHECK(status IN ('pending','approved','rejected')),
+          review_note TEXT,
+          reviewed_by TEXT REFERENCES users(id),
+          reviewed_at TEXT,
+          created_at TEXT NOT NULL
+        )
+      ''');
+      await db.execute(
+        'CREATE INDEX idx_local_pending_status_date ON local_pending_operations(status, created_at)',
+      );
+      await db.insert('app_settings', {
+        'key': 'database_schema_version',
+        'value': '2',
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
     }
   }
 
