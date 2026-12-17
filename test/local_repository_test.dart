@@ -206,6 +206,73 @@ void main() {
     expect(saved?['department'],'تقنية المعلومات');
   });
 
+  test('new employee department must reference an active department and cannot bypass transfer history', () async {
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    for (final department in [
+      {'id': 'department-it', 'code': 'IT', 'name': 'تقنية المعلومات'},
+      {'id': 'department-finance', 'code': 'FIN', 'name': 'الشؤون المالية'},
+    ]) {
+      await db.insert('departments', {
+        ...department,
+        'is_active': 1,
+        'created_at': now,
+        'updated_at': now,
+      });
+    }
+
+    await repository.save(
+      'employees',
+      id: 'employee-managed-department',
+      values: {
+        'employee_number': 'EMP-MANAGED-001',
+        'full_name': 'موظف مرتبط بقسم',
+        'department': 'تقنية المعلومات',
+        'department_id': 'department-it',
+        'status': 'active',
+        'data_json': '{}',
+      },
+      actorId: admin.id,
+      actorUsername: admin.username,
+    );
+    final saved = await repository.byId(
+      'employees',
+      'employee-managed-department',
+      actorId: admin.id,
+      actorUsername: admin.username,
+    );
+    expect(saved?['department_id'], 'department-it');
+
+    await expectLater(
+      repository.save(
+        'employees',
+        id: 'employee-managed-department',
+        values: {'department_id': 'department-finance'},
+        actorId: technician.id,
+        actorUsername: technician.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    await expectLater(
+      repository.save(
+        'employees',
+        id: 'employee-invalid-department',
+        values: {
+          'employee_number': 'EMP-MANAGED-002',
+          'full_name': 'موظف بقسم غير صالح',
+          'department': 'قسم غير موجود',
+          'department_id': 'department-missing',
+          'status': 'active',
+          'data_json': '{}',
+        },
+        actorId: technician.id,
+        actorUsername: technician.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+  });
+
   test('employee create and update always maintain required UTC timestamps', () async {
     const employeeId = 'employee-timestamp-test';
     await repository.save(
