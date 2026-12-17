@@ -1,6 +1,16 @@
 # حالة القبول والتسليم — Asset Flow Windows Local
 تاريخ المراجعة: 2026-12-17
 
+
+## أحدث حزمة Windows — GitHub Actions #1633 (2026-12-17)
+- الحالة: `success` على commit `e01cf3b9eaacf95402ec7e63c262a0da7bbcf580`.
+- الرابط: https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50021653986
+- نجح إعداد Flutter، حل الاعتماديات، التحليل الساكن، اختبارات الوحدة والواجهات، بناء Windows x64 Release، تنظيف ملفات رموز التطوير، تضمين تراخيص SQLite3MC، تجميع الحزم، وتجميع مثبت Inno Setup ورفع Artifact.
+- Artifact: `asset-flow-windows-desktop-x64`، ID `17100348223`، الحجم 24,506,980 بايت، صالح حتى 2027-03-17.
+- SHA-256 للأرشيف الخارجي: `bbb45e300b4fb3d081b2afdbabd527649d436fe903f1039ea1ae4cdd70ab4bb0`.
+- تم تنزيل الأرشيف وفحصه محلياً: يحتوي `asset-flow-windows-x64.zip` و`AssetFlow-Setup.exe`. الحزمة الداخلية تضم 27 مدخلاً، بينها `asset_flow_flutter.exe` و`sqlite3mc.dll` وتراخيص SQLite3MC.
+- نجاح CI وفحص الأرشيف لا يثبتان التثبيت والتشغيل الفعلي على Windows 11. اختبارات القبول الميداني والاستعادة end-to-end ما زالت مفتوحة؛ لا يُعلن الإصدار معتمداً للإنتاج قبل إغلاقها.
+
 هذه الوثيقة مرجع حالة العمل على فرع `feature/local-backup-password-recovery` وطلب السحب Draft رقم #18. أرقام البناء الأقدم أدناه تاريخية ولا تصف رأس الفرع الحالي.
 
 ## آخر حزمة Windows موثقة سابقاً — GitHub Actions #1139 (ليست رأس الفرع الحالي)
