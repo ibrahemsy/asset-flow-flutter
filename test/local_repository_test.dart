@@ -360,6 +360,64 @@ void main() {
     );
   });
 
+  test('employee cannot be deleted while serial-tracked stock is assigned', () async {
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('employees', {
+      'id': 'serial-stock-employee',
+      'employee_number': 'EMP-SERIAL-001',
+      'full_name': 'موظف القطع التسلسلية',
+      'status': 'active',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+    await db.insert('stock_items', {
+      'id': 'serial-stock-item',
+      'item_code': 'SERIAL-STOCK-ITEM',
+      'name': 'قرص SSD تسلسلي',
+      'category': 'تخزين',
+      'unit': 'قطعة',
+      'track_serial': 1,
+      'minimum_quantity': 0,
+      'compatibility_json': '[]',
+      'data_json': '{}',
+      'is_active': 1,
+      'created_at': now,
+      'updated_at': now,
+    });
+    await db.insert('stock_item_serials', {
+      'id': 'serial-stock-unit',
+      'item_id': 'serial-stock-item',
+      'serial_number': 'SSD-EMPLOYEE-001',
+      'status': 'issued',
+      'assigned_employee': 'موظف القطع التسلسلية',
+      'assigned_employee_id': 'serial-stock-employee',
+      'last_movement_number': 'STK-ISSUE-001',
+      'created_at': now,
+      'updated_at': now,
+    });
+
+    await expectLater(
+      repository.delete(
+        'employees',
+        id: 'serial-stock-employee',
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(
+      await repository.byId(
+        'employees',
+        'serial-stock-employee',
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      isNotNull,
+    );
+  });
+
   test('movement history remains readable but cannot be changed through generic repository actions', () async {
     final db = await database.database;
     await db.insert('movements', {
