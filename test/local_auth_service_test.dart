@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:asset_flow_flutter/services/local_auth_service.dart';
 import 'package:asset_flow_flutter/services/local_database.dart';
 
@@ -23,6 +22,116 @@ void main() {
     if (await tempDirectory.exists()) {
       await tempDirectory.delete(recursive: true);
     }
+  });
+
+  test('backup password recovers administrator access without deleting local data', () async {
+    final admin = await auth.createFirstAdministrator(
+      username: 'recover.admin',
+      displayName: 'Recovery Administrator',
+      password: 'Primary-Password-123',
+      backupPassword: 'Unique-Backup-Password-2026',
+    );
+    final db = await database.database;
+    await db.insert('devices', {
+      'id': 'device-preserve-1',
+      'name': 'Preserved Laptop',
+      'data_json': '{}',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+
+    await expectLater(
+      auth.recoverAdministratorPassword(
+        username: admin.username,
+        backupPassword: 'Wrong-Backup-Password-2026',
+        newPassword: 'New-Primary-Password-456',
+      ),
+      throwsA(isA<StateError>()),
+    );
+    final recovered = await auth.recoverAdministratorPassword(
+      username: admin.username,
+      backupPassword: 'Unique-Backup-Password-2026',
+      newPassword: 'New-Primary-Password-456',
+    );
+
+    expect(recovered.id, admin.id);
+    expect(await auth.signIn(admin.username, 'Primary-Password-123'), isNull);
+    expect(await auth.signIn(admin.username, 'New-Primary-Password-456'), isNotNull);
+    final preserved = await db.query('devices', where: 'id = ?', whereArgs: ['device-preserve-1']);
+    expect(preserved, hasLength(1));
+    final audit = await db.query('audit_logs',
+        where: 'action = ? AND entity_id = ?',
+        whereArgs: ['recover_administrator_password', admin.id]);
+    expect(audit, hasLength(1));
+  });
+
+  test('backup password cannot bypass an active account lockout', () async {
+    final admin = await auth.createFirstAdministrator(
+      username: 'locked.recovery',
+      displayName: 'Locked Recovery',
+      password: 'Primary-Password-123',
+      backupPassword: 'Unique-Backup-Password-2026',
+    );
+    final db = await database.database;
+    final lockedUntil = DateTime.now().toUtc().add(const Duration(minutes: 15));
+    await db.update(
+      'app_users',
+      {
+        'failed_login_attempts': 5,
+        'locked_until': lockedUntil.toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [admin.id],
+    );
+    final before = (await db.query(
+      'app_users',
+      columns: ['password_hash', 'password_salt', 'failed_login_attempts', 'locked_until'],
+      where: 'id = ?',
+      whereArgs: [admin.id],
+    )).single;
+
+    await expectLater(
+      auth.recoverAdministratorPassword(
+        username: admin.username,
+        backupPassword: 'Unique-Backup-Password-2026',
+        newPassword: 'New-Primary-Password-456',
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    final after = (await db.query(
+      'app_users',
+      columns: ['password_hash', 'password_salt', 'failed_login_attempts', 'locked_until'],
+      where: 'id = ?',
+      whereArgs: [admin.id],
+    )).single;
+    expect(after['password_hash'], before['password_hash']);
+    expect(after['password_salt'], before['password_salt']);
+    expect(after['failed_login_attempts'], 5);
+    expect(after['locked_until'], before['locked_until']);
+  });
+
+  test('backup password is stored as a salted hash and must differ from login password', () async {
+    final admin = await auth.createFirstAdministrator(
+      username: 'backup.secure',
+      displayName: 'Backup Secure',
+      password: 'Primary-Password-123',
+      backupPassword: 'Distinct-Backup-Password-2026',
+    );
+    expect(await auth.hasBackupPassword(admin.id), isTrue);
+    final rows = await (await database.database).query('local_password_recovery',
+        where: 'user_id = ?', whereArgs: [admin.id]);
+    expect(rows.single['password_hash'], isNot('Distinct-Backup-Password-2026'));
+    expect(rows.single['password_salt'], isNot('Distinct-Backup-Password-2026'));
+    await expectLater(
+      auth.createFirstAdministrator(
+        username: 'not.used',
+        displayName: 'Not Used',
+        password: 'Primary-Password-123',
+        backupPassword: 'Primary-Password-123',
+      ),
+      throwsA(isA<ArgumentError>()),
+    );
   });
 
   test('first administrator can be created only once', () async {
@@ -160,7 +269,7 @@ void main() {
     final signedIn = await auth.signIn('reset.target', 'Temporary-Password-456');
     expect(signedIn, isNotNull);
     expect(signedIn!.mustChangePassword, isTrue);
-    expect((await auth.listUsers()).singleWhere((u) => u.id == user.id).mustChangePassword, isTrue);
+    expect((await auth.listUsers(actingAdministratorId: admin.id)).singleWhere((u) => u.id == user.id).mustChangePassword, isTrue);
 
     await auth.changePassword(
       userId: user.id,
@@ -170,6 +279,30 @@ void main() {
     final changed = await auth.signIn('reset.target', 'Permanent-Password-789');
     expect(changed, isNotNull);
     expect(changed!.mustChangePassword, isFalse);
+  });
+
+  test('user listing requires an active administrator', () async {
+    final admin = await auth.createFirstAdministrator(
+      username: 'list.admin',
+      displayName: 'List Administrator',
+      password: 'Administrator-Password-123',
+    );
+    final technician = await auth.createUser(
+      username: 'list.technician',
+      displayName: 'List Technician',
+      password: 'Technician-Password-123',
+      role: 'technician',
+      actingAdministratorId: admin.id,
+    );
+
+    expect(
+      await auth.listUsers(actingAdministratorId: admin.id),
+      hasLength(2),
+    );
+    await expectLater(
+      auth.listUsers(actingAdministratorId: technician.id),
+      throwsA(isA<StateError>()),
+    );
   });
 
   test('successful sign-in clears earlier failed attempts', () async {
@@ -237,59 +370,36 @@ void main() {
     expect(rows.single['password_iterations'], 600000);
   });
 
-  test('legacy v4 password hashes are upgraded after successful login', () async {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
-    final path = '${tempDirectory.path}/test.sqlite3';
-    final legacyDb = await databaseFactory.openDatabase(
-      path,
-      options: OpenDatabaseOptions(
-        version: 4,
-        onCreate: (db, version) async {
-          await db.execute('''
-            CREATE TABLE app_users (
-              id TEXT PRIMARY KEY,
-              username TEXT NOT NULL COLLATE NOCASE UNIQUE,
-              display_name TEXT NOT NULL,
-              password_hash TEXT NOT NULL,
-              password_salt TEXT NOT NULL,
-              role TEXT NOT NULL,
-              is_active INTEGER NOT NULL DEFAULT 1,
-              must_change_password INTEGER NOT NULL DEFAULT 0,
-              failed_login_attempts INTEGER NOT NULL DEFAULT 0,
-              locked_until TEXT,
-              created_at TEXT NOT NULL,
-              updated_at TEXT NOT NULL
-            )
-          ''');
-          await db.insert('app_users', {
-            'id': 'legacy-user',
-            'username': 'legacy.admin',
-            'display_name': 'Legacy Administrator',
-            'password_hash': 'VrPvgeaHoi7o2o4kiCjPBce/KF9xsOpgt8pYa9WrMjg=',
-            'password_salt': 'AAECAwQFBgcICQoLDA0ODw==',
-            'role': 'director',
-            'is_active': 1,
-            'must_change_password': 0,
-            'failed_login_attempts': 0,
-            'locked_until': null,
-            'created_at': DateTime.now().toUtc().toIso8601String(),
-            'updated_at': DateTime.now().toUtc().toIso8601String(),
-          });
-        },
-      ),
+  test('legacy password hashes are upgraded after successful login', () async {
+    final admin = await auth.createFirstAdministrator(
+      username: 'legacy.admin',
+      displayName: 'Legacy Administrator',
+      password: 'Legacy-Password-123',
     );
-    await legacyDb.close();
+    final db = await database.database;
+    await db.update(
+      'app_users',
+      {
+        'password_hash': 'VrPvgeaHoi7o2o4kiCjPBce/KF9xsOpgt8pYa9WrMjg=',
+        'password_salt': 'AAECAwQFBgcICQoLDA0ODw==',
+        'password_iterations': 120000,
+      },
+      where: 'id = ?',
+      whereArgs: [admin.id],
+    );
 
     final signedIn = await auth.signIn('legacy.admin', 'Legacy-Password-123');
     expect(signedIn, isNotNull);
-    final rows = await (await database.database).query(
+    final rows = await db.query(
       'app_users',
       where: 'id = ?',
-      whereArgs: ['legacy-user'],
+      whereArgs: [admin.id],
     );
     expect(rows.single['password_iterations'], 600000);
-    expect(rows.single['password_hash'], isNot('VrPvgeaHoi7o2o4kiCjPBce/KF9xsOpgt8pYa9WrMjg='));
+    expect(
+      rows.single['password_hash'],
+      isNot('VrPvgeaHoi7o2o4kiCjPBce/KF9xsOpgt8pYa9WrMjg='),
+    );
     expect(await auth.signIn('legacy.admin', 'Legacy-Password-123'), isNotNull);
   });
 }

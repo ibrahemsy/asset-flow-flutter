@@ -108,8 +108,8 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
     if (mounted) setState(() => _loading = true);
     try {
       final values = await Future.wait([
-        _repo.all('maintenance_tickets'),
-        _repo.all('devices'),
+        _repo.all('maintenance_tickets', actorId: widget.user.id, actorUsername: widget.user.username),
+        _repo.all('devices', actorId: widget.user.id, actorUsername: widget.user.username),
       ]);
       if (mounted) {
         setState(() {

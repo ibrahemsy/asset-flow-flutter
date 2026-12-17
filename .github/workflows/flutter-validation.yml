@@ -2,13 +2,13 @@ name: Local Windows validation
 
 on:
   push:
-    branches: [feature/local-only-sqlite, feature/local-sqlite-encryption-integration, fix/employee-linked-custody-and-asset-metadata, fix/employees-updated-at-sqlite, fix/sidebar-scroll-navigation, fix/fresh-start-windows-reset]
+    branches: [feature/local-only-sqlite, feature/local-sqlite-encryption-integration, fix/employee-linked-custody-and-asset-metadata, fix/employees-updated-at-sqlite, fix/sidebar-scroll-navigation, fix/fresh-start-windows-reset, feature/local-backup-password-recovery]
   pull_request:
-    branches: [main, fix/sidebar-scroll-navigation]
+    branches: [main, fix/sidebar-scroll-navigation, fix/fresh-start-windows-reset]
   workflow_dispatch:
 
 concurrency:
-  group: local-validation-${{ github.ref }}
+  group: local-validation-${{ github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -38,6 +38,11 @@ jobs:
           channel: stable
           flutter-version: 3.50.3
           cache: true
+          pub-cache: true
+
+      - name: Verify Flutter SDK
+        timeout-minutes: 2
+        run: flutter --version
 
       - name: Enable Windows desktop
         run: flutter config --enable-windows-desktop
@@ -56,7 +61,7 @@ jobs:
 
       - name: Unit and widget tests
         timeout-minutes: 20
-        run: flutter test --reporter expanded --timeout 5m
+        run: flutter test --reporter expanded --concurrency 1 --timeout 2m
 
       - name: Build Windows release (obfuscated)
         timeout-minutes: 20

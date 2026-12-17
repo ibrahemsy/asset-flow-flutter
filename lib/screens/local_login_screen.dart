@@ -73,6 +73,107 @@ class _LocalLoginScreenState extends State<LocalLoginScreen> {
     }
   }
 
+  Future<void> _recoverPassword() async {
+    final username = TextEditingController(text: _username.text.trim());
+    final backup = TextEditingController();
+    final next = TextEditingController();
+    final confirm = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('استعادة كلمة مرور المدير'),
+        content: SizedBox(
+          width: 440,
+          child: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextFormField(
+                  controller: username,
+                  autofocus: true,
+                  decoration: const InputDecoration(labelText: 'اسم المستخدم'),
+                  validator: (v) => (v?.trim().isNotEmpty ?? false) ? null : 'أدخل اسم المستخدم.',
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: backup,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'كلمة المرور الاحتياطية'),
+                  validator: (v) => (v?.isNotEmpty ?? false) ? null : 'أدخل كلمة المرور الاحتياطية.',
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: next,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة (10 محارف على الأقل)'),
+                  validator: (v) => (v?.length ?? 0) >= 10 ? null : 'كلمة المرور الجديدة قصيرة.',
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: confirm,
+                  obscureText: true,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) {
+                    if (formKey.currentState?.validate() ?? false) {
+                      Navigator.pop(dialogContext, true);
+                    }
+                  },
+                  decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور الجديدة'),
+                  validator: (v) => v == next.text ? null : 'كلمتا المرور غير متطابقتين.',
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'تُستخدم هذه العملية لاستعادة حساب المدير المحلي فقط. لا تحذف قاعدة البيانات ولا تغيّر مفتاح تشفيرها.',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                  textAlign: TextAlign.center,
+                ),
+              ]),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState?.validate() ?? false) Navigator.pop(dialogContext, true);
+            },
+            child: const Text('استعادة الحساب'),
+          ),
+        ],
+      ),
+    );
+    if (accepted == true) {
+      setState(() => _busy = true);
+      try {
+        final user = await _auth.recoverAdministratorPassword(
+          username: username.text,
+          backupPassword: backup.text,
+          newPassword: next.text,
+        );
+        _username.text = user.username;
+        _password.clear();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('تمت استعادة حساب المدير مع الاحتفاظ بالبيانات. سجّل الدخول بكلمة المرور الجديدة.')),
+          );
+        }
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('تعذرت الاستعادة: $error')),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+    }
+    username.dispose();
+    backup.dispose();
+    next.dispose();
+    confirm.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Directionality(
@@ -154,6 +255,11 @@ class _LocalLoginScreenState extends State<LocalLoginScreen> {
                                 )
                               : const Text('دخول'),
                         ),
+                      ),
+                      TextButton.icon(
+                        onPressed: _busy ? null : _recoverPassword,
+                        icon: const Icon(Icons.lock_reset_outlined),
+                        label: const Text('نسيت كلمة المرور؟ استعادة باستخدام كلمة المرور الاحتياطية'),
                       ),
                       const SizedBox(height: 18),
                       const Text(

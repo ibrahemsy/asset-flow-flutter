@@ -27,7 +27,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
     if (!mounted) return;
     setState(() => _loading = true);
     try {
-      final users = await _auth.listUsers();
+      final users = await _auth.listUsers(actingAdministratorId: widget.administrator.id);
       if (mounted) setState(() => _users = users);
     } catch (error) {
       _message('تعذر تحميل المستخدمين: ' + error.toString());

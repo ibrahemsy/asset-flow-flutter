@@ -68,7 +68,13 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect(await network.assignments(), isEmpty);
+    expect(await network.assignments(actorId: viewer.id, username: viewer.username), isEmpty);
+    final db = await database.database;
+    await db.update('app_users', {'is_active': 0}, where: 'id = ?', whereArgs: [viewer.id]);
+    await expectLater(
+      network.assignments(actorId: viewer.id, username: viewer.username),
+      throwsA(isA<StateError>()),
+    );
   });
 
   test('creates a standalone port register and later assigns a device', () async {
@@ -78,7 +84,7 @@ void main() {
       username: admin.username,
     );
     expect(created, 8);
-    expect(await network.assignments(), hasLength(8));
+    expect(await network.assignments(actorId: admin.id, username: admin.username), hasLength(8));
     expect(await network.ensurePortsForSwitch(
       switchId: 'switch-1',
       actorId: admin.id,
@@ -92,10 +98,10 @@ void main() {
       actorId: admin.id,
       username: admin.username,
     );
-    final port = (await network.assignments())
+    final port = (await network.assignments(actorId: admin.id, username: admin.username))
         .singleWhere((row) => row['port_number'] == 5);
     expect(port['device_id'], 'device-1');
-    expect(await network.assignments(), hasLength(8));
+    expect(await network.assignments(actorId: admin.id, username: admin.username), hasLength(8));
   });
 
   test('assigns an existing device to a valid switch port', () async {
@@ -107,11 +113,11 @@ void main() {
       username: admin.username,
     );
 
-    final rows = await network.assignments();
+    final rows = await network.assignments(actorId: admin.id, username: admin.username);
     expect(rows, hasLength(1));
     expect(rows.single['port_number'], 3);
     expect(rows.single['device_id'], 'device-1');
-    expect(await network.unassignedDevices(), hasLength(1));
+    expect(await network.unassignedDevices(actorId: admin.id, username: admin.username), hasLength(1));
   });
 
   test('switch capacity cannot be reduced below its registered ports', () async {
@@ -136,7 +142,7 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect((await network.switches()).single['ports_count'], 8);
+    expect((await network.switches(actorId: admin.id, username: admin.username)).single['ports_count'], 8);
   });
 
   test('switch port registry enforces a safe maximum capacity', () async {
@@ -158,7 +164,7 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect(await network.assignments(), isEmpty);
+    expect(await network.assignments(actorId: admin.id, username: admin.username), isEmpty);
   });
 
   test('switch deletion removes only empty port registers and preserves linked switches', () async {
@@ -192,10 +198,10 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect(await network.switches(), hasLength(1));
+    expect(await network.switches(actorId: admin.id, username: admin.username), hasLength(1));
 
     await network.unassign(
-      (await network.assignments()).singleWhere((p) => p['device_id'] == 'device-1')['id'].toString(),
+      (await network.assignments(actorId: admin.id, username: admin.username)).singleWhere((p) => p['device_id'] == 'device-1')['id'].toString(),
       actorId: admin.id,
       username: admin.username,
     );
@@ -204,8 +210,8 @@ void main() {
       actorId: admin.id,
       username: admin.username,
     );
-    expect(await network.switches(), isEmpty);
-    expect(await network.assignments(), isEmpty);
+    expect(await network.switches(actorId: admin.id, username: admin.username), isEmpty);
+    expect(await network.assignments(actorId: admin.id, username: admin.username), isEmpty);
   });
 
   test('rejects out-of-range and already occupied ports', () async {
@@ -237,7 +243,7 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect(await network.assignments(), hasLength(1));
+    expect(await network.assignments(actorId: admin.id, username: admin.username), hasLength(1));
   });
 
   test('prevents assigning one device twice and releases its port on unassign', () async {
@@ -259,15 +265,15 @@ void main() {
       throwsA(isA<StateError>()),
     );
 
-    final assignment = (await network.assignments()).single;
+    final assignment = (await network.assignments(actorId: admin.id, username: admin.username)).single;
     await network.unassign(
       assignment['id'].toString(),
       actorId: admin.id,
       username: admin.username,
     );
-    final ports = await network.assignments();
+    final ports = await network.assignments(actorId: admin.id, username: admin.username);
     expect(ports, hasLength(1));
     expect(ports.single['device_id'], isNull);
-    expect(await network.unassignedDevices(), hasLength(2));
+    expect(await network.unassignedDevices(actorId: admin.id, username: admin.username), hasLength(2));
   });
 }

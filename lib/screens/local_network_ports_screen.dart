@@ -22,7 +22,7 @@ class _LocalNetworkPortsScreenState extends State<LocalNetworkPortsScreen>{
   Future<void> _load()async{
     setState(()=>_loading=true);
     try{
-      final values=await Future.wait([_service.switches(),_service.unassignedDevices(),_service.assignments()]);
+      final values=await Future.wait([_service.switches(actorId:widget.user.id,username:widget.user.username),_service.unassignedDevices(actorId:widget.user.id,username:widget.user.username),_service.assignments(actorId:widget.user.id,username:widget.user.username)]);
       if(!mounted)return;
       setState((){
         _switches=values[0];_devices=values[1];_rows=values[2];

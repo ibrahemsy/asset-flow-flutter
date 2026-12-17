@@ -54,7 +54,7 @@ void main() {
       actorId: technician.id,
       actorUsername: technician.username,
     );
-    expect(await repository.byId('devices', 'device-1'), isNotNull);
+    expect(await repository.byId('devices', 'device-1', actorId: technician.id, actorUsername: technician.username), isNotNull);
   });
 
   test('viewer cannot create or delete records', () async {
@@ -84,7 +84,7 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect(await repository.byId('devices', 'owned-device'), isNotNull);
+    expect(await repository.byId('devices', 'owned-device', actorId: technician.id, actorUsername: technician.username), isNotNull);
   });
 
   test('only a director can create or review approval requests', () async {
@@ -112,7 +112,68 @@ void main() {
       actorId: admin.id,
       actorUsername: admin.username,
     );
-    expect(await repository.byId('pending_requests', 'request-1'), isNotNull);
+    expect(
+      await repository.byId(
+        'pending_requests',
+        'request-1',
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      isNotNull,
+    );
+  });
+
+  test('only an active director can read approval requests and audit logs', () async {
+    await repository.save(
+      'pending_requests',
+      id: 'request-read-test',
+      values: {
+        'request_type': 'create',
+        'entity_type': 'devices',
+        'requested_by': technician.id,
+        'status': 'pending',
+        'data_json': '{}',
+      },
+      actorId: admin.id,
+      actorUsername: admin.username,
+    );
+
+    expect(
+      await repository.all(
+        'pending_requests',
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      hasLength(1),
+    );
+    expect(
+      await repository.auditLogs(
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      isNotEmpty,
+    );
+
+    await expectLater(
+      repository.all('pending_requests', actorId: technician.id, actorUsername: technician.username),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(
+      repository.all(
+        'pending_requests',
+        actorId: technician.id,
+        actorUsername: technician.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(
+      repository.auditLogs(),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(
+      repository.byId('pending_requests', 'request-read-test', actorId: technician.id, actorUsername: technician.username),
+      throwsA(isA<StateError>()),
+    );
   });
 
   test('inactive accounts cannot mutate local data', () async {
@@ -131,6 +192,18 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
+    await expectLater(
+      repository.all('devices', actorId: technician.id, actorUsername: technician.username),
+      throwsA(isA<StateError>()),
+    );
+  });
+
+  test('existing employee department cannot be changed outside transfer workflow', () async {
+    const employeeId = 'employee-department-guard';
+    await repository.save('employees', id: employeeId, values: {'employee_number':'EMP-DEPT-001','full_name':'موظف القسم','department':'تقنية المعلومات','status':'active','data_json':'{}'}, actorId:admin.id, actorUsername:admin.username);
+    await expectLater(repository.save('employees', id:employeeId, values:{'department':'الشؤون المالية'}, actorId:technician.id, actorUsername:technician.username), throwsA(isA<StateError>()));
+    final saved=await repository.byId('employees',employeeId,actorId:admin.id,actorUsername:admin.username);
+    expect(saved?['department'],'تقنية المعلومات');
   });
 
   test('employee create and update always maintain required UTC timestamps', () async {
@@ -148,7 +221,7 @@ void main() {
       actorUsername: admin.username,
     );
 
-    final created = await repository.byId('employees', employeeId);
+    final created = await repository.byId('employees', employeeId, actorId: admin.id, actorUsername: admin.username);
     expect(created, isNotNull);
     expect(DateTime.tryParse(created!['created_at'] as String), isNotNull);
     expect(DateTime.tryParse(created['updated_at'] as String), isNotNull);
@@ -167,7 +240,7 @@ void main() {
       actorUsername: admin.username,
     );
 
-    final updated = await repository.byId('employees', employeeId);
+    final updated = await repository.byId('employees', employeeId, actorId: admin.id, actorUsername: admin.username);
     expect(updated, isNotNull);
     expect(updated!['created_at'], originalCreatedAt);
     expect(DateTime.tryParse(updated['updated_at'] as String), isNotNull);
@@ -204,7 +277,7 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect(await repository.byId('employees', 'employee-1'), isNotNull);
+    expect(await repository.byId('employees', 'employee-1', actorId: admin.id, actorUsername: admin.username), isNotNull);
   });
 
   test('movement history remains readable but cannot be changed through generic repository actions', () async {
@@ -219,7 +292,7 @@ void main() {
       'created_at': DateTime.now().toUtc().toIso8601String(),
     });
 
-    expect(await repository.all('movements'), hasLength(1));
+    expect(await repository.all('movements', actorId: technician.id, actorUsername: technician.username), hasLength(1));
     await expectLater(
       repository.save(
         'movements',
@@ -239,7 +312,7 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect(await repository.all('movements'), hasLength(1));
+    expect(await repository.all('movements', actorId: technician.id, actorUsername: technician.username), hasLength(1));
   });
 
   test('generic deletion fails closed for a device with a non-available status even when assignee is blank', () async {
@@ -264,7 +337,7 @@ void main() {
       throwsA(isA<StateError>()),
     );
     expect(
-      await repository.byId('devices', 'inconsistent-custody-device'),
+      await repository.byId('devices', 'inconsistent-custody-device', actorId: technician.id, actorUsername: technician.username),
       isNotNull,
     );
   });

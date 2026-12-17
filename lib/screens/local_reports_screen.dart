@@ -28,7 +28,7 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
   Future<void> _load()async{
     setState(()=>_loading=true);
     try{
-      final v=await Future.wait([_repo.all('devices'),_custody.documents(),_repo.all('maintenance_tickets')]);
+      final v=await Future.wait([_repo.all('devices', actorId: widget.user.id, actorUsername: widget.user.username),_custody.documents(actorId: widget.user.id, actorUsername: widget.user.username),_repo.all('maintenance_tickets', actorId: widget.user.id, actorUsername: widget.user.username)]);
       if(mounted)setState((){_devices=v[0];_documents=v[1];_maintenance=v[2];});
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر تحميل التقارير: $e')));}
     finally{if(mounted)setState(()=>_loading=false);}

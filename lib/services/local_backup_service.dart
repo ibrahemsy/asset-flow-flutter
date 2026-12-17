@@ -28,7 +28,12 @@ class LocalBackupService {
   static const _databaseKeyEntry = 'security/database-key.hex';
   static const _maximumExpandedBytes = 1024 * 1024 * 1024;
 
-  Future<String?> exportDatabase({required String password}) async {
+  Future<String?> exportDatabase({
+    required String password,
+    required String actorId,
+    required String actorUsername,
+  }) async {
+    await _requireAdministrator(actorId: actorId, actorUsername: actorUsername);
     final db = await _database.database;
     await LocalAttachmentService(database: _database).migrateLegacyAttachments();
     // Snapshot only files referenced by the attachment index. Never include
@@ -104,9 +109,31 @@ class LocalBackupService {
     );
   }
 
+  Future<void> _requireAdministrator({
+    required String actorId,
+    required String actorUsername,
+  }) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'app_users',
+      columns: ['id'],
+      where: "id = ? AND username = ? COLLATE NOCASE AND role = 'director' AND is_active = 1",
+      whereArgs: [actorId, actorUsername],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      throw StateError('النسخ الاحتياطي والاستعادة يتطلبان حساب مدير نظام نشط.');
+    }
+  }
+
   /// Returns false when the user cancels. Live files are swapped only after
   /// extraction and database validation; failed swaps restore the old files.
-  Future<bool> restoreDatabase({String? password}) async {
+  Future<bool> restoreDatabase({
+    String? password,
+    required String actorId,
+    required String actorUsername,
+  }) async {
+    await _requireAdministrator(actorId: actorId, actorUsername: actorUsername);
     if (defaultTargetPlatform == TargetPlatform.windows ||
         defaultTargetPlatform == TargetPlatform.linux) {
       sqfliteFfiInit();

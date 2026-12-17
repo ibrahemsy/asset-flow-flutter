@@ -9,6 +9,7 @@ import '../services/local_approval_service.dart';
 import '../services/local_backup_service.dart';
 import '../services/local_attachment_service.dart';
 import '../services/local_network_service.dart';
+import '../services/local_asset_component_service.dart';
 import '../utils/local_device_scan.dart';
 import 'local_network_ports_screen.dart';
 import 'local_custody_screen.dart';
@@ -17,6 +18,75 @@ import 'help_screen.dart';
 import 'local_reports_screen.dart';
 import 'local_maintenance_screen.dart';
 import 'local_network_map_screen.dart';
+import 'local_asset_components_screen.dart';
+import 'local_inventory_screen.dart';
+
+List<({String title, IconData icon})> localWorkspaceTabsForRole(String role) {
+  final isDirector = role == 'director';
+  final canWrite = isDirector || role == 'technician';
+  return <({String title, IconData icon})>[
+    (title:'الرئيسية',icon:Icons.dashboard_outlined),
+    (title:'الأصول والأجهزة',icon:Icons.devices_outlined),
+    (title:'العهد',icon:Icons.assignment_ind_outlined),
+    (title:'الحركات',icon:Icons.swap_horiz),
+    (title:'الصيانة',icon:Icons.build_outlined),
+    (title:'دليل الهواتف',icon:Icons.contact_phone_outlined),
+    (title:'الشبكات',icon:Icons.settings_input_antenna),
+    (title:'السويتشات',icon:Icons.settings_ethernet),
+    (title:'منافذ السويتشات',icon:Icons.cable_outlined),
+    (title:'إدارة العهدة',icon:Icons.assignment_turned_in_outlined),
+    (title:'التقارير',icon:Icons.assessment_outlined),
+    (title:'خريطة الشبكة',icon:Icons.account_tree_outlined),
+    if(isDirector)(title:'سجل التدقيق',icon:Icons.history),
+    if(isDirector)(title:'طلبات الموافقة',icon:Icons.approval_outlined),
+    if(isDirector)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
+    if(canWrite)(title:'المكونات الداخلية للأصول',icon:Icons.memory_outlined),
+    if(canWrite)(title:'المستودعات والمخزون',icon:Icons.warehouse_outlined),
+    (title:'دليل الموظفين',icon:Icons.badge_outlined),
+    (title:'المساعدة',icon:Icons.help_outline),
+  ];
+}
+
+const Set<String> _assetCommonMetadataKeys = {
+  'asset_type','manufacturer','model','operational_status','purchase_date','warranty_end','notes',
+};
+const Map<String, Set<String>> _assetTypeMetadataKeys = {
+  'حاسوب': {'processor','cpu_manufacturer','cpu_model','cpu_cores','ram','ram_type','ram_modules','storage','storage_type','storage_capacity','storage_location','gpu_manufacturer','gpu_model','gpu_memory','operating_system','camera','camera_model','camera_serial','ip_address','mac_address'},
+  'خادم': {'processor','cpu_manufacturer','cpu_model','cpu_cores','ram','ram_type','ram_modules','storage','storage_type','storage_capacity','storage_location','gpu_manufacturer','gpu_model','gpu_memory','operating_system','ip_address','mac_address'},
+  'طابعة': {'printer_type','printer_color','printer_functions','printer_connection','printer_ip','printer_paper_width','printer_ink_system','printer_page_counter','printer_cartridge_models','printer_capability','scanner_capability','ip_address','mac_address'},
+  'بلوتر / راسم مخططات': {'printer_type','printer_color','printer_functions','printer_connection','printer_ip','printer_paper_width','printer_ink_system','printer_page_counter','printer_cartridge_models','printer_capability','ip_address','mac_address'},
+  'ماسح ضوئي': {'printer_connection','scanner_capability','ip_address','mac_address'},
+  'سويتش': {'switch_number','switch_managed','switch_ports','switch_port_speed','switch_poe','switch_vlan','ip_address','mac_address'},
+  'راوتر': {'router_wan','router_lan_ports','router_wireless','router_firmware','ip_address','mac_address'},
+  'شاشة': {'monitor_manufacturer','monitor_model','monitor_serial','monitor_size','monitor_resolution','monitor_panel','monitor_inputs'},
+  'جهاز عرض': {'projector_technology','projector_brightness','projector_resolution','projector_lamp_hours','projector_inputs','projector_wireless'},
+  'UPS': {'ups_capacity','ups_type','ups_battery_count','ups_runtime','ups_output_voltage'},
+  'كاميرا مراقبة': {'camera','camera_model','camera_serial','camera_resolution','camera_type','camera_storage','ip_address','mac_address'},
+  'هاتف': {'phone_type','phone_imei','phone_os','phone_storage','ip_address','mac_address'},
+  'جهاز علمي / قياس': {'measurement_type','measurement_range','measurement_accuracy','calibration_date','calibration_due','measurement_unit'},
+  'معدات ورشة': {'equipment_power','equipment_voltage','equipment_capacity','equipment_safety_check','equipment_condition'},
+};
+Set<String> visibleAssetMetadataKeysForType(String type) => {
+  ..._assetCommonMetadataKeys,
+  ...assetFieldsForType(type),
+  if (type == 'جهاز آخر') 'asset_type_other',
+};
+const Set<String> _assetNumericMetadataKeys = {
+  'cpu_cores','ram_modules','switch_ports','router_lan_ports',
+  'printer_page_counter','projector_lamp_hours','ups_battery_count',
+};
+bool isNumericAssetMetadataField(String key) => _assetNumericMetadataKeys.contains(key);
+Set<String> assetFieldsForType(String type) => _assetTypeMetadataKeys[type] ?? const <String>{};
+Map<String, dynamic> metadataCompatibleWithAssetType(Map<String, dynamic> source, String selectedType) {
+  final allowed = <String>{..._assetCommonMetadataKeys,...assetFieldsForType(selectedType)};
+  if (selectedType == 'جهاز آخر') allowed.add('asset_type_other');
+  final result = Map<String, dynamic>.from(source);
+  result['asset_type'] = selectedType;
+  if (selectedType != 'جهاز آخر') result.remove('asset_type_other');
+  final allTypeKeys = _assetTypeMetadataKeys.values.expand((keys) => keys).toSet();
+  result.removeWhere((key, value) => allTypeKeys.contains(key) && !allowed.contains(key));
+  return result;
+}
 
 class LocalWorkspaceScreen extends StatefulWidget {
   const LocalWorkspaceScreen({super.key, required this.user, required this.onLogout});
@@ -32,6 +102,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   final _backup = LocalBackupService();
   final _attachments = LocalAttachmentService();
   final _network = LocalNetworkService();
+  final _departments = LocalDepartmentService();
   final _uuid = const Uuid();
   final _deviceSearchController = TextEditingController();
   final _deviceSearchFocus = FocusNode(debugLabel: 'USB barcode search');
@@ -57,7 +128,31 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   Future<void> _reload() async {
     setState(() { _loading = true; _error = null; });
     try {
-      final values = await Future.wait([_repo.all('devices'), _repo.all('custody_cards'), _repo.all('movements'), _repo.all('maintenance_tickets'), _repo.all('phone_directory'), _repo.all('telecom_networks'), _repo.all('network_switches'), _repo.all('pending_requests'), _repo.auditLogs(), _repo.all('employees')]);
+      final privilegedRequests = _admin
+          ? _repo.all(
+              'pending_requests',
+              actorId: widget.user.id,
+              actorUsername: widget.user.username,
+            )
+          : Future.value(<Map<String, Object?>>[]);
+      final privilegedAudit = _admin
+          ? _repo.auditLogs(
+              actorId: widget.user.id,
+              actorUsername: widget.user.username,
+            )
+          : Future.value(<Map<String, Object?>>[]);
+      final values = await Future.wait([
+        _repo.all('devices', actorId: widget.user.id, actorUsername: widget.user.username),
+        _repo.all('custody_cards', actorId: widget.user.id, actorUsername: widget.user.username),
+        _repo.all('movements', actorId: widget.user.id, actorUsername: widget.user.username),
+        _repo.all('maintenance_tickets', actorId: widget.user.id, actorUsername: widget.user.username),
+        _repo.all('phone_directory', actorId: widget.user.id, actorUsername: widget.user.username),
+        _repo.all('telecom_networks', actorId: widget.user.id, actorUsername: widget.user.username),
+        _repo.all('network_switches', actorId: widget.user.id, actorUsername: widget.user.username),
+        privilegedRequests,
+        privilegedAudit,
+        _repo.all('employees', actorId: widget.user.id, actorUsername: widget.user.username),
+      ]);
       if (mounted) setState(() { _devices=values[0]; _cards=values[1]; _moves=values[2]; _tickets=values[3]; _phones=values[4]; _networks=values[5]; _switches=values[6]; _requests=values[7]; _auditLogs=values[8]; _employees=values[9]; });
     } catch(e) { if(mounted) setState(()=>_error=e.toString()); }
     finally { if(mounted) setState(()=>_loading=false); }
@@ -156,6 +251,88 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     }
     current.dispose();
     next.dispose();
+    confirmation.dispose();
+  }
+
+  Future<void> _setBackupPassword() async {
+    final current = TextEditingController();
+    final backup = TextEditingController();
+    final confirmation = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('إعداد كلمة المرور الاحتياطية'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextFormField(
+                  controller: current,
+                  obscureText: true,
+                  autofocus: true,
+                  decoration: const InputDecoration(labelText: 'كلمة مرور المدير الحالية'),
+                  validator: (v) => (v?.isNotEmpty ?? false) ? null : 'أدخل كلمة المرور الحالية.',
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: backup,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'كلمة المرور الاحتياطية (12 محرفاً على الأقل)'),
+                  validator: (v) {
+                    if ((v?.length ?? 0) < 12) return 'يجب ألا تقل عن 12 محرفاً.';
+                    if (v == current.text) return 'يجب أن تختلف عن كلمة مرور الدخول.';
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: confirmation,
+                  obscureText: true,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) {
+                    if (formKey.currentState?.validate() ?? false) Navigator.pop(dialogContext, true);
+                  },
+                  decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور الاحتياطية'),
+                  validator: (v) => v == backup.text ? null : 'التأكيد غير مطابق.',
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'تُحفظ بصيغة مشتقة آمنة داخل قاعدة البيانات المحلية، ولا تُخزّن كنص واضح. احفظها خارج الجهاز.',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                  textAlign: TextAlign.center,
+                ),
+              ]),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState?.validate() ?? false) Navigator.pop(dialogContext, true);
+            },
+            child: const Text('حفظ كلمة المرور الاحتياطية'),
+          ),
+        ],
+      ),
+    );
+    if (accepted == true) {
+      try {
+        await _auth.setBackupPassword(
+          userId: widget.user.id,
+          currentPassword: current.text,
+          backupPassword: backup.text,
+        );
+        _msg('تم إعداد كلمة المرور الاحتياطية محلياً.');
+      } catch (error) {
+        _msg('تعذر إعداد كلمة المرور الاحتياطية: $error');
+      }
+    }
+    current.dispose();
+    backup.dispose();
     confirmation.dispose();
   }
 
@@ -451,8 +628,28 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     } catch (_) {}
     const metadataFields=<String,String>{
       'asset_type':'نوع الأصل / الجهاز',
+      'asset_type_other':'اسم الجهاز الآخر (عند اختيار جهاز آخر)',
       'manufacturer':'الشركة المصنعة',
       'model':'الطراز / الموديل',
+      'switch_number':'رقم السويتش',
+      'switch_managed':'إدارة السويتش: Managed / Unmanaged',
+      'switch_ports':'عدد المنافذ',
+      'switch_port_speed':'سرعة المنافذ',
+      'switch_poe':'دعم PoE',
+      'switch_vlan':'دعم VLAN',
+      'router_wan':'نوع منفذ WAN',
+      'router_lan_ports':'عدد منافذ LAN',
+      'router_wireless':'دعم Wi-Fi',
+      'router_firmware':'إصدار البرنامج الثابت',
+      'printer_type':'نوع الطابعة / البلوتر',
+      'printer_color':'ملون / أبيض وأسود',
+      'printer_functions':'طباعة / نسخ / مسح / فاكس',
+      'printer_connection':'USB / Ethernet / Wi-Fi',
+      'printer_ip':'عنوان IP للطابعة',
+      'printer_paper_width':'عرض الورق الأقصى',
+      'printer_ink_system':'نظام الحبر / التونر',
+      'printer_page_counter':'عداد الصفحات / الأمتار',
+      'printer_cartridge_models':'موديلات المحابر المتوافقة',
       'processor':'المعالج',
       'cpu_manufacturer':'شركة المعالج',
       'cpu_model':'طراز المعالج',
@@ -472,6 +669,39 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       'monitor_manufacturer':'شركة الشاشة',
       'monitor_model':'موديل الشاشة',
       'monitor_serial':'الرقم التسلسلي للشاشة',
+      'monitor_size':'حجم الشاشة',
+      'monitor_resolution':'دقة الشاشة',
+      'monitor_panel':'نوع لوحة العرض',
+      'monitor_inputs':'مداخل الشاشة',
+      'projector_technology':'تقنية جهاز العرض',
+      'projector_brightness':'سطوع جهاز العرض',
+      'projector_resolution':'دقة العرض',
+      'projector_lamp_hours':'ساعات تشغيل المصباح',
+      'projector_inputs':'مداخل جهاز العرض',
+      'projector_wireless':'اتصال لاسلكي',
+      'ups_capacity':'استطاعة UPS',
+      'ups_type':'نوع UPS',
+      'ups_battery_count':'عدد البطاريات',
+      'ups_runtime':'مدة التشغيل الاحتياطي',
+      'ups_output_voltage':'جهد الخرج',
+      'camera_resolution':'دقة الكاميرا',
+      'camera_type':'نوع الكاميرا',
+      'camera_storage':'وسيط التخزين',
+      'phone_type':'نوع الهاتف',
+      'phone_imei':'رقم IMEI',
+      'phone_os':'نظام تشغيل الهاتف',
+      'phone_storage':'سعة تخزين الهاتف',
+      'measurement_type':'نوع جهاز القياس',
+      'measurement_range':'مجال القياس',
+      'measurement_accuracy':'دقة القياس',
+      'calibration_date':'تاريخ المعايرة',
+      'calibration_due':'موعد المعايرة القادمة',
+      'measurement_unit':'وحدة القياس',
+      'equipment_power':'الاستطاعة',
+      'equipment_voltage':'جهد التشغيل',
+      'equipment_capacity':'السعة / القدرة',
+      'equipment_safety_check':'فحص السلامة',
+      'equipment_condition':'الحالة الفنية',
       'keyboard_manufacturer':'شركة لوحة المفاتيح',
       'keyboard_model':'موديل لوحة المفاتيح',
       'keyboard_serial':'الرقم التسلسلي للوحة المفاتيح',
@@ -492,28 +722,71 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       'warranty_end':'انتهاء الضمان',
       'notes':'ملاحظات فنية',
     };
+    const assetTypes=['حاسوب','شاشة','طابعة','بلوتر / راسم مخططات','ماسح ضوئي','راوتر','سويتش','خادم','UPS','كاميرا مراقبة','جهاز عرض','هاتف','جهاز علمي / قياس','معدات ورشة','أثاث','جهاز آخر'];
+    final savedType=oldMetadata['asset_type']?.toString()??'';
+    final knownType=assetTypes.contains(savedType)?savedType:'جهاز آخر';
     for(final entry in metadataFields.entries) {
-      fields[entry.key]=TextEditingController(text:oldMetadata[entry.key]?.toString()??'');
+      final initial=entry.key=='asset_type'
+          ? knownType
+          : entry.key=='asset_type_other'
+              ? (oldMetadata['asset_type_other']?.toString()??(knownType=='جهاز آخر'?savedType:''))
+              : oldMetadata[entry.key]?.toString()??'';
+      fields[entry.key]=TextEditingController(text:initial);
     }
+    final customSpecs=TextEditingController(text:oldMetadata['custom_specs'] is Map
+        ? (oldMetadata['custom_specs'] as Map).entries.map((e)=>'${e.key}: ${e.value}').join('\n')
+        : '');
     const labels={'name':'اسم الأصل','asset_number':'رقم الأصل','barcode':'الباركود / قارئ USB','serial_number':'الرقم التسلسلي','category':'الفئة','location':'الموقع / الطابق',...metadataFields};
     final form=GlobalKey<FormState>();
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:Text(row==null?'إضافة أصل':'تعديل أصل'),
-      content:SizedBox(width:460,child:SingleChildScrollView(child:Form(key:form,child:Column(mainAxisSize:MainAxisSize.min,children:fields.entries.map((e)=>Padding(
-        padding:const EdgeInsets.only(bottom:10),
-        child:e.key=='operational_status'
-            ? DropdownButtonFormField<String>(
-                value:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].contains(e.value.text)?e.value.text:null,
-                decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
-                items:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
-                onChanged:(v)=>e.value.text=v??'',
-              )
-            : TextFormField(controller:e.value, textInputAction:TextInputAction.next, decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()), validator:e.key=='name'?(v)=>(v?.trim().isEmpty??true)?'اسم الأصل مطلوب':null:null),
-      )).toList())))),
+      content:SizedBox(width:520,child:SingleChildScrollView(child:Form(key:form,child:StatefulBuilder(builder:(formContext,refreshForm){
+        final selectedType=fields['asset_type']!.text;
+        final typeFields=assetFieldsForType(selectedType);
+        final visibleKeys=[...fields.keys.where((key)=>!metadataFields.containsKey(key)),...metadataFields.keys.where((key)=>_assetCommonMetadataKeys.contains(key)||typeFields.contains(key)||(key=='asset_type_other'&&selectedType=='جهاز آخر'))];
+        return Column(mainAxisSize:MainAxisSize.min,children:[
+          for(final key in visibleKeys)
+            Padding(padding:const EdgeInsets.only(bottom:10),child:
+              key=='asset_type'
+                ?DropdownButtonFormField<String>(
+                  value:assetTypes.contains(fields[key]!.text)?fields[key]!.text:'جهاز آخر',
+                  decoration:InputDecoration(labelText:labels[key],border:const OutlineInputBorder()),
+                  items:assetTypes.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
+                  onChanged:(v){fields[key]!.text=v??'جهاز آخر';refreshForm((){});},
+                )
+                :key=='operational_status'
+                  ?DropdownButtonFormField<String>(
+                    value:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].contains(fields[key]!.text)?fields[key]!.text:null,
+                    decoration:InputDecoration(labelText:labels[key],border:const OutlineInputBorder()),
+                    items:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
+                    onChanged:(v)=>fields[key]!.text=v??'',
+                  )
+                  :TextFormField(
+                    controller:fields[key],
+                    keyboardType:isNumericAssetMetadataField(key)?TextInputType.number:TextInputType.text,
+                    textInputAction:TextInputAction.next,
+                    decoration:InputDecoration(labelText:labels[key],border:const OutlineInputBorder()),
+                    validator:(value){
+                      if(key=='name'&&(value?.trim().isEmpty??true)) return 'اسم الأصل مطلوب';
+                      if(isNumericAssetMetadataField(key)&&(value?.trim().isNotEmpty??false)){
+                        final parsed=int.tryParse(value!.trim());
+                        if(parsed==null||parsed<0) return 'أدخل رقماً صحيحاً غير سالب';
+                      }
+                      return null;
+                    },
+                  )
+            ),
+          Padding(padding:const EdgeInsets.only(bottom:10),child:TextFormField(controller:customSpecs,minLines:3,maxLines:6,decoration:const InputDecoration(labelText:'مواصفات إضافية / بيانات جهاز آخر',hintText:'كل سطر: اسم الحقل: القيمة\\nمثال: نوع المنفذ: SFP+',border:OutlineInputBorder()))),
+        ]);
+      })))),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('حفظ'))],
     ));
     if(ok==true) {
       try {
+        final selectedType=fields['asset_type']!.text;
+        final retainedMetadata=metadataCompatibleWithAssetType(oldMetadata,selectedType);
+        final allowedMetadataKeys=<String>{..._assetCommonMetadataKeys,...assetFieldsForType(selectedType)};
+        if(selectedType=='جهاز آخر') allowedMetadataKeys.add('asset_type_other');
         final baseValues=<String,Object?>{
           'name':fields['name']!.text.trim(),
           'asset_number':_nullIfEmpty(fields['asset_number']!.text),
@@ -523,9 +796,15 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           'location':_nullIfEmpty(fields['location']!.text),
           'status':row==null?'متاح':row['status'],
           'data_json':jsonEncode({
-            ...oldMetadata,
+            ...retainedMetadata,
             for(final entry in metadataFields.entries)
-              entry.key:_nullIfEmpty(fields[entry.key]!.text),
+              if(allowedMetadataKeys.contains(entry.key))
+                entry.key:_nullIfEmpty(fields[entry.key]!.text),
+            'custom_specs':{
+              for(final line in customSpecs.text.split('\n'))
+                if(line.contains(':') && line.substring(0,line.indexOf(':')).trim().isNotEmpty)
+                  line.substring(0,line.indexOf(':')).trim():line.substring(line.indexOf(':')+1).trim(),
+            },
             'origin':oldMetadata['origin']??'windows_local',
           }),
         };
@@ -540,6 +819,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       } catch(e) {_msg('فشل الحفظ: $e');}
     }
     for(final c in fields.values){c.dispose();}
+    customSpecs.dispose();
   }
   Future<void> _showDeviceDetails(Map<String,Object?> row) async {
     Map<String,dynamic> meta={};
@@ -547,10 +827,31 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       final decoded=jsonDecode(row['data_json']?.toString()??'{}');
       if(decoded is Map) meta=Map<String,dynamic>.from(decoded);
     } catch (_) {}
+    final visibleMetadataKeys=visibleAssetMetadataKeysForType(meta['asset_type']?.toString()??'');
     const fields=<String,String>{
       'asset_type':'نوع الأصل / الجهاز',
+      'asset_type_other':'اسم الجهاز الآخر (عند اختيار جهاز آخر)',
       'manufacturer':'الشركة المصنعة',
       'model':'الطراز / الموديل',
+      'switch_number':'رقم السويتش',
+      'switch_managed':'إدارة السويتش: Managed / Unmanaged',
+      'switch_ports':'عدد المنافذ',
+      'switch_port_speed':'سرعة المنافذ',
+      'switch_poe':'دعم PoE',
+      'switch_vlan':'دعم VLAN',
+      'router_wan':'نوع منفذ WAN',
+      'router_lan_ports':'عدد منافذ LAN',
+      'router_wireless':'دعم Wi-Fi',
+      'router_firmware':'إصدار البرنامج الثابت',
+      'printer_type':'نوع الطابعة / البلوتر',
+      'printer_color':'ملون / أبيض وأسود',
+      'printer_functions':'طباعة / نسخ / مسح / فاكس',
+      'printer_connection':'USB / Ethernet / Wi-Fi',
+      'printer_ip':'عنوان IP للطابعة',
+      'printer_paper_width':'عرض الورق الأقصى',
+      'printer_ink_system':'نظام الحبر / التونر',
+      'printer_page_counter':'عداد الصفحات / الأمتار',
+      'printer_cartridge_models':'موديلات المحابر المتوافقة',
       'processor':'المعالج',
       'cpu_manufacturer':'شركة المعالج',
       'cpu_model':'طراز المعالج',
@@ -605,8 +906,14 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             ListTile(dense:true,title:Text(entry.key),subtitle:SelectableText(entry.value)),
           const Divider(),
           Text('المواصفات الفنية',style:Theme.of(context).textTheme.titleMedium),
-          for(final entry in fields.entries)
+          for(final entry in fields.entries.where((entry)=>visibleMetadataKeys.contains(entry.key)))
             ListTile(dense:true,title:Text(entry.value),subtitle:SelectableText(value(meta[entry.key]))),
+          if(meta['custom_specs'] is Map && (meta['custom_specs'] as Map).isNotEmpty) ...[
+            const Divider(),
+            Text('مواصفات مخصصة',style:Theme.of(context).textTheme.titleMedium),
+            for(final entry in (meta['custom_specs'] as Map).entries)
+              ListTile(dense:true,title:Text(entry.key.toString()),subtitle:SelectableText(value(entry.value))),
+          ],
         ],
       ))),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))],
@@ -670,8 +977,82 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     ));
   }
 
+
+  Future<void> _transferEmployeeDepartment(Map<String,Object?> employee) async {
+    if (!_canWrite) { _msg('نقل الموظفين يتطلب صلاحية مدير أو فني.'); return; }
+    final departments = await _departments.departments(actorId:widget.user.id,actorUsername:widget.user.username);
+    if (!mounted) return;
+    if (departments.isEmpty) { _msg('أنشئ الأقسام أولاً قبل تنفيذ النقل.'); return; }
+    String? destination;
+    final reason = TextEditingController();
+    final accepted = await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
+      title:const Text('نقل الموظف إلى قسم آخر'),
+      content:SizedBox(width:440,child:Column(mainAxisSize:MainAxisSize.min,children:[
+        ListTile(title:const Text('القسم الحالي'),subtitle:Text(employee['department']?.toString()??'غير محدد')),
+        DropdownButtonFormField<String>(
+          value:destination,isExpanded:true,
+          decoration:const InputDecoration(labelText:'القسم الجديد',border:OutlineInputBorder()),
+          items:departments.map((d)=>DropdownMenuItem(value:d['id'].toString(),child:Text(d['name'].toString()))).toList(),
+          onChanged:(v)=>setLocal(()=>destination=v),
+        ),
+        const SizedBox(height:12),
+        TextField(controller:reason,minLines:2,maxLines:3,decoration:const InputDecoration(labelText:'سبب النقل',border:OutlineInputBorder())),
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+        FilledButton(onPressed:()=>destination==null||reason.text.trim().isEmpty
+          ?ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('حدد القسم الجديد واكتب سبب النقل.')))
+          :Navigator.pop(ctx,true),child:const Text('تأكيد النقل')),
+      ],
+    )));
+    if(accepted==true){
+      try{
+        await _departments.transferEmployee(
+          employeeId:employee['id'].toString(),destinationDepartmentId:destination!,
+          actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text.trim(),
+        );
+        await _reload();
+        _msg('تم نقل الموظف وتسجيل الحركة في تاريخه.');
+      }catch(e){_msg('تعذر نقل الموظف: $e');}
+    }
+    reason.dispose();
+  }
+
+  Future<void> _manageDepartments() async {
+    if (!_admin) { _msg('إنشاء الأقسام متاح لمدير النظام فقط.'); return; }
+    final code=TextEditingController(),name=TextEditingController();
+    final accepted=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('إضافة قسم / إدارة'),
+      content:SizedBox(width:420,child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:code,decoration:const InputDecoration(labelText:'رمز القسم',border:OutlineInputBorder())),
+        const SizedBox(height:10),
+        TextField(controller:name,decoration:const InputDecoration(labelText:'اسم القسم',border:OutlineInputBorder())),
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+        FilledButton(onPressed:()=>code.text.trim().isEmpty||name.text.trim().isEmpty
+          ?ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('أدخل الرمز واسم القسم.')))
+          :Navigator.pop(ctx,true),child:const Text('حفظ القسم')),
+      ],
+    ));
+    if(accepted==true){
+      try{
+        await _departments.createDepartment(
+          id: _uuid.v4(),
+          code: code.text.trim(),
+          name: name.text.trim(),
+          actorId: widget.user.id,
+          actorUsername: widget.user.username,
+        );
+        _msg('تم إنشاء القسم.');
+      }catch(e){_msg('تعذر إنشاء القسم: $e');}
+    }
+    code.dispose();name.dispose();
+  }
+
   Future<void> _showEmployeeDetails(Map<String,Object?> employee) async {
     final fullName=employee['full_name']?.toString()??'';
+    final departmentMovements=await _departments.employeeHistory(employee['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);
     final assigned=_devices.where((device)=>
       device['assigned_employee']?.toString().trim()==fullName.trim()).toList();
     final employeeMovements=_moves.where((movement) {
@@ -730,6 +1111,21 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             'الحالة':value(employee['status']),
           }.entries)
             ListTile(dense:true,title:Text(entry.key),subtitle:SelectableText(entry.value)),
+          if(_canWrite || _admin) Align(alignment:Alignment.centerLeft,child:Wrap(spacing:8,children:[
+            if(_canWrite) OutlinedButton.icon(onPressed:()=>_transferEmployeeDepartment(employee),icon:const Icon(Icons.swap_horiz),label:const Text('نقل إلى قسم آخر')),
+            if(_admin) OutlinedButton.icon(onPressed:_manageDepartments,icon:const Icon(Icons.domain_add),label:const Text('إدارة الأقسام')),
+          ])),
+          const Divider(),
+          Text('سجل الانتقال بين الأقسام (${departmentMovements.length})',style:Theme.of(context).textTheme.titleMedium),
+          if(departmentMovements.isEmpty)
+            const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد حركات نقل بين الأقسام مسجلة.')),
+          for(final movement in departmentMovements)
+            ListTile(
+              leading:const Icon(Icons.account_tree_outlined),
+              title:Text('${value(movement['from_department'])} ← ${value(movement['to_department'])}'),
+              subtitle:Text('تاريخ النفاذ: ${value(movement['effective_date'])} • السبب: ${value(movement['reason'])} • المنفذ: ${value(movement['actor_username'])}'),
+              isThreeLine:true,
+            ),
           const Divider(),
           Text('الأجهزة المسجلة بعهدته (${assigned.length})',style:Theme.of(context).textTheme.titleMedium),
           if(assigned.isEmpty) const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد أجهزة مسجلة بعهدة هذا الموظف.')),
@@ -873,25 +1269,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   }
   @override
   Widget build(BuildContext context) {
-    final tabs=<({String title,IconData icon})>[
-      (title:'الرئيسية',icon:Icons.dashboard_outlined),
-      (title:'الأصول والأجهزة',icon:Icons.devices_outlined),
-      (title:'العهد',icon:Icons.assignment_ind_outlined),
-      (title:'الحركات',icon:Icons.swap_horiz),
-      (title:'الصيانة',icon:Icons.build_outlined),
-      (title:'دليل الهواتف',icon:Icons.contact_phone_outlined),
-      (title:'الشبكات',icon:Icons.settings_input_antenna),
-      (title:'السويتشات',icon:Icons.settings_ethernet),
-      (title:'منافذ السويتشات',icon:Icons.cable_outlined),
-      (title:'إدارة العهدة',icon:Icons.assignment_turned_in_outlined),
-      (title:'التقارير',icon:Icons.assessment_outlined),
-      (title:'خريطة الشبكة',icon:Icons.account_tree_outlined),
-      if(_admin)(title:'سجل التدقيق',icon:Icons.history),
-      if(_admin)(title:'طلبات الموافقة',icon:Icons.approval_outlined),
-      if(_admin)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
-      (title:'دليل الموظفين',icon:Icons.badge_outlined),
-      (title:'المساعدة',icon:Icons.help_outline),
-    ];
+    final tabs = localWorkspaceTabsForRole(widget.user.role);
     return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
       appBar:AppBar(title:const Text('نظام إدارة الأصول والعهدة'),actions:[
         if(widget.user.role=='viewer')IconButton(onPressed:_requestNewRecord,tooltip:'طلب إضافة سجل للموافقة',icon:const Icon(Icons.post_add_outlined)),
@@ -899,11 +1277,12 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         PopupMenuButton<String>(onSelected:(v)async{
           if(v=='logout')widget.onLogout();
           if(v=='password')await _changePassword();
+          if(v=='recovery')await _setBackupPassword();
           if(v=='backup'){
             final password = await _backupPasswordDialog(confirm: true);
             if(password == null)return;
             try {
-              final path = await _backup.exportDatabase(password: password);
+              final path = await _backup.exportDatabase(password: password, actorId: widget.user.id, actorUsername: widget.user.username);
               if(path != null) _msg('تم حفظ النسخة الاحتياطية المشفرة: $path');
             } catch(e) {
               _msg('فشل النسخ الاحتياطي: $e');
@@ -925,7 +1304,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             final password = await _backupPasswordDialog(confirm: false);
             if(password == null)return;
             try{
-              final restored=await _backup.restoreDatabase(password: password);
+              final restored=await _backup.restoreDatabase(password: password, actorId: widget.user.id, actorUsername: widget.user.username);
               if(restored&&mounted){
                 await showDialog<void>(
                   context:context,
@@ -942,6 +1321,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         },itemBuilder:(_)=>[
           PopupMenuItem(enabled:false,child:Text('${widget.user.displayName} — ${widget.user.username}')),
           const PopupMenuItem(value:'password',child:Text('تغيير كلمة المرور')),
+          if(_admin)const PopupMenuItem(value:'recovery',child:Text('إعداد كلمة المرور الاحتياطية')),
           if(_admin)const PopupMenuItem(value:'backup',child:Text('نسخ احتياطي محلي')),
           if(_admin)const PopupMenuItem(value:'restore',child:Text('استعادة نسخة محلية')),
           const PopupMenuItem(value:'logout',child:Text('تسجيل الخروج')),
@@ -1088,6 +1468,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_admin&&_tab==12)return _list('سجل التدقيق',_auditLogs,table:'audit_logs');
     if(_admin&&_tab==13)return _list('طلبات الموافقة',_requests,table:'pending_requests');
     if(_admin&&_tab==14)return LocalUserAdministrationScreen(administrator:widget.user);
+    if(_canWrite&&_tab==(_admin?15:12))return LocalAssetComponentsScreen(user:widget.user);
+    if(_canWrite&&_tab==(_admin?16:13))return LocalInventoryScreen(user:widget.user);
     if(_tab==tabCount-2)return _list('دليل الموظفين',_employees,table:'employees',editable:true);
     if(_tab==tabCount-1)return const LocalHelpScreen();
     return const Center(child:Text('القسم غير متاح'));
@@ -1317,7 +1699,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           if(v=='edit'&&_canWrite){if(table=='devices')_editDevice(r);else _editGeneric(table,_fieldsFor(table),r);}
           if(v=='delete'&&_canWrite){if(table=='devices')_deleteDevice(r);else _deleteGeneric(table,r);}
           if(v=='attach'&&table=='devices'&&_canWrite){
-            try{final added=await _attachments.addFiles(entityType:'device',entityId:r['id'].toString());_msg('تمت إضافة ${added.length} مرفق.');}
+            try{final added=await _attachments.addFiles(entityType:'device',entityId:r['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);_msg('تمت إضافة ${added.length} مرفق.');}
             catch(e){_msg('تعذرت إضافة المرفق: $e');}
           }
           if((v=='approve'||v=='reject')&&table=='pending_requests'){
@@ -1349,7 +1731,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           }
           if(v=='view_attach'&&table=='devices'){
             try{
-              final items=await _attachments.list(entityType:'device',entityId:r['id'].toString());
+              final items=await _attachments.list(entityType:'device',entityId:r['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);
               if(!mounted)return;
               showDialog(context:context,builder:(ctx)=>AlertDialog(
                 title:Text('مرفقات الأصل — ${r['name']??r['asset_number']??''}'),
@@ -1364,7 +1746,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                       icon:const Icon(Icons.delete_outline),
                       onPressed:()async{
                         try{
-                          await _attachments.delete(a.id);
+                          await _attachments.delete(a.id,actorId:widget.user.id,actorUsername:widget.user.username);
                           if(ctx.mounted)Navigator.pop(ctx);
                           _msg('تم حذف المرفق.');
                         }catch(error){_msg('تعذر حذف المرفق: $error');}

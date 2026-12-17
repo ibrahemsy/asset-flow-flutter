@@ -43,7 +43,10 @@ class LocalAttachmentService {
   Future<List<LocalAttachment>> addFiles({
     required String entityType,
     required String entityId,
+    required String actorId,
+    required String actorUsername,
   }) async {
+    await _requireOperator(actorId, actorUsername);
     if (entityType.trim().isEmpty || entityId.trim().isEmpty) {
       throw ArgumentError('نوع السجل ومعرّفه مطلوبان.');
     }
@@ -114,7 +117,10 @@ class LocalAttachmentService {
   Future<List<LocalAttachment>> list({
     required String entityType,
     required String entityId,
+    required String actorId,
+    required String actorUsername,
   }) async {
+    await _requireActiveUser(actorId, actorUsername);
     final root = await getApplicationSupportDirectory();
     final db = await _database.database;
     final rows = await db.query(
@@ -187,7 +193,12 @@ class LocalAttachmentService {
   }
 
   /// Reads and authenticates an attachment without exposing plaintext at rest.
-  Future<Uint8List> readBytes(LocalAttachment attachment) async {
+  Future<Uint8List> readBytes(
+    LocalAttachment attachment, {
+    required String actorId,
+    required String actorUsername,
+  }) async {
+    await _requireActiveUser(actorId, actorUsername);
     final file = File(attachment.path);
     if (!await file.exists()) {
       throw const FileSystemException('ملف المرفق غير موجود.');
@@ -216,7 +227,12 @@ class LocalAttachmentService {
     return Uint8List.fromList(clear);
   }
 
-  Future<void> delete(String id) async {
+  Future<void> delete(
+    String id, {
+    required String actorId,
+    required String actorUsername,
+  }) async {
+    await _requireOperator(actorId, actorUsername);
     final root = await getApplicationSupportDirectory();
     final db = await _database.database;
     final rows = await db.query('attachments', where: 'id = ?', whereArgs: [id], limit: 1);
@@ -232,6 +248,34 @@ class LocalAttachmentService {
     for (final suffix in ['.encrypted-staging', '.plaintext-recovery']) {
       final sidecar = File('$absolute$suffix');
       if (await sidecar.exists()) await sidecar.delete();
+    }
+  }
+
+  Future<void> _requireActiveUser(String actorId, String actorUsername) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'app_users',
+      columns: ['id'],
+      where: 'id = ? AND username = ? COLLATE NOCASE AND is_active = 1',
+      whereArgs: [actorId, actorUsername],
+      limit: 1,
+    );
+    if (rows.isEmpty) throw StateError('الحساب غير نشط أو لا يطابق المستخدم المسجل.');
+  }
+
+  Future<void> _requireOperator(String actorId, String actorUsername) async {
+    await _requireActiveUser(actorId, actorUsername);
+    final db = await _database.database;
+    final rows = await db.query(
+      'app_users',
+      columns: ['role'],
+      where: 'id = ? AND username = ? COLLATE NOCASE AND is_active = 1',
+      whereArgs: [actorId, actorUsername],
+      limit: 1,
+    );
+    if (rows.isEmpty ||
+        !{'director', 'technician'}.contains(rows.first['role'])) {
+      throw StateError('إضافة المرفقات وحذفها يتطلب حساب مدير أو فني نشط.');
     }
   }
 

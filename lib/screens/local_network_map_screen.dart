@@ -23,7 +23,7 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
   Future<void> _load()async{
     setState(()=>_loading=true);
     try{
-      final v=await Future.wait([_repo.all('telecom_networks'),_service.switches(),_service.assignments()]);
+      final v=await Future.wait([_repo.all('telecom_networks', actorId: widget.user.id, actorUsername: widget.user.username),_service.switches(actorId:widget.user.id,username:widget.user.username),_service.assignments(actorId:widget.user.id,username:widget.user.username)]);
       if(mounted)setState((){_networks=v[0];_switches=v[1];_assignments=v[2];});
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر إنشاء خريطة الشبكة: '+e.toString())));}
     finally{if(mounted)setState(()=>_loading=false);}
@@ -105,8 +105,8 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
     if (!_canEdit) { _message('إدارة المنافذ تتطلب صلاحية مدير أو فني.'); return; }
     try {
       await _service.ensurePortsForSwitch(switchId: sw['id'].toString(), actorId: widget.user.id, username: widget.user.username);
-      final devices = await _service.unassignedDevices();
-      final ports = await _service.assignments();
+      final devices = await _service.unassignedDevices(actorId:widget.user.id,username:widget.user.username);
+      final ports = await _service.assignments(actorId:widget.user.id,username:widget.user.username);
       if (!mounted) return;
       await showDialog<void>(context: context, builder: (dialogContext) {
         String? selectedDevice = devices.isEmpty ? null : devices.first['id']?.toString();

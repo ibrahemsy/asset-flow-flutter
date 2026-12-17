@@ -34,26 +34,102 @@ class LocalRepository {
     },
   };
 
-  Future<List<Map<String, Object?>>> all(String table) async {
+  Future<List<Map<String, Object?>>> all(
+    String table, {
+    required String actorId,
+    required String actorUsername,
+  }) async {
     _checkTable(table);
     final db = await _database.database;
-    return db.query(table, orderBy: 'rowid DESC');
+    return db.transaction((txn) async {
+      if (table == 'pending_requests') {
+        await _requireDirector(txn, actorId: actorId, actorUsername: actorUsername);
+      } else {
+        await _requireActiveUser(txn, actorId: actorId, actorUsername: actorUsername);
+      }
+      return txn.query(table, orderBy: 'rowid DESC');
+    });
   }
 
-  Future<List<Map<String, Object?>>> auditLogs({int limit = 500}) async {
+  Future<List<Map<String, Object?>>> auditLogs({
+    int limit = 500,
+    String? actorId,
+    String? actorUsername,
+  }) async {
     final db = await _database.database;
-    return db.query(
-      'audit_logs',
-      orderBy: 'created_at DESC',
-      limit: limit.clamp(1, 2000).toInt(),
+    return db.transaction((txn) async {
+      await _requireDirector(
+        txn,
+        actorId: actorId,
+        actorUsername: actorUsername,
+      );
+      return txn.query(
+        'audit_logs',
+        orderBy: 'created_at DESC',
+        limit: limit.clamp(1, 2000).toInt(),
+      );
+    });
+  }
+
+  Future<Map<String, Object?>?> byId(
+    String table,
+    String id, {
+    required String actorId,
+    required String actorUsername,
+  }) async {
+    _checkTable(table);
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      if (table == 'pending_requests') {
+        await _requireDirector(txn, actorId: actorId, actorUsername: actorUsername);
+      } else {
+        await _requireActiveUser(txn, actorId: actorId, actorUsername: actorUsername);
+      }
+      final rows = await txn.query(
+        table,
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      return rows.isEmpty ? null : rows.first;
+    });
+  }
+
+  Future<void> _requireActiveUser(
+    DatabaseExecutor executor, {
+    required String actorId,
+    required String actorUsername,
+  }) async {
+    final rows = await executor.query(
+      'app_users',
+      columns: ['id'],
+      where: 'id = ? AND username = ? COLLATE NOCASE AND is_active = 1',
+      whereArgs: [actorId, actorUsername],
+      limit: 1,
     );
+    if (rows.isEmpty) {
+      throw StateError('الحساب غير نشط أو لا يطابق المستخدم المسجل.');
+    }
   }
 
-  Future<Map<String, Object?>?> byId(String table, String id) async {
-    _checkTable(table);
-    final db = await _database.database;
-    final rows = await db.query(table, where: 'id = ?', whereArgs: [id], limit: 1);
-    return rows.isEmpty ? null : rows.first;
+  Future<void> _requireDirector(
+    DatabaseExecutor executor, {
+    String? actorId,
+    String? actorUsername,
+  }) async {
+    if (actorId == null || actorUsername == null) {
+      throw StateError('قراءة سجل التدقيق وطلبات الموافقة تتطلب حساب مدير نشط.');
+    }
+    final rows = await executor.query(
+      'app_users',
+      columns: ['id'],
+      where: "id = ? AND username = ? COLLATE NOCASE AND role = 'director' AND is_active = 1",
+      whereArgs: [actorId, actorUsername],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      throw StateError('قراءة سجل التدقيق وطلبات الموافقة تتطلب حساب مدير نشط.');
+    }
   }
 
   Future<void> save(
@@ -74,11 +150,20 @@ class LocalRepository {
       await _requireOperator(txn, actorId: actorId, actorUsername: actorUsername, table: table);
       final existing = await txn.query(
         table,
-        columns: table == 'devices' ? ['id', 'assigned_employee', 'status'] : table == 'network_switches' ? ['id', 'ports_count'] : ['id'],
+        columns: table == 'devices'
+            ? ['id', 'assigned_employee', 'status']
+            : table == 'network_switches'
+                ? ['id', 'ports_count']
+                : table == 'employees'
+                    ? ['id', 'department']
+                    : ['id'],
         where: 'id = ?',
         whereArgs: [id],
         limit: 1,
       );
+      if (table == 'employees' && existing.isNotEmpty && values.containsKey('department') && values['department']?.toString().trim() != existing.first['department']?.toString().trim()) {
+        throw StateError('تغيير قسم الموظف يجب أن يتم عبر عملية نقل القسم حتى يُسجّل في سجل التنقلات.');
+      }
       if (table == 'network_switches') {
         final rawCount = values.containsKey('ports_count') ? values['ports_count'] : (existing.isEmpty ? null : existing.first['ports_count']);
         if (rawCount is! int || rawCount < 1 || rawCount > 4096) {

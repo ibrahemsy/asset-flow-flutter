@@ -90,7 +90,7 @@ class LocalDatabase {
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
-        schemaVersion: 6,
+        schemaVersion: 14,
       );
       return coordinator.open(filePath);
     }
@@ -98,7 +98,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
-        version: 6,
+        version: 14,
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
@@ -122,6 +122,18 @@ class LocalDatabase {
         locked_until TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE local_password_recovery (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        password_salt TEXT NOT NULL,
+        password_iterations INTEGER NOT NULL DEFAULT 600000 CHECK (password_iterations >= 120000),
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(user_id) REFERENCES app_users(id) ON DELETE CASCADE
       )
     ''');
 
@@ -199,6 +211,7 @@ class LocalDatabase {
         employee_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
         full_name TEXT NOT NULL,
         department TEXT,
+        department_id TEXT REFERENCES departments(id) ON DELETE RESTRICT,
         job_title TEXT,
         phone TEXT,
         email TEXT,
@@ -209,6 +222,7 @@ class LocalDatabase {
       )
     ''');
     await db.execute('CREATE INDEX employees_name_idx ON employees(full_name COLLATE NOCASE)');
+    await _createDepartmentTables(db);
 
     await db.execute('''
       CREATE TABLE telecom_networks (
@@ -305,7 +319,13 @@ class LocalDatabase {
     await db.execute('CREATE INDEX pending_status_date_idx ON pending_requests(status, created_at)');
     await db.execute('CREATE INDEX audit_created_at_idx ON audit_logs(created_at)');
     await _createCustodySchema(db);
-    await db.execute('PRAGMA user_version = 4');
+    await _createInventorySchema(db);
+    await _createSerialTrackingSchema(db);
+    await _createFlexibleCatalogSchema(db);
+    await _createAccessorySchema(db);
+    await _createDeviceComponentTables(db);
+    await _upgradeEmployeeReferences(db);
+    await db.execute('PRAGMA user_version = 14');
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -357,7 +377,410 @@ class LocalDatabase {
       ''');
       await db.execute('CREATE INDEX employees_name_idx ON employees(full_name COLLATE NOCASE)');
     }
+    if (oldVersion < 7) {
+      await db.execute('''
+        CREATE TABLE local_password_recovery (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL UNIQUE,
+          password_hash TEXT NOT NULL,
+          password_salt TEXT NOT NULL,
+          password_iterations INTEGER NOT NULL DEFAULT 600000 CHECK (password_iterations >= 120000),
+          updated_at TEXT NOT NULL,
+          FOREIGN KEY(user_id) REFERENCES app_users(id) ON DELETE CASCADE
+        )
+      ''');
+    }
+    if (oldVersion < 8) await _createInventorySchema(db);
+    if (oldVersion < 9) await _createFlexibleCatalogSchema(db);
+    if (oldVersion < 10) await _createAccessorySchema(db);
+    if (oldVersion < 11) await _upgradeAccessoryMovementTypes(db);
+    if (oldVersion < 12) await _upgradeComponentsAndDepartments(db);
+    if (oldVersion < 13) await _createSerialTrackingSchema(db);
+    if (oldVersion < 14) await _upgradeEmployeeReferences(db);
     await db.execute('PRAGMA user_version = $newVersion');
+  }
+
+
+
+  /// Add stable employee foreign keys while preserving legacy display names.
+  /// Backfill only unique name matches; ambiguous historical records remain unlinked.
+  Future<void> _upgradeEmployeeReferences(Database db) async {
+    Future<void> addColumnIfMissing(String table, String column, String definition) async {
+      final info = await db.rawQuery('PRAGMA table_info($table)');
+      if (!info.any((row) => row['name'] == column)) {
+        await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+      }
+    }
+
+    await addColumnIfMissing('devices', 'assigned_employee_id', 'TEXT REFERENCES employees(id) ON DELETE SET NULL');
+    await addColumnIfMissing('asset_accessories', 'assigned_employee_id', 'TEXT REFERENCES employees(id) ON DELETE SET NULL');
+    await addColumnIfMissing('custody_documents', 'employee_from_id', 'TEXT REFERENCES employees(id) ON DELETE SET NULL');
+    await addColumnIfMissing('custody_documents', 'employee_to_id', 'TEXT REFERENCES employees(id) ON DELETE SET NULL');
+    await addColumnIfMissing('accessory_movements', 'from_employee_id', 'TEXT REFERENCES employees(id) ON DELETE SET NULL');
+    await addColumnIfMissing('accessory_movements', 'to_employee_id', 'TEXT REFERENCES employees(id) ON DELETE SET NULL');
+
+    for (final pair in [
+      ['devices', 'assigned_employee', 'assigned_employee_id'],
+      ['asset_accessories', 'assigned_employee', 'assigned_employee_id'],
+      ['custody_documents', 'employee_from', 'employee_from_id'],
+      ['custody_documents', 'employee_to', 'employee_to_id'],
+      ['accessory_movements', 'from_employee', 'from_employee_id'],
+      ['accessory_movements', 'to_employee', 'to_employee_id'],
+    ]) {
+      await db.execute('''
+        UPDATE ${pair[0]} SET ${pair[2]} = (
+          SELECT MIN(e.id) FROM employees e
+          WHERE e.full_name = ${pair[0]}.${pair[1]} COLLATE NOCASE
+          HAVING COUNT(*) = 1
+        )
+        WHERE ${pair[1]} IS NOT NULL AND trim(${pair[1]}) <> ''
+          AND ${pair[2]} IS NULL
+          AND (SELECT COUNT(*) FROM employees e
+               WHERE e.full_name = ${pair[0]}.${pair[1]} COLLATE NOCASE) = 1
+      ''');
+    }
+
+    await db.execute('CREATE INDEX IF NOT EXISTS devices_assigned_employee_id_idx ON devices(assigned_employee_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS accessories_assigned_employee_id_idx ON asset_accessories(assigned_employee_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS custody_employee_from_id_idx ON custody_documents(employee_from_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS custody_employee_to_id_idx ON custody_documents(employee_to_id)');
+  }
+
+  Future<void> _upgradeComponentsAndDepartments(Database db) async {
+    await _createDepartmentTables(db);
+    await db.execute('ALTER TABLE employees ADD COLUMN department_id TEXT REFERENCES departments(id) ON DELETE RESTRICT');
+    final existing = await db.query('employees', columns: ['department'], where: "department IS NOT NULL AND trim(department) <> ''");
+    for (final row in existing) {
+      final name = row['department'].toString().trim();
+      final found = await db.query('departments', columns: ['id'], where: 'name = ? COLLATE NOCASE', whereArgs: [name], limit: 1);
+      String departmentId;
+      if (found.isNotEmpty) {
+        departmentId = found.first['id'].toString();
+      } else {
+        departmentId = 'legacy-' + DateTime.now().microsecondsSinceEpoch.toString();
+        final now = DateTime.now().toUtc().toIso8601String();
+        await db.insert('departments', {
+          'id': departmentId, 'code': 'LEGACY-' + departmentId.substring(7),
+          'name': name, 'created_at': now, 'updated_at': now,
+        });
+      }
+      await db.update('employees', {'department_id': departmentId}, where: 'department = ? COLLATE NOCASE', whereArgs: [name]);
+    }
+    await _createDeviceComponentTables(db);
+  }
+
+  Future<void> _createDepartmentTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE departments (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        parent_department_id TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(parent_department_id) REFERENCES departments(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE employee_department_movements (
+        id TEXT PRIMARY KEY,
+        employee_id TEXT NOT NULL,
+        from_department TEXT,
+        to_department TEXT NOT NULL,
+        effective_date TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        actor_id TEXT,
+        actor_username TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(employee_id) REFERENCES employees(id) ON DELETE RESTRICT,
+        FOREIGN KEY(actor_id) REFERENCES app_users(id) ON DELETE SET NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX employee_department_history_idx ON employee_department_movements(employee_id, effective_date)',
+    );
+  }
+
+  Future<void> _createDeviceComponentTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE device_components (
+        id TEXT PRIMARY KEY,
+        component_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        device_id TEXT NOT NULL,
+        component_type TEXT NOT NULL,
+        name TEXT NOT NULL,
+        manufacturer TEXT,
+        model TEXT,
+        serial_number TEXT,
+        part_number TEXT,
+        specifications_json TEXT NOT NULL DEFAULT '{}',
+        condition TEXT NOT NULL DEFAULT 'سليم',
+        status TEXT NOT NULL DEFAULT 'installed'
+          CHECK (status IN ('installed','removed','in_stock','maintenance','damaged','retired')),
+        installed_at TEXT,
+        removed_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE device_component_movements (
+        id TEXT PRIMARY KEY,
+        movement_number TEXT NOT NULL,
+        component_id TEXT NOT NULL,
+        device_id TEXT NOT NULL,
+        movement_type TEXT NOT NULL CHECK (movement_type IN ('register','install','remove','replace','repair','condition_update','retire')),
+        from_status TEXT,
+        to_status TEXT,
+        reason TEXT NOT NULL,
+        actor_id TEXT,
+        actor_username TEXT NOT NULL,
+        related_component_id TEXT,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(component_id) REFERENCES device_components(id) ON DELETE RESTRICT,
+        FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE RESTRICT,
+        FOREIGN KEY(related_component_id) REFERENCES device_components(id) ON DELETE RESTRICT,
+        FOREIGN KEY(actor_id) REFERENCES app_users(id) ON DELETE SET NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX device_components_device_status_idx ON device_components(device_id, status, component_type)');
+    await db.execute('CREATE INDEX device_components_serial_idx ON device_components(serial_number)');
+    await db.execute('CREATE INDEX device_component_movements_history_idx ON device_component_movements(component_id, created_at)');
+  }
+
+  Future<void> _upgradeAccessoryMovementTypes(Database db) async {
+    await db.execute('''
+      CREATE TABLE accessory_movements_new (
+        id TEXT PRIMARY KEY,
+        movement_number TEXT NOT NULL,
+        accessory_id TEXT NOT NULL,
+        movement_type TEXT NOT NULL CHECK (movement_type IN (
+          'register','attach','detach','replace','return_to_warehouse',
+          'issue_to_employee','maintenance','condition_update','retire',
+          'custody_handover','custody_return','custody_transfer','custody_replacement'
+        )),
+        from_device_id TEXT,
+        to_device_id TEXT,
+        from_employee TEXT,
+        to_employee TEXT,
+        warehouse_id TEXT,
+        condition TEXT,
+        reason TEXT NOT NULL,
+        actor_id TEXT,
+        actor_username TEXT NOT NULL,
+        custody_document_id TEXT,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(accessory_id) REFERENCES asset_accessories(id) ON DELETE RESTRICT,
+        FOREIGN KEY(from_device_id) REFERENCES devices(id) ON DELETE RESTRICT,
+        FOREIGN KEY(to_device_id) REFERENCES devices(id) ON DELETE RESTRICT,
+        FOREIGN KEY(warehouse_id) REFERENCES warehouses(id) ON DELETE RESTRICT,
+        FOREIGN KEY(actor_id) REFERENCES app_users(id) ON DELETE SET NULL,
+        FOREIGN KEY(custody_document_id) REFERENCES custody_documents(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      INSERT INTO accessory_movements_new
+      SELECT * FROM accessory_movements
+    ''');
+    await db.execute('DROP TABLE accessory_movements');
+    await db.execute('ALTER TABLE accessory_movements_new RENAME TO accessory_movements');
+    await db.execute('CREATE INDEX accessory_movements_accessory_date_idx ON accessory_movements(accessory_id, created_at)');
+    await db.execute('CREATE INDEX accessory_movements_document_idx ON accessory_movements(custody_document_id)');
+  }
+
+  Future<void> _createAccessorySchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE asset_accessories (
+        id TEXT PRIMARY KEY,
+        accessory_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        manufacturer TEXT,
+        model TEXT,
+        serial_number TEXT,
+        barcode TEXT,
+        condition TEXT NOT NULL DEFAULT 'سليم',
+        status TEXT NOT NULL DEFAULT 'available'
+          CHECK (status IN ('available','attached','maintenance','damaged','retired')),
+        device_id TEXT,
+        assigned_employee TEXT,
+        warehouse_id TEXT,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE RESTRICT,
+        FOREIGN KEY(warehouse_id) REFERENCES warehouses(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE accessory_movements (
+        id TEXT PRIMARY KEY,
+        movement_number TEXT NOT NULL,
+        accessory_id TEXT NOT NULL,
+        movement_type TEXT NOT NULL CHECK (movement_type IN ('register','attach','detach','replace','return_to_warehouse','issue_to_employee','maintenance','condition_update','retire','custody_handover','custody_return','custody_transfer','custody_replacement')),
+        from_device_id TEXT,
+        to_device_id TEXT,
+        from_employee TEXT,
+        to_employee TEXT,
+        warehouse_id TEXT,
+        condition TEXT,
+        reason TEXT NOT NULL,
+        actor_id TEXT,
+        actor_username TEXT NOT NULL,
+        custody_document_id TEXT,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(accessory_id) REFERENCES asset_accessories(id) ON DELETE RESTRICT,
+        FOREIGN KEY(from_device_id) REFERENCES devices(id) ON DELETE RESTRICT,
+        FOREIGN KEY(to_device_id) REFERENCES devices(id) ON DELETE RESTRICT,
+        FOREIGN KEY(warehouse_id) REFERENCES warehouses(id) ON DELETE RESTRICT,
+        FOREIGN KEY(actor_id) REFERENCES app_users(id) ON DELETE SET NULL,
+        FOREIGN KEY(custody_document_id) REFERENCES custody_documents(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('CREATE INDEX accessories_device_idx ON asset_accessories(device_id)');
+    await db.execute('CREATE INDEX accessories_status_idx ON asset_accessories(status, category)');
+    await db.execute('CREATE INDEX accessories_serial_idx ON asset_accessories(serial_number)');
+    await db.execute('CREATE INDEX accessory_movements_accessory_date_idx ON accessory_movements(accessory_id, created_at)');
+    await db.execute('CREATE INDEX accessory_movements_document_idx ON accessory_movements(custody_document_id)');
+  }
+
+  Future<void> _createFlexibleCatalogSchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE asset_type_definitions (
+        id TEXT PRIMARY KEY,
+        type_code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        display_name TEXT NOT NULL,
+        description TEXT,
+        field_schema_json TEXT NOT NULL DEFAULT '[]',
+        is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX asset_type_definitions_name_idx ON asset_type_definitions(display_name COLLATE NOCASE)');
+  }
+
+  Future<void> _createInventorySchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE warehouses (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        name TEXT NOT NULL,
+        warehouse_type TEXT NOT NULL DEFAULT 'general',
+        location TEXT,
+        manager_name TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE stock_items (
+        id TEXT PRIMARY KEY,
+        item_code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        unit TEXT NOT NULL DEFAULT 'قطعة',
+        manufacturer TEXT,
+        model TEXT,
+        track_serial INTEGER NOT NULL DEFAULT 0 CHECK (track_serial IN (0,1)),
+        minimum_quantity REAL NOT NULL DEFAULT 0 CHECK (minimum_quantity >= 0),
+        compatibility_json TEXT NOT NULL DEFAULT '[]',
+        data_json TEXT NOT NULL DEFAULT '{}',
+        is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE stock_balances (
+        id TEXT PRIMARY KEY,
+        warehouse_id TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        quantity REAL NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+        reserved_quantity REAL NOT NULL DEFAULT 0 CHECK (reserved_quantity >= 0 AND reserved_quantity <= quantity),
+        updated_at TEXT NOT NULL,
+        UNIQUE(warehouse_id, item_id),
+        FOREIGN KEY(warehouse_id) REFERENCES warehouses(id) ON DELETE RESTRICT,
+        FOREIGN KEY(item_id) REFERENCES stock_items(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE stock_movements (
+        id TEXT PRIMARY KEY,
+        movement_number TEXT NOT NULL,
+        movement_type TEXT NOT NULL CHECK (movement_type IN ('receipt','issue','transfer_out','transfer_in','adjustment_in','adjustment_out')),
+        item_id TEXT NOT NULL,
+        source_warehouse_id TEXT,
+        destination_warehouse_id TEXT,
+        quantity REAL NOT NULL CHECK (quantity > 0),
+        reference_number TEXT,
+        reason TEXT,
+        actor_id TEXT,
+        actor_username TEXT NOT NULL,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(item_id) REFERENCES stock_items(id) ON DELETE RESTRICT,
+        FOREIGN KEY(source_warehouse_id) REFERENCES warehouses(id) ON DELETE RESTRICT,
+        FOREIGN KEY(destination_warehouse_id) REFERENCES warehouses(id) ON DELETE RESTRICT,
+        FOREIGN KEY(actor_id) REFERENCES app_users(id) ON DELETE SET NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX stock_balances_item_idx ON stock_balances(item_id)');
+    await db.execute('CREATE INDEX stock_movements_number_idx ON stock_movements(movement_number)');
+    await db.execute('''
+      CREATE TABLE stock_item_compatibility (
+        id TEXT PRIMARY KEY,
+        item_id TEXT NOT NULL,
+        device_id TEXT,
+        manufacturer TEXT,
+        model TEXT,
+        compatibility_kind TEXT NOT NULL DEFAULT 'exact_model'
+          CHECK (compatibility_kind IN ('exact_model','model_series','device_instance')),
+        notes TEXT,
+        source TEXT,
+        approved_by TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(item_id) REFERENCES stock_items(id) ON DELETE RESTRICT,
+        FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('CREATE INDEX stock_item_compatibility_item_idx ON stock_item_compatibility(item_id)');
+    await db.execute('CREATE INDEX stock_item_compatibility_model_idx ON stock_item_compatibility(manufacturer, model)');
+
+    await db.execute('CREATE INDEX stock_movements_item_date_idx ON stock_movements(item_id, created_at)');
+    await db.execute('CREATE INDEX stock_movements_warehouse_date_idx ON stock_movements(source_warehouse_id, destination_warehouse_id, created_at)');
+  }
+
+  Future<void> _createSerialTrackingSchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE stock_item_serials (
+        id TEXT PRIMARY KEY,
+        item_id TEXT NOT NULL,
+        serial_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        warehouse_id TEXT,
+        status TEXT NOT NULL DEFAULT 'available'
+          CHECK (status IN ('available','issued','installed','maintenance','damaged','retired')),
+        assigned_device_id TEXT,
+        assigned_employee TEXT,
+        last_movement_number TEXT,
+        notes TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(item_id) REFERENCES stock_items(id) ON DELETE RESTRICT,
+        FOREIGN KEY(warehouse_id) REFERENCES warehouses(id) ON DELETE RESTRICT,
+        FOREIGN KEY(assigned_device_id) REFERENCES devices(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('CREATE INDEX stock_item_serials_item_status_idx ON stock_item_serials(item_id, status)');
+    await db.execute('CREATE INDEX stock_item_serials_warehouse_idx ON stock_item_serials(warehouse_id, status)');
+    await db.execute('CREATE INDEX stock_item_serials_device_idx ON stock_item_serials(assigned_device_id)');
   }
 
   Future<void> _createCustodySchema(Database db) async {

@@ -40,6 +40,35 @@ void main() {
       expect(html, contains('حفظ PDF'));
     });
 
+    test('prints registered accessories with identifiers and movement history', () {
+      final html = buildCustodyPrintableHtml(
+        document: {'document_number':'REP-2026-0002','notes':'استبدال جهاز وملحقاته'},
+        documentTypeLabel: 'استبدال عهدة',
+        items: const [],
+        accessories: [
+          {
+            'accessory_name':'فأرة لاسلكية',
+            'accessory_number':'ACC-001',
+            'category':'ملحقات حاسوب',
+            'manufacturer':'Example',
+            'model':'M-1',
+            'serial_number':'ACC-SN-1',
+            'movement_type':'custody_replacement',
+            'reason':'نقل الملحق مع الجهاز البديل',
+          },
+        ],
+      );
+      expect(html, contains('الملحقات المسجلة تفصيلياً'));
+      expect(html, contains('فأرة لاسلكية'));
+      expect(html, contains('ACC-001'));
+      expect(html, contains('ACC-SN-1'));
+      expect(html, contains('custody_replacement'));
+      expect(html, contains('نقل الملحق مع الجهاز البديل'));
+      expect(html, contains('توقيع المسلم'));
+      expect(html, contains('توقيع المستلم'));
+      expect(html, contains('توقيع المسؤول المنفذ'));
+    });
+
     test('escapes user-controlled content to prevent HTML injection', () {
       final html = buildCustodyPrintableHtml(
         document: {

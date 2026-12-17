@@ -19,10 +19,14 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
   final _usernameFocus = FocusNode(debugLabel: 'first-admin-username');
   final _passwordFocus = FocusNode(debugLabel: 'first-admin-password');
   final _confirmPasswordFocus = FocusNode(debugLabel: 'first-admin-confirm-password');
+  final _backupPasswordFocus = FocusNode(debugLabel: 'first-admin-backup-password');
+  final _confirmBackupPasswordFocus = FocusNode(debugLabel: 'first-admin-confirm-backup-password');
   final _username = TextEditingController();
   final _displayName = TextEditingController();
   final _password = TextEditingController();
   final _confirmPassword = TextEditingController();
+  final _backupPassword = TextEditingController();
+  final _confirmBackupPassword = TextEditingController();
   final _auth = LocalAuthService();
   bool _busy = false;
   bool _hidePassword = true;
@@ -41,10 +45,14 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
     _displayName.dispose();
     _password.dispose();
     _confirmPassword.dispose();
+    _backupPassword.dispose();
+    _confirmBackupPassword.dispose();
     _displayNameFocus.dispose();
     _usernameFocus.dispose();
     _passwordFocus.dispose();
     _confirmPasswordFocus.dispose();
+    _backupPasswordFocus.dispose();
+    _confirmBackupPasswordFocus.dispose();
     super.dispose();
   }
 
@@ -70,6 +78,7 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
         username: _username.text,
         displayName: _displayName.text,
         password: _password.text,
+        backupPassword: _backupPassword.text,
       );
       if (mounted) widget.onCreated(user);
     } catch (error) {
@@ -188,6 +197,50 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
                           validator: (v) => v != _password.text
                               ? 'كلمتا المرور غير متطابقتين.'
                               : null,
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _backupPassword,
+                          focusNode: _backupPasswordFocus,
+                          obscureText: true,
+                          textInputAction: TextInputAction.next,
+                          onFieldSubmitted: (_) => _confirmBackupPasswordFocus.requestFocus(),
+                          decoration: const InputDecoration(
+                            labelText: 'كلمة المرور الاحتياطية (12 محرفاً على الأقل)',
+                            prefixIcon: Icon(Icons.key_outlined),
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (v) {
+                            if ((v?.length ?? 0) < 12) {
+                              return 'كلمة المرور الاحتياطية يجب ألا تقل عن 12 محرفاً.';
+                            }
+                            if (v == _password.text) {
+                              return 'يجب أن تختلف عن كلمة مرور الدخول.';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _confirmBackupPassword,
+                          focusNode: _confirmBackupPasswordFocus,
+                          obscureText: true,
+                          textInputAction: TextInputAction.done,
+                          onFieldSubmitted: (_) => _create(),
+                          decoration: const InputDecoration(
+                            labelText: 'تأكيد كلمة المرور الاحتياطية',
+                            prefixIcon: Icon(Icons.verified_user_outlined),
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (v) => v != _backupPassword.text
+                              ? 'تأكيد كلمة المرور الاحتياطية غير مطابق.'
+                              : null,
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'تُستخدم لاستعادة حساب المدير دون حذف البيانات. احفظها في مكان آمن ولا تجعلها مطابقة لكلمة مرور الدخول.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: Colors.black54),
                         ),
                         const SizedBox(height: 18),
                         if (isWindowsOnScreenKeyboardSupported)

@@ -13,7 +13,7 @@ void main() {
     await tester.pump();
 
     final fields = find.byType(TextFormField);
-    expect(fields, findsNWidgets(4));
+    expect(fields, findsNWidgets(6));
     expect(FocusManager.instance.primaryFocus?.debugLabel,
         'first-admin-display-name');
 
@@ -34,5 +34,17 @@ void main() {
     await tester.pump();
     expect(FocusManager.instance.primaryFocus?.debugLabel,
         'first-admin-confirm-password');
+
+    await tester.enterText(fields.at(3), 'StrongPass123');
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel,
+        'first-admin-backup-password');
+
+    await tester.enterText(fields.at(4), 'BackupPass123!');
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel,
+        'first-admin-confirm-backup-password');
   });
 }

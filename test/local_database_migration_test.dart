@@ -1,0 +1,198 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:asset_flow_flutter/services/local_database.dart';
+import 'package:asset_flow_flutter/services/local_database_key_store.dart';
+
+class _MemorySecureStore implements SecureKeyValueStore {
+  final values = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    values.remove(key);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory temp;
+  late String databasePath;
+  late LocalDatabase activeDatabase;
+
+  setUp(() async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    temp = await Directory.systemTemp.createTemp('asset_flow_migration_');
+    databasePath = '${temp.path}/migration.sqlite3';
+    activeDatabase = LocalDatabase.forTesting(databasePath);
+  });
+
+  tearDown(() async {
+    await activeDatabase.close();
+    if (await temp.exists()) {
+      await temp.delete(recursive: true);
+    }
+  });
+
+  test('version 11 upgrades departments, components, serial stock and employee references to v14',
+      () async {
+    final oldDatabase = await activeDatabase.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await oldDatabase.insert('employees', {
+      'id': 'legacy-employee-1',
+      'employee_number': 'LEG-001',
+      'full_name': 'موظف قديم',
+      'department': 'الدعم الفني',
+      'status': 'active',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+
+
+    await oldDatabase.insert('employees', {
+      'id': 'legacy-employee-2', 'employee_number': 'LEG-002',
+      'full_name': 'أحمد', 'status': 'active', 'data_json': '{}',
+      'created_at': now, 'updated_at': now,
+    });
+    await oldDatabase.insert('employees', {
+      'id': 'legacy-employee-3', 'employee_number': 'LEG-003',
+      'full_name': 'أحمد', 'status': 'active', 'data_json': '{}',
+      'created_at': now, 'updated_at': now,
+    });
+    for (final row in [
+      {'id':'legacy-device-1','name':'جهاز قديم','assigned_employee':'موظف قديم'},
+      {'id':'ambiguous-device-1','name':'جهاز ملتبس','assigned_employee':'أحمد'},
+    ]) {
+      await oldDatabase.insert('devices', {
+        ...row, 'asset_number':row['id'], 'barcode':null, 'serial_number':null,
+        'category':'حاسوب', 'status':'بعهدة موظف', 'location':'المكتب',
+        'data_json':'{}', 'created_at':now, 'updated_at':now,
+      });
+    }
+
+    // Recreate the schema shape immediately before migration 12. The old
+    // database has department text only and no component history tables.
+    await oldDatabase.execute('PRAGMA foreign_keys = OFF');
+    await oldDatabase.execute('DROP TABLE employee_department_movements');
+    await oldDatabase.execute('DROP TABLE departments');
+    await oldDatabase.execute('''
+      CREATE TABLE employees_v11 (
+        id TEXT PRIMARY KEY,
+        employee_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        full_name TEXT NOT NULL,
+        department TEXT,
+        job_title TEXT,
+        phone TEXT,
+        email TEXT,
+        status TEXT NOT NULL DEFAULT 'active',
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await oldDatabase.execute('''
+      INSERT INTO employees_v11 (
+        id, employee_number, full_name, department, job_title, phone, email,
+        status, data_json, created_at, updated_at
+      )
+      SELECT
+        id, employee_number, full_name, department, job_title, phone, email,
+        status, data_json, created_at, updated_at
+      FROM employees
+    ''');
+    await oldDatabase.execute('DROP TABLE employees');
+    await oldDatabase.execute('ALTER TABLE employees_v11 RENAME TO employees');
+    await oldDatabase.execute(
+      'CREATE INDEX employees_name_idx ON employees(full_name COLLATE NOCASE)',
+    );
+    await oldDatabase.execute('DROP TABLE device_component_movements');
+    await oldDatabase.execute('DROP TABLE device_components');
+    await oldDatabase.execute('DROP TABLE stock_item_serials');
+    await oldDatabase.execute('PRAGMA user_version = 11');
+    await activeDatabase.close();
+
+    activeDatabase = LocalDatabase.forTesting(databasePath);
+    final upgraded = await activeDatabase.database;
+
+    final version = await upgraded.rawQuery('PRAGMA user_version');
+    expect(version.single.values.single, 14);
+
+    
+    final assigned = (await upgraded.query('devices', where: "id = ?", whereArgs: ['legacy-device-1'])).single;
+    expect(assigned['assigned_employee_id'], 'legacy-employee-1');
+    final ambiguous = (await upgraded.query('devices', where: "id = ?", whereArgs: ['ambiguous-device-1'])).single;
+    expect(ambiguous['assigned_employee_id'], isNull);
+
+
+    final employee = (await upgraded.query(
+      'employees',
+      where: 'id = ?',
+      whereArgs: ['legacy-employee-1'],
+    )).single;
+    expect(employee['department'], 'الدعم الفني');
+    expect(employee['department_id'], isNotNull);
+
+    final departments = await upgraded.query(
+      'departments',
+      where: 'id = ?',
+      whereArgs: [employee['department_id']],
+    );
+    expect(departments.single['name'], 'الدعم الفني');
+
+    final tables = await upgraded.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    );
+    final tableNames = tables.map((row) => row['name'].toString()).toSet();
+    expect(tableNames, containsAll([
+      'departments',
+      'employee_department_movements',
+      'device_components',
+      'device_component_movements',
+      'stock_item_serials',
+    ]));
+
+    final indexes = await upgraded.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'index'",
+    );
+    expect(
+      indexes.map((row) => row['name'].toString()),
+      containsAll(['employee_department_history_idx', 'stock_item_serials_item_status_idx']),
+    );
+    expect(await upgraded.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    expect(
+      (await upgraded.rawQuery('PRAGMA integrity_check')).single.values.single,
+      'ok',
+    );
+  });
+
+  test('encrypted local database uses the current schema version 14', () async {
+    activeDatabase = LocalDatabase.forTesting(
+      databasePath,
+      enableEncryption: true,
+      keyStore: LocalDatabaseKeyStore(storage: _MemorySecureStore()),
+    );
+
+    final encrypted = await activeDatabase.database;
+    final version = await encrypted.rawQuery('PRAGMA user_version');
+    expect(version.single.values.single, 14);
+
+    final deviceColumns = await encrypted.rawQuery('PRAGMA table_info(devices)');
+    expect(
+      deviceColumns.map((row) => row['name']),
+      contains('assigned_employee_id'),
+    );
+    expect(await encrypted.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+  });
+
+}
