@@ -165,6 +165,15 @@ class LocalDataService {
         'status': 'pending',
         'created_at': now,
       });
+      await _writeAudit(
+        txn,
+        actorUserId: actorUserId,
+        action: 'submit_delete',
+        entityType: entityType,
+        entityId: entityId,
+        details: details,
+        now: now,
+      );
       return requestId;
     });
   }
@@ -258,6 +267,24 @@ class LocalDataService {
         whereArgs: [requestId],
       );
       if (count != 1) throw StateError('الطلب غير موجود أو تمت مراجعته.');
+      final requestRows = await txn.query(
+        'local_pending_operations',
+        columns: ['entity_type', 'entity_id'],
+        where: 'id = ?',
+        whereArgs: [requestId],
+        limit: 1,
+      );
+      if (requestRows.isNotEmpty) {
+        await _writeAudit(
+          txn,
+          actorUserId: directorUserId,
+          action: 'reject_request',
+          entityType: requestRows.first['entity_type'] as String,
+          entityId: requestRows.first['entity_id'] as String,
+          details: reason.trim(),
+          now: now,
+        );
+      }
     });
   }
 
