@@ -1233,6 +1233,19 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         if(decoded is Map)existingMetadata=Map<String,dynamic>.from(decoded);
       }catch(_){}
     }
+    var departmentRows=<Map<String,Object?>>[];
+    String? selectedDepartmentId;
+    if(table=='employees' && row==null){
+      try{
+        departmentRows=await _departments.departments(
+          actorId:widget.user.id,
+          actorUsername:widget.user.username,
+        );
+      }catch(error){
+        _msg('تعذر تحميل قائمة الأقسام: $error');
+        return;
+      }
+    }
     final fields = <String,TextEditingController>{
       for (final entry in labels.entries)
         entry.key: TextEditingController(text: row?[entry.key]?.toString() ?? existingMetadata[entry.key]?.toString() ?? (entry.key == 'status' ? (table == 'pending_requests' ? 'pending' : 'active') : '')),
@@ -1265,13 +1278,46 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                         onChanged:(value)=>e.value.text=value??'',
                         validator:(value)=>(value?.isEmpty??true)?'يرجى اختيار الجهاز':null,
                       )
-                    : TextFormField(
-                        controller:e.value,
-                        keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
-                        textInputAction:TextInputAction.next,
-                        decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
-                        validator:(v)=>(v?.trim().isEmpty??true)?'هذا الحقل مطلوب':null,
-                      ),
+                    : (table=='employees' && e.key=='department' && row==null)
+                        ? DropdownButtonFormField<String?>(
+                            value:selectedDepartmentId,
+                            isExpanded:true,
+                            decoration:InputDecoration(
+                              labelText:labels[e.key],
+                              border:const OutlineInputBorder(),
+                              helperText:'اختر القسم من السجل المعتمد؛ يمكن تركه دون قسم.',
+                            ),
+                            items:[
+                              const DropdownMenuItem<String?>(
+                                value:null,
+                                child:Text('بدون قسم'),
+                              ),
+                              ...departmentRows.map((department)=>DropdownMenuItem<String?>(
+                                value:department['id'].toString(),
+                                child:Text(
+                                  '${department['name']} • ${department['code']}',
+                                  overflow:TextOverflow.ellipsis,
+                                ),
+                              )),
+                            ],
+                            onChanged:(value){
+                              selectedDepartmentId=value;
+                              final selected=departmentRows.where((d)=>d['id']?.toString()==value).toList();
+                              e.value.text=selected.isEmpty?'':selected.first['name'].toString();
+                            },
+                          )
+                        : TextFormField(
+                            controller:e.value,
+                            readOnly:table=='employees' && e.key=='department' && row!=null,
+                            enabled:!(table=='employees' && e.key=='department' && row!=null),
+                            keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
+                            textInputAction:TextInputAction.next,
+                            decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
+                            validator:(v){
+                              if(table=='employees' && e.key=='department')return null;
+                              return (v?.trim().isEmpty??true)?'هذا الحقل مطلوب':null;
+                            },
+                          ),
               )).toList(),
             ),
           ),
@@ -1294,6 +1340,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
               }
             : <String,Object?>{
                 for(final e in fields.entries)e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
+                if(table=='employees' && row==null)'department_id':selectedDepartmentId,
                 'data_json':jsonEncode({'origin':'windows_local'}),
               };
         await _repo.save(table,id:row?['id']?.toString()??_uuid.v4(),actorId:widget.user.id,actorUsername:widget.user.username,values:values);
