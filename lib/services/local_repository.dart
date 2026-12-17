@@ -177,7 +177,12 @@ class LocalRepository {
           }
         } else {
           final rawDepartmentId = values['department_id']?.toString().trim();
-          if (rawDepartmentId != null && rawDepartmentId.isNotEmpty) {
+          final providedName = values['department']?.toString().trim() ?? '';
+          if (rawDepartmentId == null || rawDepartmentId.isEmpty) {
+            if (providedName.isNotEmpty) {
+              throw StateError('اختر القسم من القائمة المعتمدة حتى يُحفظ معرّف القسم الصحيح.');
+            }
+          } else {
             final departments = await txn.query(
               'departments',
               columns: ['name'],
@@ -189,7 +194,6 @@ class LocalRepository {
               throw StateError('القسم المحدد غير موجود أو غير نشط.');
             }
             final departmentName = departments.single['name']?.toString().trim() ?? '';
-            final providedName = values['department']?.toString().trim() ?? '';
             if (providedName.toLowerCase() != departmentName.toLowerCase()) {
               throw StateError('اسم القسم لا يطابق القسم المحدد.');
             }
