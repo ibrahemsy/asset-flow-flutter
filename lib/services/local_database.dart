@@ -321,9 +321,43 @@ class LocalDatabase {
 
     await db.insert('app_settings', {
       'key': 'database_schema_version',
-      'value': '1',
+      'value': '2',
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     });
+
+    // The current schema must also be complete on a brand-new installation.
+    await db.execute('''
+      CREATE TABLE local_records (
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY(entity_type, entity_id)
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_local_records_type_updated ON local_records(entity_type, updated_at)',
+    );
+    await db.execute('''
+      CREATE TABLE local_pending_operations (
+        id TEXT PRIMARY KEY,
+        requester_id TEXT NOT NULL REFERENCES users(id),
+        action_type TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK(status IN ('pending','approved','rejected')),
+        review_note TEXT,
+        reviewed_by TEXT REFERENCES users(id),
+        reviewed_at TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_local_pending_status_date ON local_pending_operations(status, created_at)',
+    );
   }
 
   Future<void> _migrate(
