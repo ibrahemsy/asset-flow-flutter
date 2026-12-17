@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -44,7 +45,7 @@ void main() {
     }
   });
 
-  test('version 11 upgrades departments, components, serial stock and employee references to v14',
+  test('version 11 upgrades schema and links only unambiguous legacy custody movements through v15',
       () async {
     final oldDatabase = await activeDatabase.database;
     final now = DateTime.now().toUtc().toIso8601String();
@@ -80,6 +81,35 @@ void main() {
         'data_json':'{}', 'created_at':now, 'updated_at':now,
       });
     }
+
+    // Legacy custody movement JSON stored names but not stable employee IDs.
+    await oldDatabase.insert('movements', {
+      'id': 'legacy-handover-unique',
+      'reference_number': 'HND-LEGACY-001',
+      'type': 'handover',
+      'device_id': 'legacy-device-1',
+      'date': now,
+      'data_json': jsonEncode({'employee': 'موظف قديم', 'accessories': 'شاحن'}),
+      'created_at': now,
+    });
+    await oldDatabase.insert('movements', {
+      'id': 'legacy-handover-ambiguous',
+      'reference_number': 'HND-LEGACY-002',
+      'type': 'handover',
+      'device_id': 'ambiguous-device-1',
+      'date': now,
+      'data_json': jsonEncode({'employee': 'أحمد'}),
+      'created_at': now,
+    });
+    await oldDatabase.insert('movements', {
+      'id': 'legacy-transfer-mixed',
+      'reference_number': 'TRF-LEGACY-001',
+      'type': 'transfer',
+      'device_id': 'legacy-device-1',
+      'date': now,
+      'data_json': jsonEncode({'from': 'أحمد', 'to': 'موظف قديم'}),
+      'created_at': now,
+    });
 
     // Recreate the schema shape immediately before migration 12. The old
     // database has department text only and no component history tables.
@@ -126,7 +156,7 @@ void main() {
     final upgraded = await activeDatabase.database;
 
     final version = await upgraded.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 14);
+    expect(version.single.values.single, 15);
 
     
     final assigned = (await upgraded.query('devices', where: "id = ?", whereArgs: ['legacy-device-1'])).single;
@@ -134,6 +164,31 @@ void main() {
     final ambiguous = (await upgraded.query('devices', where: "id = ?", whereArgs: ['ambiguous-device-1'])).single;
     expect(ambiguous['assigned_employee_id'], isNull);
 
+    final uniqueMovement = (await upgraded.query(
+      'movements',
+      where: 'id = ?',
+      whereArgs: ['legacy-handover-unique'],
+    )).single;
+    final uniqueDetails = jsonDecode(uniqueMovement['data_json'] as String) as Map<String, dynamic>;
+    expect(uniqueDetails['employee_id'], 'legacy-employee-1');
+    expect(uniqueDetails['accessories'], 'شاحن');
+
+    final ambiguousMovement = (await upgraded.query(
+      'movements',
+      where: 'id = ?',
+      whereArgs: ['legacy-handover-ambiguous'],
+    )).single;
+    final ambiguousDetails = jsonDecode(ambiguousMovement['data_json'] as String) as Map<String, dynamic>;
+    expect(ambiguousDetails.containsKey('employee_id'), isFalse);
+
+    final mixedTransfer = (await upgraded.query(
+      'movements',
+      where: 'id = ?',
+      whereArgs: ['legacy-transfer-mixed'],
+    )).single;
+    final transferDetails = jsonDecode(mixedTransfer['data_json'] as String) as Map<String, dynamic>;
+    expect(transferDetails.containsKey('from_employee_id'), isFalse);
+    expect(transferDetails['to_employee_id'], 'legacy-employee-1');
 
     final employee = (await upgraded.query(
       'employees',
@@ -176,7 +231,7 @@ void main() {
     );
   });
 
-  test('encrypted local database uses the current schema version 14', () async {
+  test('encrypted local database uses the current schema version 15', () async {
     activeDatabase = LocalDatabase.forTesting(
       databasePath,
       enableEncryption: true,
