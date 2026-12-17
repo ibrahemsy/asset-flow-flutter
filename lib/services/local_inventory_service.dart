@@ -74,6 +74,19 @@ class LocalInventoryService {
   Future<List<Map<String, Object?>>> devices({required String actorId, required String actorUsername}) =>
       _readRows(actorId: actorId, actorUsername: actorUsername, query: (txn) => txn.query('devices', orderBy: 'name COLLATE NOCASE'));
 
+  Future<List<Map<String, Object?>>> employees({
+    required String actorId,
+    required String actorUsername,
+  }) => _readRows(
+    actorId: actorId,
+    actorUsername: actorUsername,
+    query: (txn) => txn.query(
+      'employees',
+      where: "status = 'active'",
+      orderBy: 'full_name COLLATE NOCASE, employee_number COLLATE NOCASE',
+    ),
+  );
+
   Future<List<Map<String, Object?>>> balances({String? warehouseId, required String actorId, required String actorUsername}) =>
       _readRows(actorId: actorId, actorUsername: actorUsername, query: (txn) => txn.query(
         'stock_balances',
@@ -144,6 +157,7 @@ class LocalInventoryService {
     required String actorId,
     required String actorUsername,
     String? deviceId,
+    String? employeeId,
     String? employeeName,
     String reason = 'صرف قطع مرقمة تسلسلياً',
   }) => _moveSerials(
@@ -154,6 +168,7 @@ class LocalInventoryService {
     actorId: actorId,
     actorUsername: actorUsername,
     assignedDeviceId: deviceId,
+    assignedEmployeeId: employeeId,
     assignedEmployee: employeeName,
     reason: reason,
   );
@@ -208,6 +223,7 @@ class LocalInventoryService {
     required String actorId,
     required String actorUsername,
     String? assignedDeviceId,
+    String? assignedEmployeeId,
     String? assignedEmployee,
     required String reason,
     String? referenceNumber,
@@ -225,6 +241,44 @@ class LocalInventoryService {
     final now = DateTime.now().toUtc().toIso8601String();
     return db.transaction((txn) async {
       await _requireOperator(txn, actorId, actorUsername);
+      var resolvedEmployeeId = assignedEmployeeId?.trim();
+      var resolvedEmployeeName = assignedEmployee?.trim();
+      if (resolvedEmployeeId?.isEmpty == true) resolvedEmployeeId = null;
+      if (resolvedEmployeeName?.isEmpty == true) resolvedEmployeeName = null;
+      if (resolvedEmployeeId != null || resolvedEmployeeName != null) {
+        final employeeRows = resolvedEmployeeId != null
+            ? await txn.query(
+                'employees',
+                columns: ['id', 'full_name', 'status'],
+                where: 'id = ?',
+                whereArgs: [resolvedEmployeeId],
+                limit: 1,
+              )
+            : await txn.query(
+                'employees',
+                columns: ['id', 'full_name', 'status'],
+                where: 'full_name = ? COLLATE NOCASE',
+                whereArgs: [resolvedEmployeeName],
+                limit: 2,
+              );
+        if (employeeRows.isEmpty) {
+          throw StateError('الموظف المحدد غير موجود في دليل الموظفين.');
+        }
+        if (employeeRows.length > 1) {
+          throw StateError('يوجد أكثر من موظف بالاسم نفسه. اختر الموظف من القائمة حتى يُحفظ معرّفه الصحيح.');
+        }
+        final employee = employeeRows.single;
+        final actualName = employee['full_name']?.toString().trim() ?? '';
+        if (resolvedEmployeeName != null &&
+            resolvedEmployeeName.toLowerCase() != actualName.toLowerCase()) {
+          throw StateError('معرّف الموظف لا يطابق الاسم المحدد.');
+        }
+        if (employee['status']?.toString() != 'active') {
+          throw StateError('لا يمكن صرف قطع إلى موظف غير نشط.');
+        }
+        resolvedEmployeeId = employee['id']?.toString();
+        resolvedEmployeeName = actualName;
+      }
       final items = await txn.query(
         'stock_items',
         where: 'id = ? AND is_active = 1 AND track_serial = 1',
@@ -321,6 +375,7 @@ class LocalInventoryService {
             'status': 'available',
             'assigned_device_id': null,
             'assigned_employee': null,
+            'assigned_employee_id': null,
             'last_movement_number': number,
             'updated_at': now,
           }, where: 'item_id = ? AND serial_number = ?', whereArgs: [itemId, serial]);
@@ -329,7 +384,8 @@ class LocalInventoryService {
             'warehouse_id': null,
             'status': assignedDeviceId == null ? 'issued' : 'installed',
             'assigned_device_id': assignedDeviceId,
-            'assigned_employee': assignedEmployee?.trim(),
+            'assigned_employee': resolvedEmployeeName,
+            'assigned_employee_id': resolvedEmployeeId,
             'last_movement_number': number,
             'updated_at': now,
           }, where: 'item_id = ? AND serial_number = ?', whereArgs: [itemId, serial]);
@@ -348,7 +404,7 @@ class LocalInventoryService {
         'reason': reason.trim(),
         'actor_id': actorId,
         'actor_username': actorUsername,
-        'data_json': jsonEncode({'item_name': items.first['name'], 'serial_numbers': normalized, 'serial_operation': movementType}),
+        'data_json': jsonEncode({'item_name': items.first['name'], 'serial_numbers': normalized, 'serial_operation': movementType, if (resolvedEmployeeId != null) 'employee_id': resolvedEmployeeId, if (resolvedEmployeeName != null) 'employee': resolvedEmployeeName}),
         'created_at': now,
       });
       if (movementType == 'transfer') {
