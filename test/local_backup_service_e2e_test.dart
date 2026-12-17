@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:asset_flow_flutter/services/local_attachment_crypto.dart';
 import 'package:asset_flow_flutter/services/local_auth_service.dart';
 import 'package:asset_flow_flutter/services/local_backup_service.dart';
 import 'package:asset_flow_flutter/services/local_database.dart';
@@ -48,6 +49,7 @@ void main() {
     await dataDirectory.create(recursive: true);
     database = LocalDatabase.forTesting(
       p.join(dataDirectory.path, 'asset_flow.sqlite3'),
+      enableEncryption: true,
       keyStore: LocalDatabaseKeyStore(storage: _MemorySecureKeyValueStore()),
     );
     administrator = await LocalAuthService(database: database)
@@ -90,10 +92,16 @@ void main() {
     });
 
     final attachment = <int>[10, 20, 30, 40, 50, 60];
+    final databaseKey = await database.readEncryptionKey();
+    expect(databaseKey, isNotNull);
     final relativeAttachment = 'attachments/devices/device-before-backup/manual.bin';
     final attachmentFile = File(p.join(root.path, relativeAttachment));
     await attachmentFile.parent.create(recursive: true);
-    await attachmentFile.writeAsBytes(attachment, flush: true);
+    final encryptedAttachment = await LocalAttachmentCrypto.encrypt(
+      attachment,
+      databaseKey: databaseKey!,
+    );
+    await attachmentFile.writeAsBytes(encryptedAttachment, flush: true);
     await db.insert('attachments', {
       'id': 'attachment-before-backup',
       'entity_type': 'device',
@@ -124,7 +132,11 @@ void main() {
       'created_at': now,
       'updated_at': now,
     });
-    await attachmentFile.writeAsBytes([99, 98, 97], flush: true);
+    final changedAttachment = await LocalAttachmentCrypto.encrypt(
+      [99, 98, 97],
+      databaseKey: databaseKey,
+    );
+    await attachmentFile.writeAsBytes(changedAttachment, flush: true);
 
     await expectLater(
       backup.restoreDatabase(
@@ -160,7 +172,15 @@ void main() {
       ['device-before-backup'],
     );
     final restoredAttachment = File(p.join(root.path, relativeAttachment));
-    expect(await restoredAttachment.readAsBytes(), attachment);
+    final restoredStoredBytes = await restoredAttachment.readAsBytes();
+    expect(LocalAttachmentCrypto.isEncrypted(restoredStoredBytes), isTrue);
+    expect(
+      await LocalAttachmentCrypto.decrypt(
+        restoredStoredBytes,
+        databaseKey: (await database.readEncryptionKey())!,
+      ),
+      attachment,
+    );
     final attachmentRows = await restored.query(
       'attachments',
       where: 'id = ?',
