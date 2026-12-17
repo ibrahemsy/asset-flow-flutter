@@ -55,7 +55,7 @@ class LocalBackupService {
       await override();
       return;
     }
-    await _migrateAttachments();
+    await LocalAttachmentService(database: _database).migrateLegacyAttachments();
   }
 
   static Future<String?> _saveWithPicker({
@@ -93,7 +93,7 @@ class LocalBackupService {
   }) async {
     await _requireAdministrator(actorId: actorId, actorUsername: actorUsername);
     final db = await _database.database;
-    await LocalAttachmentService(database: _database).migrateLegacyAttachments();
+    await _migrateAttachments();
     // Snapshot only files referenced by the attachment index. Never include
     // orphaned plaintext recovery files or interrupted staging sidecars.
     final attachmentRows = await db.query(
