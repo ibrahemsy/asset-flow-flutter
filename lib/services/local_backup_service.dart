@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
@@ -67,7 +68,7 @@ class LocalBackupService {
       fileName: fileName,
       type: FileType.custom,
       allowedExtensions: ['afbackup'],
-      bytes: bytes,
+      bytes: Uint8List.fromList(bytes),
     );
   }
 
