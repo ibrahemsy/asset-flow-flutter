@@ -452,8 +452,22 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     String warehouseId = _warehouses.first['id'].toString();
     String toWarehouseId = _warehouses.length > 1 ? _warehouses[1]['id'].toString() : warehouseId;
     String? deviceId;
+    String? employeeId;
+    List<Map<String, Object?>> employees = [];
+    if (operation == 'issue') {
+      try {
+        employees = await _service.employees(
+          actorId: widget.user.id,
+          actorUsername: widget.user.username,
+        );
+      } catch (error) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تحميل دليل الموظفين: $error')),
+        );
+        return;
+      }
+    }
     final serials = TextEditingController();
-    final employee = TextEditingController();
     final reason = TextEditingController(text: operation == 'receipt' ? 'استلام قطع جديدة' : operation == 'issue' ? 'صرف قطع' : 'تحويل بين المستودعات');
     final formKey = GlobalKey<FormState>();
     final result = await showDialog<Map<String, String>>(
@@ -530,7 +544,25 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
                     onChanged: (value) => refresh(() => deviceId = value),
                   ),
                   const SizedBox(height: 10),
-                  TextField(controller: employee, decoration: const InputDecoration(labelText: 'اسم الموظف المستلم (اختياري)')),
+                  DropdownButtonFormField<String?>(
+                    value: employeeId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'الموظف المستلم (اختياري)'),
+                    items: [
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('صرف دون ربط بموظف'),
+                      ),
+                      ...employees.map((row) => DropdownMenuItem<String?>(
+                        value: row['id'].toString(),
+                        child: Text(
+                          '${row['full_name']} — ${row['employee_number']}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      )),
+                    ],
+                    onChanged: (value) => refresh(() => employeeId = value),
+                  ),
                 ],
                 const SizedBox(height: 10),
                 TextFormField(controller: reason, decoration: const InputDecoration(labelText: 'سبب الحركة'), validator: (v) => v == null || v.trim().isEmpty ? 'سبب الحركة مطلوب' : null),
@@ -547,7 +579,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
               'warehouse': warehouseId,
               'toWarehouse': toWarehouseId,
               'serials': serials.text,
-              'employee': employee.text,
+              'employeeId': employeeId ?? '',
               'device': deviceId ?? '',
               'reason': reason.text,
             });
@@ -556,10 +588,8 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
       )),
     );
     final serialText = serials.text;
-    final employeeName = employee.text.trim();
     final reasonText = reason.text.trim();
     serials.dispose();
-    employee.dispose();
     reason.dispose();
     if (result == null) return;
     final serialNumbers = serialText.split(RegExp(r'[\r\n,;]+')).map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
@@ -574,7 +604,8 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
         await _service.issueSerials(
           itemId: result['item']!, warehouseId: result['warehouse']!,
           serialNumbers: serialNumbers, actorId: widget.user.id,
-          actorUsername: widget.user.username, employeeName: employeeName.isEmpty ? null : employeeName,
+          actorUsername: widget.user.username,
+          employeeId: result['employeeId']!.isEmpty ? null : result['employeeId'],
           deviceId: result['device']!.isEmpty ? null : result['device'],
           reason: reasonText,
         );
