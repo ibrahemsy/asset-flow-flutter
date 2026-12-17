@@ -453,6 +453,18 @@ class LocalDatabase {
   /// employee name identifies exactly one row in the authoritative directory.
   /// Ambiguous names intentionally remain unlinked rather than being guessed.
   Future<void> _upgradeMovementEmployeeReferences(Database db) async {
+    final employeeRows = await db.query(
+      'employees',
+      columns: ['id', 'full_name'],
+    );
+    final employeeIdsByName = <String, List<String>>{};
+    for (final employee in employeeRows) {
+      final name = employee['full_name']?.toString().trim() ?? '';
+      final id = employee['id']?.toString() ?? '';
+      if (name.isEmpty || id.isEmpty) continue;
+      employeeIdsByName.putIfAbsent(name.toLowerCase(), () => <String>[]).add(id);
+    }
+
     final rows = await db.query(
       'movements',
       columns: ['id', 'type', 'data_json'],
@@ -482,15 +494,9 @@ class LocalDatabase {
         final name = details[pair.$1]?.toString().trim() ?? '';
         final existingId = details[pair.$2]?.toString().trim() ?? '';
         if (name.isEmpty || existingId.isNotEmpty) continue;
-        final matches = await db.query(
-          'employees',
-          columns: ['id'],
-          where: 'full_name = ? COLLATE NOCASE',
-          whereArgs: [name],
-          limit: 2,
-        );
-        if (matches.length == 1) {
-          details[pair.$2] = matches.single['id'];
+        final matches = employeeIdsByName[name.toLowerCase()];
+        if (matches?.length == 1) {
+          details[pair.$2] = matches!.single;
           changed = true;
         }
       }
