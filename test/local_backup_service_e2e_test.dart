@@ -34,6 +34,7 @@ void main() {
 
   late Directory root;
   late LocalDatabase database;
+  late _MemorySecureKeyValueStore secureStore;
   late LocalUser administrator;
   late LocalBackupService backup;
   List<int>? backupBytes;
@@ -47,10 +48,11 @@ void main() {
     root = await Directory.systemTemp.createTemp('asset_flow_backup_e2e_');
     final dataDirectory = Directory(p.join(root.path, 'data'));
     await dataDirectory.create(recursive: true);
+    secureStore = _MemorySecureKeyValueStore();
     database = LocalDatabase.forTesting(
       p.join(dataDirectory.path, 'asset_flow.sqlite3'),
       enableEncryption: true,
-      keyStore: LocalDatabaseKeyStore(storage: _MemorySecureKeyValueStore()),
+      keyStore: LocalDatabaseKeyStore(storage: secureStore),
     );
     administrator = await LocalAuthService(database: database)
         .createFirstAdministrator(
@@ -156,6 +158,14 @@ void main() {
       hasLength(1),
     );
 
+    // Simulate restoring this portable backup on a machine whose secure
+    // store currently has a different database key. The imported key must be
+    // staged and promoted only after the restored database is opened.
+    await secureStore.write(
+      LocalDatabaseKeyStore.activeKeyName,
+      List.filled(32, 'ee').join(),
+    );
+
     expect(
       await backup.restoreDatabase(
         password: backupPassword,
@@ -166,6 +176,8 @@ void main() {
     );
 
     final restored = await database.database;
+    expect(await database.readEncryptionKey(), databaseKey);
+    expect(await secureStore.read(LocalDatabaseKeyStore.pendingKeyName), isNull);
     final restoredDevices = await restored.query('devices', orderBy: 'id');
     expect(
       restoredDevices.map((row) => row['id']).toList(),
