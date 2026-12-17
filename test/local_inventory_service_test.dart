@@ -312,23 +312,37 @@ void main() {
     expect((await inventory.balances(warehouseId: 'main', actorId: director.id, actorUsername: director.username)).single['quantity'], 1);
     expect((await inventory.balances(warehouseId: 'repair', actorId: director.id, actorUsername: director.username)).single['quantity'], 1);
 
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('employees', {
+      'id': 'inventory-employee-1',
+      'employee_number': 'INV-EMP-001',
+      'full_name': 'موظف الاختبار',
+      'status': 'active',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
     await inventory.issueSerials(
       itemId: 'serial-ssd',
       warehouseId: 'repair',
       serialNumbers: ['SSD-A-002'],
       actorId: director.id,
       actorUsername: director.username,
-      employeeName: 'موظف الاختبار',
+      employeeId: 'inventory-employee-1',
     );
     final issued = await inventory.serials(itemId: 'serial-ssd', status: 'issued', actorId: director.id, actorUsername: director.username);
     expect(issued.single['serial_number'], 'SSD-A-002');
     expect(issued.single['assigned_employee'], 'موظف الاختبار');
+    expect(issued.single['assigned_employee_id'], 'inventory-employee-1');
     expect((await inventory.balances(warehouseId: 'repair', actorId: director.id, actorUsername: director.username)).single['quantity'], 0);
 
-    final db = await database.database;
     final movements = await db.query('stock_movements', where: 'item_id = ?', whereArgs: ['serial-ssd']);
     expect(movements, hasLength(4)); // receipt, transfer out/in, issue
     expect(jsonDecode(movements.first['data_json'] as String), contains('serial_numbers'));
+    final issueMovement = movements.singleWhere((row) => row['movement_type'] == 'issue');
+    final issueDetails = jsonDecode(issueMovement['data_json'] as String) as Map<String, dynamic>;
+    expect(issueDetails['employee_id'], 'inventory-employee-1');
 
     await inventory.returnSerials(
       itemId: 'serial-ssd',
@@ -343,7 +357,89 @@ void main() {
     final returnedUnit = returned.singleWhere((row) => row['serial_number'] == 'SSD-A-002');
     expect(returnedUnit['warehouse_id'], 'main');
     expect(returnedUnit['assigned_employee'], isNull);
+    expect(returnedUnit['assigned_employee_id'], isNull);
     expect((await inventory.balances(warehouseId: 'main', actorId: director.id, actorUsername: director.username)).single['quantity'], 2);
+  });
+
+  test('serial issues reject ambiguous employee names and persist the selected employee ID', () async {
+    await inventory.saveItem(
+      id: 'serial-employee-identity',
+      code: 'SERIAL-EMPLOYEE-ID',
+      name: 'قطعة صرف مرتبطة بموظف',
+      category: 'قطع حاسوب',
+      unit: 'قطعة',
+      trackSerial: true,
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    await inventory.receiveSerials(
+      itemId: 'serial-employee-identity',
+      warehouseId: 'main',
+      serialNumbers: ['SERIAL-EMP-001'],
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    for (final employee in [
+      {'id': 'serial-employee-a', 'employee_number': 'SERIAL-EMP-A'},
+      {'id': 'serial-employee-b', 'employee_number': 'SERIAL-EMP-B'},
+    ]) {
+      await db.insert('employees', {
+        ...employee,
+        'full_name': 'أحمد',
+        'status': 'active',
+        'data_json': '{}',
+        'created_at': now,
+        'updated_at': now,
+      });
+    }
+
+    await expectLater(
+      inventory.issueSerials(
+        itemId: 'serial-employee-identity',
+        warehouseId: 'main',
+        serialNumbers: ['SERIAL-EMP-001'],
+        actorId: director.id,
+        actorUsername: director.username,
+        employeeName: 'أحمد',
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(
+      (await inventory.serials(
+        itemId: 'serial-employee-identity',
+        status: 'available',
+        actorId: director.id,
+        actorUsername: director.username,
+      )).single['serial_number'],
+      'SERIAL-EMP-001',
+    );
+    expect(
+      (await inventory.balances(
+        warehouseId: 'main',
+        actorId: director.id,
+        actorUsername: director.username,
+      )).single['quantity'],
+      1,
+    );
+
+    await inventory.issueSerials(
+      itemId: 'serial-employee-identity',
+      warehouseId: 'main',
+      serialNumbers: ['SERIAL-EMP-001'],
+      actorId: director.id,
+      actorUsername: director.username,
+      employeeId: 'serial-employee-b',
+    );
+    final issued = (await inventory.serials(
+      itemId: 'serial-employee-identity',
+      status: 'issued',
+      actorId: director.id,
+      actorUsername: director.username,
+    )).single;
+    expect(issued['assigned_employee_id'], 'serial-employee-b');
+    expect(issued['assigned_employee'], 'أحمد');
   });
 
   test('serial tracking rejects duplicates, unknown serials and generic quantity movements', () async {
