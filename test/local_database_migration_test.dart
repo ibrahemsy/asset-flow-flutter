@@ -364,8 +364,51 @@ void main() {
     });
 
     // Recreate the v15 table shape without the v16 foreign-key column.
+    // Rebuild instead of DROP COLUMN because SQLite does not allow dropping a
+    // column that participates in a foreign-key constraint.
     await oldDatabase.execute('DROP INDEX IF EXISTS stock_item_serials_employee_idx');
-    await oldDatabase.execute('ALTER TABLE stock_item_serials DROP COLUMN assigned_employee_id');
+    await oldDatabase.execute(
+      'ALTER TABLE stock_item_serials RENAME TO stock_item_serials_v16_test_backup',
+    );
+    await oldDatabase.execute('''
+      CREATE TABLE stock_item_serials (
+        id TEXT PRIMARY KEY,
+        item_id TEXT NOT NULL,
+        serial_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        warehouse_id TEXT,
+        status TEXT NOT NULL DEFAULT 'available'
+          CHECK (status IN ('available','issued','installed','maintenance','damaged','retired')),
+        assigned_device_id TEXT,
+        assigned_employee TEXT,
+        last_movement_number TEXT,
+        notes TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(item_id) REFERENCES stock_items(id) ON DELETE RESTRICT,
+        FOREIGN KEY(warehouse_id) REFERENCES warehouses(id) ON DELETE RESTRICT,
+        FOREIGN KEY(assigned_device_id) REFERENCES devices(id) ON DELETE RESTRICT
+      )
+    ''');
+    await oldDatabase.execute('''
+      INSERT INTO stock_item_serials (
+        id, item_id, serial_number, warehouse_id, status, assigned_device_id,
+        assigned_employee, last_movement_number, notes, created_at, updated_at
+      )
+      SELECT
+        id, item_id, serial_number, warehouse_id, status, assigned_device_id,
+        assigned_employee, last_movement_number, notes, created_at, updated_at
+      FROM stock_item_serials_v16_test_backup
+    ''');
+    await oldDatabase.execute('DROP TABLE stock_item_serials_v16_test_backup');
+    await oldDatabase.execute(
+      'CREATE INDEX stock_item_serials_item_status_idx ON stock_item_serials(item_id, status)',
+    );
+    await oldDatabase.execute(
+      'CREATE INDEX stock_item_serials_warehouse_idx ON stock_item_serials(warehouse_id, status)',
+    );
+    await oldDatabase.execute(
+      'CREATE INDEX stock_item_serials_device_idx ON stock_item_serials(assigned_device_id)',
+    );
     await oldDatabase.execute('PRAGMA user_version = 15');
     await activeDatabase.close();
     activeDatabase = LocalDatabase.forTesting(databasePath);
