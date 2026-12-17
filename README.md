@@ -28,7 +28,7 @@
 |---|---|---|
 | [PR #18](https://github.com/ibrahemsy/asset-flow-flutter/pull/18) | تكامل قاعدة البيانات المحلية، التشفير، النسخ والاستعادة، وخيارات إعادة التهيئة | Draft؛ لم يُدمج |
 | [PR #19](https://github.com/ibrahemsy/asset-flow-flutter/pull/19) | اختبارات E2E للنسخ والاستعادة المشفرة والمرفقات ومفتاح قاعدة البيانات | تشغيل Windows CI #1642 و#1643 نجح |
-| [PR #20](https://github.com/ibrahemsy/asset-flow-flutter/pull/20) | إصلاح هوية الموظف، وترحيل SQLite v16، وربط القطع التسلسلية بالموظف | Draft؛ CI الأحدث #1701 قيد التنفيذ |
+| [PR #20](https://github.com/ibrahemsy/asset-flow-flutter/pull/20) | إصلاح هوية الموظف، وترحيل SQLite v16، وربط القطع التسلسلية بالموظف | Draft؛ CI الأحدث #1704 قيد الانتظار |
 
 ### تشغيلات Windows CI المؤكدة لـ PR #19
 
@@ -46,7 +46,7 @@
 - حماية حذف الموظف عند وجود أجهزة أو ملحقات أو قطع تسلسلية مسندة إليه.
 - اختبار ترقية قواعد البيانات v11 وv14 وv15 إلى v16.
 
-رأس PR #20 الحالي: `f2002d230773ec12b37f7b91bf8a7783040cd2b0`. تشغيل CI #1701 هو التحقق الجاري لهذا الرأس: [افتح GitHub Actions](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50184597735).
+رأس PR #20 الحالي: `716baf02a1c66ecc9ba2b1f966602fc2e349f03f`. تشغيل CI #1704 هو التحقق الجاري لهذا الرأس بعد تعديل محفزات CI لتجنب إلغاء حدثي push وpull_request لبعضهما: [افتح GitHub Actions](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50184810759).
 
 ## القبول المتبقي قبل اعتماد الإصدار
 
