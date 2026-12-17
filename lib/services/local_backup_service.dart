@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
@@ -18,12 +19,70 @@ import 'local_attachment_crypto.dart';
 import 'local_attachment_service.dart';
 import 'local_backup_archive_validator.dart';
 
+typedef BackupSupportDirectoryProvider = Future<Directory> Function();
+typedef BackupSaveFile = Future<String?> Function({
+  required String fileName,
+  required List<int> bytes,
+});
+typedef BackupPickFile = Future<List<int>?> Function();
+typedef BackupAttachmentMigration = Future<void> Function();
+
 /// Portable ZIP snapshot containing SQLite and all locally stored attachments.
+/// File-system and picker boundaries are injectable so export/restore can be
+/// exercised end-to-end without opening native Windows dialogs in tests.
 class LocalBackupService {
-  LocalBackupService({LocalDatabase? database})
-      : _database = database ?? LocalDatabase.instance;
+  LocalBackupService({
+    LocalDatabase? database,
+    BackupSupportDirectoryProvider? supportDirectoryProvider,
+    BackupSaveFile? saveFile,
+    BackupPickFile? pickFile,
+    BackupAttachmentMigration? migrateAttachments,
+  })  : _database = database ?? LocalDatabase.instance,
+        _supportDirectoryProvider =
+            supportDirectoryProvider ?? getApplicationSupportDirectory,
+        _saveFile = saveFile ?? _saveWithPicker,
+        _pickFile = pickFile ?? _pickWithPicker,
+        _migrateAttachmentsOverride = migrateAttachments;
 
   final LocalDatabase _database;
+  final BackupSupportDirectoryProvider _supportDirectoryProvider;
+  final BackupSaveFile _saveFile;
+  final BackupPickFile _pickFile;
+  final BackupAttachmentMigration? _migrateAttachmentsOverride;
+
+  Future<void> _migrateAttachments() async {
+    final override = _migrateAttachmentsOverride;
+    if (override != null) {
+      await override();
+      return;
+    }
+    await LocalAttachmentService(database: _database).migrateLegacyAttachments();
+  }
+
+  static Future<String?> _saveWithPicker({
+    required String fileName,
+    required List<int> bytes,
+  }) {
+    return FilePicker.saveFile(
+      dialogTitle: 'حفظ النسخة الاحتياطية المشفرة',
+      fileName: fileName,
+      type: FileType.custom,
+      allowedExtensions: ['afbackup'],
+      bytes: Uint8List.fromList(bytes),
+    );
+  }
+
+  static Future<List<int>?> _pickWithPicker() async {
+    final selection = await FilePicker.pickFiles(
+      dialogTitle: 'اختيار نسخة Asset Flow للاستعادة',
+      type: FileType.custom,
+      allowedExtensions: ['afbackup', 'zip'],
+      allowMultiple: false,
+      withData: true,
+    );
+    if (selection == null) return null;
+    return selection.files.single.bytes;
+  }
   static const _databaseEntry = 'database/asset_flow.sqlite3';
   static const _databaseKeyEntry = 'security/database-key.hex';
   static const _maximumExpandedBytes = 1024 * 1024 * 1024;
@@ -35,7 +94,7 @@ class LocalBackupService {
   }) async {
     await _requireAdministrator(actorId: actorId, actorUsername: actorUsername);
     final db = await _database.database;
-    await LocalAttachmentService(database: _database).migrateLegacyAttachments();
+    await _migrateAttachments();
     // Snapshot only files referenced by the attachment index. Never include
     // orphaned plaintext recovery files or interrupted staging sidecars.
     final attachmentRows = await db.query(
@@ -50,7 +109,7 @@ class LocalBackupService {
     }
     await _database.close();
 
-    final root = await getApplicationSupportDirectory();
+    final root = await _supportDirectoryProvider();
     final databaseFile = File(p.join(root.path, 'data', 'asset_flow.sqlite3'));
     final archive = Archive();
     final databaseBytes = await databaseFile.readAsBytes();
@@ -100,11 +159,8 @@ class LocalBackupService {
     final zipped = ZipEncoder().encode(archive);
     if (zipped == null) throw StateError('تعذر إنشاء ملف النسخة الاحتياطية.');
     final encrypted = await LocalBackupCrypto.encrypt(zipped, password: password);
-    return FilePicker.saveFile(
-      dialogTitle: 'حفظ النسخة الاحتياطية المشفرة',
+    return _saveFile(
       fileName: 'asset_flow_backup.afbackup',
-      type: FileType.custom,
-      allowedExtensions: ['afbackup'],
       bytes: encrypted,
     );
   }
@@ -142,16 +198,8 @@ class LocalBackupService {
       databaseFactory = sqflite.databaseFactory;
     }
 
-    final selection = await FilePicker.pickFiles(
-      dialogTitle: 'اختيار نسخة Asset Flow للاستعادة',
-      type: FileType.custom,
-      allowedExtensions: ['afbackup', 'zip'],
-      allowMultiple: false,
-      withData: true,
-    );
-    if (selection == null) return false;
-    final bytes = selection.files.single.bytes;
-    if (bytes == null) throw StateError('تعذر قراءة ملف النسخة الاحتياطية.');
+    final bytes = await _pickFile();
+    if (bytes == null) return false;
 
     final backupEnvelopeEncrypted = LocalBackupCrypto.isEncrypted(bytes);
     if (bytes.length > LocalBackupArchiveValidator.maximumArchiveBytes + 128) {
@@ -164,7 +212,7 @@ class LocalBackupService {
     // before the archive package allocates the expanded payloads in memory.
     LocalBackupArchiveValidator.validate(archiveBytes);
     final decoded = ZipDecoder().decodeBytes(archiveBytes);
-    final root = await getApplicationSupportDirectory();
+    final root = await _supportDirectoryProvider();
     final dataDirectory = Directory(p.join(root.path, 'data'));
     await dataDirectory.create(recursive: true);
     final staging = Directory(p.join(dataDirectory.path, 'restore_staging'));
