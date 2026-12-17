@@ -14,7 +14,7 @@ import 'local_database_key_store.dart';
 /// Local SQLite database for the Windows desktop edition.
 /// No network connection or hosted backend is required by this service.
 class LocalDatabase {
-  static const int _schemaVersion = 15;
+  static const int _schemaVersion = 16;
   LocalDatabase._()
       : _databasePathOverride = null,
         _encryptionEnabled = Platform.isWindows,
@@ -327,6 +327,8 @@ class LocalDatabase {
     await _createAccessorySchema(db);
     await _createDeviceComponentTables(db);
     await _upgradeEmployeeReferences(db);
+    await _upgradeMovementEmployeeReferences(db);
+    await _upgradeStockSerialEmployeeReferences(db);
     await db.execute('PRAGMA user_version = $_schemaVersion');
   }
 
@@ -400,6 +402,7 @@ class LocalDatabase {
     if (oldVersion < 13) await _createSerialTrackingSchema(db);
     if (oldVersion < 14) await _upgradeEmployeeReferences(db);
     if (oldVersion < 15) await _upgradeMovementEmployeeReferences(db);
+    if (oldVersion < 16) await _upgradeStockSerialEmployeeReferences(db);
     await db.execute('PRAGMA user_version = $newVersion');
   }
 
@@ -834,6 +837,7 @@ class LocalDatabase {
           CHECK (status IN ('available','issued','installed','maintenance','damaged','retired')),
         assigned_device_id TEXT,
         assigned_employee TEXT,
+        assigned_employee_id TEXT REFERENCES employees(id) ON DELETE SET NULL,
         last_movement_number TEXT,
         notes TEXT,
         created_at TEXT NOT NULL,
@@ -846,6 +850,56 @@ class LocalDatabase {
     await db.execute('CREATE INDEX stock_item_serials_item_status_idx ON stock_item_serials(item_id, status)');
     await db.execute('CREATE INDEX stock_item_serials_warehouse_idx ON stock_item_serials(warehouse_id, status)');
     await db.execute('CREATE INDEX stock_item_serials_device_idx ON stock_item_serials(assigned_device_id)');
+    await db.execute('CREATE INDEX stock_item_serials_employee_idx ON stock_item_serials(assigned_employee_id)');
+  }
+
+  /// Add a stable employee foreign key to issued serial-tracked stock units.
+  /// Existing name-only assignments are linked only when the employee name is
+  /// unique; duplicate-name records remain unlinked instead of being guessed.
+  Future<void> _upgradeStockSerialEmployeeReferences(Database db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(stock_item_serials)');
+    if (!columns.any((row) => row['name'] == 'assigned_employee_id')) {
+      await db.execute(
+        'ALTER TABLE stock_item_serials ADD COLUMN assigned_employee_id '
+        'TEXT REFERENCES employees(id) ON DELETE SET NULL',
+      );
+    }
+
+    final employeeRows = await db.query(
+      'employees',
+      columns: ['id', 'full_name'],
+    );
+    final employeeIdsByName = <String, List<String>>{};
+    for (final employee in employeeRows) {
+      final name = employee['full_name']?.toString().trim() ?? '';
+      final id = employee['id']?.toString() ?? '';
+      if (name.isEmpty || id.isEmpty) continue;
+      employeeIdsByName.putIfAbsent(name.toLowerCase(), () => <String>[]).add(id);
+    }
+
+    final serials = await db.query(
+      'stock_item_serials',
+      columns: ['id', 'assigned_employee', 'assigned_employee_id'],
+    );
+    for (final serial in serials) {
+      final name = serial['assigned_employee']?.toString().trim() ?? '';
+      if (name.isEmpty || serial['assigned_employee_id']?.toString().isNotEmpty == true) {
+        continue;
+      }
+      final matches = employeeIdsByName[name.toLowerCase()];
+      if (matches?.length == 1) {
+        await db.update(
+          'stock_item_serials',
+          {'assigned_employee_id': matches!.single},
+          where: 'id = ?',
+          whereArgs: [serial['id']],
+        );
+      }
+    }
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS stock_item_serials_employee_idx '
+      'ON stock_item_serials(assigned_employee_id)',
+    );
   }
 
   Future<void> _createCustodySchema(Database db) async {
