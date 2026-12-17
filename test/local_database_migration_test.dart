@@ -222,7 +222,7 @@ void main() {
     );
     expect(
       indexes.map((row) => row['name'].toString()),
-      containsAll(['employee_department_history_idx', 'stock_item_serials_item_status_idx']),
+      containsAll(['employee_department_history_idx', 'stock_item_serials_item_status_idx', 'stock_item_serials_employee_idx']),
     );
     expect(await upgraded.rawQuery('PRAGMA foreign_key_check'), isEmpty);
     expect(
