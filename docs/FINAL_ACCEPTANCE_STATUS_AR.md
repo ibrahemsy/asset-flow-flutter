@@ -122,3 +122,7 @@
 - اكتمل التشغيل #1642 بنجاح على commit `e2fb90e1989325bbb3ff726222d7127f28a0385d`: التحليل والاختبارات، اختبار قاعدة SQLite المشفرة والمرفقات المشفرة، بناء Windows Release، ZIP، مثبت Inno Setup، ورفع artifact.
 - Artifact `asset-flow-windows-desktop-x64`، ID `17176510950`، الحجم 24,508,414 bytes، SHA-256: `0993e0f5624a604e576818fb410ce4afad2854d62e4898c2de1e8dcd227a48c2`.
 - اختبار ترقية مفتاح النسخة الاحتياطية إلى مخزن المفاتيح المحلي أضيف في commit لاحق `f547976ae69e3826703e2019da163ca4c8321937`؛ نتيجة CI لذلك commit لا تزال مطلوبة ولا تُستنتج من نجاح #1642.
+
+- اكتمل Windows CI #1643 بنجاح على commit `f547976ae69e3826703e2019da163ca4c8321937`، بما في ذلك اختبار استيراد مفتاح النسخة الاحتياطية والتحقق من ترقيته إلى المفتاح النشط، مع نجاح التحليل والاختبارات وبناء Windows Release وZIP ومثبت Inno Setup.
+- Artifact `asset-flow-windows-desktop-x64`، ID `17176257508`، الحجم 24,507,264 bytes، SHA-256: `3a57015b3b043c9cdb6cce1f21877314d85967d7b38113229f549b6af8080d44`.
+- [تشغيل CI #1643 وتنزيل الحزمة](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50181512209).
