@@ -21,6 +21,45 @@ import 'local_network_map_screen.dart';
 import 'local_asset_components_screen.dart';
 import 'local_inventory_screen.dart';
 
+/// Return only devices whose stable foreign key points to this employee.
+/// Display names are deliberately not used as an identity fallback because
+/// legacy records can contain duplicate employee names.
+List<Map<String, Object?>> employeeAssignedDevicesForId(
+  Iterable<Map<String, Object?>> devices,
+  String employeeId,
+) {
+  final id = employeeId.trim();
+  if (id.isEmpty) return <Map<String, Object?>>[];
+  return devices
+      .where((device) => device['assigned_employee_id']?.toString() == id)
+      .toList();
+}
+
+/// Match custody movements using employee foreign keys stored in data_json.
+/// Historical name-only events remain unlinked rather than being attributed
+/// to the wrong person when two employees share a name.
+List<Map<String, Object?>> employeeCustodyMovementsForId(
+  Iterable<Map<String, Object?>> movements,
+  String employeeId,
+) {
+  final id = employeeId.trim();
+  if (id.isEmpty) return <Map<String, Object?>>[];
+  return movements.where((movement) {
+    try {
+      final decoded = jsonDecode(movement['data_json']?.toString() ?? '{}');
+      if (decoded is! Map) return false;
+      final details = Map<String, dynamic>.from(decoded);
+      return <String>[
+        'employee_id',
+        'from_employee_id',
+        'to_employee_id',
+      ].any((key) => details[key]?.toString() == id);
+    } catch (_) {
+      return false;
+    }
+  }).toList();
+}
+
 List<({String title, IconData icon})> localWorkspaceTabsForRole(String role) {
   final isDirector = role == 'director';
   final canWrite = isDirector || role == 'technician';
@@ -1052,20 +1091,10 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
 
   Future<void> _showEmployeeDetails(Map<String,Object?> employee) async {
     final fullName=employee['full_name']?.toString()??'';
-    final departmentMovements=await _departments.employeeHistory(employee['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);
-    final assigned=_devices.where((device)=>
-      device['assigned_employee']?.toString().trim()==fullName.trim()).toList();
-    final employeeMovements=_moves.where((movement) {
-      try {
-        final decoded=jsonDecode(movement['data_json']?.toString()??'{}');
-        if(decoded is! Map) return false;
-        final data=Map<String,dynamic>.from(decoded);
-        return [data['employee'],data['from'],data['to']]
-          .any((name)=>name?.toString().trim()==fullName.trim());
-      } catch (_) {
-        return false;
-      }
-    }).toList();
+    final employeeId=employee['id']?.toString()??'';
+    final departmentMovements=await _departments.employeeHistory(employeeId,actorId:widget.user.id,actorUsername:widget.user.username);
+    final assigned=employeeAssignedDevicesForId(_devices,employeeId);
+    final employeeMovements=employeeCustodyMovementsForId(_moves,employeeId);
     const movementLabels=<String,String>{
       'handover':'تسليم عهدة',
       'return':'إرجاع عهدة',
@@ -1128,6 +1157,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             ),
           const Divider(),
           Text('الأجهزة المسجلة بعهدته (${assigned.length})',style:Theme.of(context).textTheme.titleMedium),
+          const Padding(padding:EdgeInsets.symmetric(horizontal:12,vertical:4),child:Text('يُعرض فقط ما يرتبط بمعرّف الموظف؛ السجلات التاريخية غير المعرّفة لا تُنسب بالاسم منعاً لخلط عهدة موظفين متشابهَي الاسم.')),
           if(assigned.isEmpty) const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد أجهزة مسجلة بعهدة هذا الموظف.')),
           for(final device in assigned)
             ListTile(
@@ -1138,6 +1168,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             ),
           const Divider(),
           Text('سجل حركات العهدة (${employeeMovements.length})',style:Theme.of(context).textTheme.titleMedium),
+          const Padding(padding:EdgeInsets.symmetric(horizontal:12,vertical:4),child:Text('تُعرض الحركات التي تحتوي معرّف الموظف الثابت؛ الحركات القديمة التي تحمل الاسم فقط قد لا تظهر هنا.')),
           if(employeeMovements.isEmpty)
             const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد حركات عهدة مسجلة لهذا الموظف.')),
           for(final movement in employeeMovements)
