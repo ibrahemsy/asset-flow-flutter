@@ -405,11 +405,14 @@ class LocalDatabase {
       await db.execute(
         'CREATE INDEX idx_local_pending_status_date ON local_pending_operations(status, created_at)',
       );
-      await db.insert('app_settings', {
-        'key': 'database_schema_version',
-        'value': '2',
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      });
+      await db.update(
+        'app_settings',
+        {
+          'value': '2',
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        },
+        where: "key = 'database_schema_version'",
+      );
     }
   }
 
