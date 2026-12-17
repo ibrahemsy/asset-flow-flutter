@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -13,6 +14,7 @@ import 'local_database_key_store.dart';
 /// Local SQLite database for the Windows desktop edition.
 /// No network connection or hosted backend is required by this service.
 class LocalDatabase {
+  static const int _schemaVersion = 15;
   LocalDatabase._()
       : _databasePathOverride = null,
         _encryptionEnabled = Platform.isWindows,
@@ -90,7 +92,7 @@ class LocalDatabase {
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
-        schemaVersion: 14,
+        schemaVersion: _schemaVersion,
       );
       return coordinator.open(filePath);
     }
@@ -98,7 +100,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       filePath,
       options: OpenDatabaseOptions(
-        version: 14,
+        version: _schemaVersion,
         onConfigure: configure,
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
@@ -325,7 +327,7 @@ class LocalDatabase {
     await _createAccessorySchema(db);
     await _createDeviceComponentTables(db);
     await _upgradeEmployeeReferences(db);
-    await db.execute('PRAGMA user_version = 14');
+    await db.execute('PRAGMA user_version = $_schemaVersion');
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -397,6 +399,7 @@ class LocalDatabase {
     if (oldVersion < 12) await _upgradeComponentsAndDepartments(db);
     if (oldVersion < 13) await _createSerialTrackingSchema(db);
     if (oldVersion < 14) await _upgradeEmployeeReferences(db);
+    if (oldVersion < 15) await _upgradeMovementEmployeeReferences(db);
     await db.execute('PRAGMA user_version = $newVersion');
   }
 
@@ -444,6 +447,62 @@ class LocalDatabase {
     await db.execute('CREATE INDEX IF NOT EXISTS accessories_assigned_employee_id_idx ON asset_accessories(assigned_employee_id)');
     await db.execute('CREATE INDEX IF NOT EXISTS custody_employee_from_id_idx ON custody_documents(employee_from_id)');
     await db.execute('CREATE INDEX IF NOT EXISTS custody_employee_to_id_idx ON custody_documents(employee_to_id)');
+  }
+
+  /// Link historical custody movement details only when the displayed
+  /// employee name identifies exactly one row in the authoritative directory.
+  /// Ambiguous names intentionally remain unlinked rather than being guessed.
+  Future<void> _upgradeMovementEmployeeReferences(Database db) async {
+    final rows = await db.query(
+      'movements',
+      columns: ['id', 'type', 'data_json'],
+    );
+    for (final row in rows) {
+      final raw = row['data_json']?.toString() ?? '{}';
+      dynamic decoded;
+      try {
+        decoded = jsonDecode(raw);
+      } catch (_) {
+        continue;
+      }
+      if (decoded is! Map) continue;
+      final details = Map<String, dynamic>.from(decoded);
+      final type = row['type']?.toString();
+      final identityPairs = switch (type) {
+        'handover' || 'return' || 'replacement_return' || 'replacement_handover' =>
+          const <(String, String)>[('employee', 'employee_id')],
+        'transfer' => const <(String, String)>[
+            ('from', 'from_employee_id'),
+            ('to', 'to_employee_id'),
+          ],
+        _ => const <(String, String)>[],
+      };
+      var changed = false;
+      for (final pair in identityPairs) {
+        final name = details[pair.$1]?.toString().trim() ?? '';
+        final existingId = details[pair.$2]?.toString().trim() ?? '';
+        if (name.isEmpty || existingId.isNotEmpty) continue;
+        final matches = await db.query(
+          'employees',
+          columns: ['id'],
+          where: 'full_name = ? COLLATE NOCASE',
+          whereArgs: [name],
+          limit: 2,
+        );
+        if (matches.length == 1) {
+          details[pair.$2] = matches.single['id'];
+          changed = true;
+        }
+      }
+      if (changed) {
+        await db.update(
+          'movements',
+          {'data_json': jsonEncode(details)},
+          where: 'id = ?',
+          whereArgs: [row['id']],
+        );
+      }
+    }
   }
 
   Future<void> _upgradeComponentsAndDepartments(Database db) async {
