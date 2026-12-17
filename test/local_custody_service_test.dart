@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -373,6 +374,16 @@ void main() {
     final items=await custody.documentItems(doc['id'].toString(), actorId:director.id,actorUsername:director.username);
     expect(items.first['accessories'],'شاحن قديم');
     expect(items.last['accessories'],'شاحن جديد وحقيبة');
+    final movementRows = await db.query(
+      'movements',
+      where: 'reference_number = ?',
+      whereArgs: [number],
+    );
+    expect(movementRows, hasLength(2));
+    for (final movement in movementRows) {
+      final details = jsonDecode(movement['data_json'] as String) as Map<String, dynamic>;
+      expect(details['employee_id'], 'employee-ahmad');
+    }
   });
 
   test('replacement preserves inspection condition and blocks immediate re-handover', () async {
