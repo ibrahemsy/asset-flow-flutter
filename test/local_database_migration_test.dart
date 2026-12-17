@@ -231,6 +231,85 @@ void main() {
     );
   });
 
+  test('version 14 database links only unique historical movement names in v15', () async {
+    final oldDatabase = await activeDatabase.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    for (final employee in [
+      {'id': 'v14-unique', 'employee_number': 'V14-001', 'full_name': 'موظف منفرد'},
+      {'id': 'v14-duplicate-a', 'employee_number': 'V14-002', 'full_name': 'أحمد'},
+      {'id': 'v14-duplicate-b', 'employee_number': 'V14-003', 'full_name': 'أحمد'},
+    ]) {
+      await oldDatabase.insert('employees', {
+        ...employee,
+        'status': 'active',
+        'data_json': '{}',
+        'created_at': now,
+        'updated_at': now,
+      });
+    }
+    await oldDatabase.insert('devices', {
+      'id': 'v14-device',
+      'asset_number': 'V14-DEVICE-001',
+      'name': 'جهاز من قاعدة الإصدار 14',
+      'category': 'حاسوب',
+      'status': 'متاح',
+      'assigned_employee': null,
+      'location': 'المكتب',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+    await oldDatabase.insert('movements', {
+      'id': 'v14-unique-handover',
+      'reference_number': 'HND-V14-001',
+      'type': 'handover',
+      'device_id': 'v14-device',
+      'date': now,
+      'data_json': jsonEncode({'employee': 'موظف منفرد'}),
+      'created_at': now,
+    });
+    await oldDatabase.insert('movements', {
+      'id': 'v14-ambiguous-handover',
+      'reference_number': 'HND-V14-002',
+      'type': 'handover',
+      'device_id': 'v14-device',
+      'date': now,
+      'data_json': jsonEncode({'employee': 'أحمد'}),
+      'created_at': now,
+    });
+
+    await oldDatabase.execute('PRAGMA user_version = 14');
+    await activeDatabase.close();
+    activeDatabase = LocalDatabase.forTesting(databasePath);
+    final upgraded = await activeDatabase.database;
+
+    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 15);
+    final unique = (await upgraded.query(
+      'movements',
+      where: 'id = ?',
+      whereArgs: ['v14-unique-handover'],
+    )).single;
+    expect(
+      (jsonDecode(unique['data_json'] as String) as Map<String, dynamic>)['employee_id'],
+      'v14-unique',
+    );
+    final ambiguous = (await upgraded.query(
+      'movements',
+      where: 'id = ?',
+      whereArgs: ['v14-ambiguous-handover'],
+    )).single;
+    expect(
+      (jsonDecode(ambiguous['data_json'] as String) as Map<String, dynamic>)
+          .containsKey('employee_id'),
+      isFalse,
+    );
+    expect(await upgraded.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    expect(
+      (await upgraded.rawQuery('PRAGMA integrity_check')).single.values.single,
+      'ok',
+    );
+  });
+
   test('encrypted local database uses the current schema version 15', () async {
     activeDatabase = LocalDatabase.forTesting(
       databasePath,
