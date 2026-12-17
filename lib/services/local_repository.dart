@@ -257,8 +257,18 @@ class LocalRepository {
             whereArgs: [id, employeeName],
             limit: 1,
           );
-          if (assignedDevices.isNotEmpty || assignedAccessories.isNotEmpty) {
-            throw StateError('لا يمكن حذف موظف ما زالت أجهزة أو ملحقات مسجلة بعهدته.');
+          final assignedSerialStock = await txn.query(
+            'stock_item_serials',
+            columns: ['id'],
+            where: 'assigned_employee_id = ? OR '
+                '(assigned_employee_id IS NULL AND trim(assigned_employee) = ?)',
+            whereArgs: [id, employeeName],
+            limit: 1,
+          );
+          if (assignedDevices.isNotEmpty ||
+              assignedAccessories.isNotEmpty ||
+              assignedSerialStock.isNotEmpty) {
+            throw StateError('لا يمكن حذف موظف ما زالت أجهزة أو ملحقات أو قطع تسلسلية مسجلة بعهدته.');
           }
         }
       }
