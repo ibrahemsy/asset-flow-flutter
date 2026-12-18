@@ -244,7 +244,7 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-    final saved=await repository.byId(
+    final saved = await repository.byId(
       'employees',
       employeeId,
       actorId: admin.id,
