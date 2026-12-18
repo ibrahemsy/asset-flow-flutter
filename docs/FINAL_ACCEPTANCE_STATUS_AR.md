@@ -4,7 +4,11 @@
 ## الحالة الحالية — PR #20 وWindows CI #1726
 - رأس الفرع الحالي: `53b3df9e261a7517624ead7cecbe8d67e58adf07`.
 - طلب السحب #20 مفتوح كـ Draft وغير مدمج: https://github.com/ibrahemsy/asset-flow-flutter/pull/20.
-- أحدث تشغيل على هذا الرأس هو [Windows CI #1726](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50306497768). في آخر فحص بتاريخ 2026-12-18، نجح إعداد Flutter وحل الاعتماديات والتحليل الساكن واختبارات الوحدة والواجهات، وانتقل التشغيل إلى بناء Windows Release (obfuscated). كان البناء قيد التنفيذ؛ لم تُسجل نتيجة نهائية ولم يُرفع Artifact لهذا التشغيل بعد.
+- أحدث تشغيل على هذا الرأس هو [Windows CI #1726](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50306497768)، واكتمل بحالة `completed` ونتيجة `success` على commit `53b3df9e261a7517624ead7cecbe8d67e58adf07`.
+- نجحت جميع المراحل: إعداد Flutter، حل الاعتماديات، التحليل الساكن، اختبارات الوحدة والواجهات، بناء Windows Release مع Obfuscation، إزالة ملفات الرموز التطويرية، تضمين تراخيص SQLite3MC، تجهيز ZIP ومثبت Inno Setup ورفع Artifact.
+- Artifact: `asset-flow-windows-desktop-x64`، ID `17230343846`، الحجم 24,526,189 بايت، SHA-256 `7b71760d2ed21b3cd6883ba764da32b826940bcd7e82f87e281ec411d1296aab`، صالح حتى 2027-03-18.
+- يتضمن الأثر `asset-flow-windows-x64.zip` و`AssetFlow-Setup.exe` وفق Workflow؛ التنزيل من قسم Artifacts في صفحة التشغيل.
+- هذا نجاح CI على رأس الفرع الحالي، لكنه لا يغلق اختبار التثبيت والتشغيل اليدوي على Windows 10/11.
 - آخر بناء ناجح موثق للشيفرة هو CI #1722 على commit `e7c2ab8e6ec531590f7e4de3ea177480fa561111`، مع نجاح التحليل والاختبارات وبناء Windows x64 ورفع الحزمة. Artifact ID `17220813993`، الحجم 24,525,049 بايت، SHA-256 `2735042d7e86878ceeee9d4dab52bafa050f40df3864b858e52d6631058c8138`.
 - CI #1723 نجح على تحديث توثيقي لاحق `0da4df5995538cbdccc400027c6c03d3e1fbfdd0`، وArtifact ID `17225956428`، الحجم 24,524,645 بايت. يحتوي Workflow على ZIP محمول ومثبت Inno Setup بصيغة EXE.
 - لا تعتبر نتيجة #1722 أو #1723 إثباتاً لبناء رأس `53b3df...`؛ يجب انتظار #1726 أو تشغيل ناجح أحدث على الرأس الحالي.
