@@ -28,7 +28,7 @@
 |---|---|---|
 | [PR #18](https://github.com/ibrahemsy/asset-flow-flutter/pull/18) | تكامل قاعدة البيانات المحلية، التشفير، النسخ والاستعادة، وخيارات إعادة التهيئة | Draft؛ لم يُدمج |
 | [PR #19](https://github.com/ibrahemsy/asset-flow-flutter/pull/19) | اختبارات E2E للنسخ والاستعادة المشفرة والمرفقات ومفتاح قاعدة البيانات | تشغيل Windows CI #1642 و#1643 نجح |
-| [PR #20](https://github.com/ibrahemsy/asset-flow-flutter/pull/20) | إصلاح هوية الموظف، وترحيل SQLite v16، وربط القطع التسلسلية بالموظف | Draft؛ CI الأحدث ينتظر تشغيل اختباراته |
+| [PR #20](https://github.com/ibrahemsy/asset-flow-flutter/pull/20) | إصلاح هوية الموظف، وترحيل SQLite v16، وربط القطع التسلسلية بالموظف، وإصلاح Enter في إنشاء المدير | Draft؛ CI #1722 و#1723 نجحا |
 
 ### تشغيلات Windows CI المؤكدة لـ PR #19
 
@@ -48,7 +48,7 @@
 - اختيار القسم عند إنشاء الموظف من قائمة الأقسام النشطة وربط `department_id`؛ يمنع إنشاء سجل بقسم نصي غير مرتبط بمعرّف.
 - يمنع تعديل القسم من نموذج الموظف؛ يجب استخدام النقل المسجل الذي يحدّث الاسم والمعرّف مع سجل الحركة.
 
-رأس PR #20 الحالي: `781bee74fe71ce4d4cbafbf21dd84b4bdda7f8be`. لم يكتمل Windows CI على هذا الرأس بعد: #1706 فشل بسبب توقع قديم لإصدار المخطط، و#1708 و#1712 أُلغيتا قبل اكتمال الاختبارات. لا توجد حزمة Windows معتمدة لمخطط v16 حتى ينجح التشغيل الأحدث.
+رأس PR #20 الحالي بعد تحديث التوثيق: `0da4df5995538cbdccc400027c6c03d3e1fbfdd0`. نجح Windows CI #1722 على رأس الشيفرة `e7c2ab8e6ec531590f7e4de3ea177480fa561111`، ونجح CI #1723 على رأس التوثيق الحالي. [تشغيل #1722](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50281678426) و[تشغيل #1723](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50292403177). Artifact الأحدث من #1723 هو `asset-flow-windows-desktop-x64`، ID `17225956428`، حجمه 24,524,645 بايت. هذه حزمة CI وليست إصدار GitHub Release دائماً، ولم تُعتمد ميدانياً على Windows بعد.
 
 ## القبول المتبقي قبل اعتماد الإصدار
 
