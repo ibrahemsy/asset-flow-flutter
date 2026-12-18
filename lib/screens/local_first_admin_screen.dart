@@ -187,8 +187,8 @@ class _LocalFirstAdminScreenState extends State<LocalFirstAdminScreen> {
                           focusNode: _confirmPasswordFocus,
                           onTap: _confirmPasswordFocus.requestFocus,
                           obscureText: true,
-                          textInputAction: TextInputAction.done,
-                          onFieldSubmitted: (_) => _create(),
+                          textInputAction: TextInputAction.next,
+                          onFieldSubmitted: (_) => _backupPasswordFocus.requestFocus(),
                           decoration: const InputDecoration(
                             labelText: 'تأكيد كلمة المرور',
                             prefixIcon: Icon(Icons.verified_user_outlined),
