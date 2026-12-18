@@ -4,7 +4,7 @@ on:
   push:
     branches: [feature/local-only-sqlite, feature/local-sqlite-encryption-integration, fix/employee-linked-custody-and-asset-metadata, fix/employees-updated-at-sqlite, fix/sidebar-scroll-navigation, fix/fresh-start-windows-reset, feature/local-backup-password-recovery, feature/local-backup-e2e-tests, feature/employee-identity-detail-fix]
   pull_request:
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, synchronize, ready_for_review]
     branches: [main, fix/sidebar-scroll-navigation, fix/fresh-start-windows-reset, feature/local-backup-e2e-tests]
   workflow_dispatch:
 
