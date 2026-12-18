@@ -6,6 +6,7 @@ import 'package:asset_flow_flutter/services/local_database_key_store.dart';
 
 class _MemoryStore implements SecureKeyValueStore {
   final values = <String, String>{};
+  bool failNextActiveKeyDelete = false;
 
   @override
   Future<String?> read(String key) async => values[key];
@@ -17,6 +18,11 @@ class _MemoryStore implements SecureKeyValueStore {
 
   @override
   Future<void> delete(String key) async {
+    if (key == LocalDatabaseKeyStore.activeKeyName &&
+        failNextActiveKeyDelete) {
+      failNextActiveKeyDelete = false;
+      throw StateError('simulated secure-storage failure');
+    }
     values.remove(key);
   }
 }
@@ -36,6 +42,30 @@ void main() {
 
   tearDown(() async {
     if (await root.exists()) await root.delete(recursive: true);
+  });
+
+
+  test('retains encryption keys when local-file cleanup fails and retries key cleanup', () async {
+    await Directory('${root.path}/data').create();
+    final database = File('${root.path}/data/asset_flow.sqlite3');
+    await database.writeAsString('old encrypted database');
+    storage.failNextActiveKeyDelete = true;
+
+    await expectLater(
+      FreshStartReset().run(supportDirectory: root, keyStore: keys),
+      throwsA(isA<StateError>()),
+    );
+
+    // Files are deliberately removed before credentials. A partial secure
+    // storage failure must not leave an encrypted database without its key.
+    expect(await database.exists(), isFalse);
+    expect(await keys.readActiveKey(), isNotNull);
+    expect(await keys.readPendingKey(), isNull);
+
+    // Re-running the explicitly requested reset completes the cleanup.
+    await FreshStartReset().run(supportDirectory: root, keyStore: keys);
+    expect(await keys.readActiveKey(), isNull);
+    expect(await keys.readPendingKey(), isNull);
   });
 
   test('clears app support contents and both encryption keys', () async {
