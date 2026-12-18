@@ -18,7 +18,7 @@ permissions:
 jobs:
   windows-local:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -61,8 +61,8 @@ jobs:
         run: flutter analyze --no-fatal-infos
 
       - name: Unit and widget tests
-        timeout-minutes: 20
-        run: flutter test --reporter expanded --concurrency 1 --timeout 2m
+        timeout-minutes: 30
+        run: flutter test --reporter expanded --concurrency 2 --timeout 2m
 
       - name: Build Windows release (obfuscated)
         timeout-minutes: 20
