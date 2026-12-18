@@ -4,12 +4,12 @@
 
 - التطبيق: Flutter Desktop، Windows x64، مع SQLite محلية فقط.
 - الفرع: `feature/employee-identity-detail-fix`.
-- رأس شيفرة التطبيق: `53b3df9e261a7517624ead7cecbe8d67e58adf07`.
-- نجح Windows CI #1726 على رأس التطبيق الحالي، شاملاً التحليل والاختبارات وبناء Windows Release والتغليف.
-- [تشغيل CI #1726](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50306497768).
-- Artifact: `asset-flow-windows-desktop-x64`، ID `17230343846`، الحجم 24,526,189 بايت، SHA-256 `7b71760d2ed21b3cd6883ba764da32b826940bcd7e82f87e281ec411d1296aab`.
+- رأس شيفرة التطبيق: `fe5b02df49142f7ba41d985b86034cb7e8328c2c`.
+- نجح Windows CI #1731 بالكامل على هذا الرأس، بما يشمل حل الاعتماديات والتحليل الساكن واختبارات الوحدة والواجهات وبناء Windows Release x64 وتجهيز ZIP ومثبت Inno Setup ورفع الحزمة.
+- [تشغيل CI #1731](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50309769494).
+- Artifact: `asset-flow-windows-desktop-x64`، ID `17233910456`، الحجم 24,524,805 بايت، SHA-256 `7ce365b796d3c9bb3efa817fddc403f250a3bc1d229a32197394f95706a13df2`، صالح حتى 2027-03-18.
 - نزّل الحزمة من قسم Artifacts في صفحة التشغيل. Artifact مؤقت الصلاحية وليس GitHub Release دائماً؛ احفظ نسخة محلية بعد التنزيل.
-- نجاح CI يثبت التحليل والاختبارات وبناء Windows والتغليف، لكنه لا يثبت القبول اليدوي على جهاز فعلي.
+- نجاح CI يثبت التحليل والاختبارات وبناء Windows والتغليف على هذا الرأس، لكنه لا يثبت القبول اليدوي على جهاز فعلي.
 
 ## التثبيت والتشغيل
 
