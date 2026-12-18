@@ -1,7 +1,16 @@
 # حالة القبول والتسليم — Asset Flow Windows Local
 تاريخ المراجعة: 2026-12-18
 
-## أحدث تحقق وحزمة Windows — GitHub Actions #1640
+## الحالة الحالية — PR #20 وWindows CI #1726
+- رأس الفرع الحالي: `53b3df9e261a7517624ead7cecbe8d67e58adf07`.
+- طلب السحب #20 مفتوح كـ Draft وغير مدمج: https://github.com/ibrahemsy/asset-flow-flutter/pull/20.
+- أحدث تشغيل على هذا الرأس هو [Windows CI #1726](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50306497768). عند آخر فحص، نجح إعداد Flutter وحل الاعتماديات والتحليل الساكن، وكانت اختبارات الوحدة والواجهات قيد التنفيذ؛ لم تُسجل نتيجة نهائية ولم يُرفع Artifact لهذا التشغيل بعد.
+- آخر بناء ناجح موثق للشيفرة هو CI #1722 على commit `e7c2ab8e6ec531590f7e4de3ea177480fa561111`، مع نجاح التحليل والاختبارات وبناء Windows x64 ورفع الحزمة. Artifact ID `17220813993`، الحجم 24,525,049 بايت، SHA-256 `2735042d7e86878ceeee9d4dab52bafa050f40df3864b858e52d6631058c8138`.
+- CI #1723 نجح على تحديث توثيقي لاحق `0da4df5995538cbdccc400027c6c03d3e1fbfdd0`، وArtifact ID `17225956428`، الحجم 24,524,645 بايت. يحتوي Workflow على ZIP محمول ومثبت Inno Setup بصيغة EXE.
+- لا تعتبر نتيجة #1722 أو #1723 إثباتاً لبناء رأس `53b3df...`؛ يجب انتظار #1726 أو تشغيل ناجح أحدث على الرأس الحالي.
+- القبول الميداني على Windows 10/11 ما زال مفتوحاً ولا يجوز وصف النسخة بأنها معتمدة إنتاجياً.
+
+## سجل الحزم التاريخي — GitHub Actions #1640
 - commit: `358d8293b0b774030bad62d11e3a23aa7e5404af` على الفرع `feature/local-backup-e2e-tests`.
 - التشغيل: https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50177540960
 - نجح التحليل الساكن واختبارات الوحدة والواجهات واختبار SQLite للنسخ والاستعادة.
