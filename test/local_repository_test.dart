@@ -229,8 +229,8 @@ void main() {
         'employees',
         id: employeeId,
         values: {'department': 'الشؤون المالية'},
-        actorId: technician.id,
-        actorUsername: technician.username,
+        actorId: admin.id,
+        actorUsername: admin.username,
       ),
       throwsA(isA<StateError>()),
     );
@@ -239,8 +239,8 @@ void main() {
         'employees',
         id: employeeId,
         values: {'department_id': 'department-guard-finance'},
-        actorId: technician.id,
-        actorUsername: technician.username,
+        actorId: admin.id,
+        actorUsername: admin.username,
       ),
       throwsA(isA<StateError>()),
     );
@@ -331,8 +331,34 @@ void main() {
           'status': 'active',
           'data_json': '{}',
         },
-        actorId: technician.id,
-        actorUsername: technician.username,
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    await db.insert('departments', {
+      'id': 'department-inactive',
+      'code': 'INACTIVE',
+      'name': 'قسم غير نشط',
+      'is_active': 0,
+      'created_at': now,
+      'updated_at': now,
+    });
+    await expectLater(
+      repository.save(
+        'employees',
+        id: 'employee-inactive-department',
+        values: {
+          'employee_number': 'EMP-MANAGED-004',
+          'full_name': 'موظف بقسم غير نشط',
+          'department': 'قسم غير نشط',
+          'department_id': 'department-inactive',
+          'status': 'active',
+          'data_json': '{}',
+        },
+        actorId: admin.id,
+        actorUsername: admin.username,
       ),
       throwsA(isA<StateError>()),
     );
