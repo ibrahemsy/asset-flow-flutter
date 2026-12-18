@@ -4,16 +4,16 @@
 
 - التطبيق: Flutter Desktop، Windows x64، مع SQLite محلية فقط.
 - الفرع: `feature/employee-identity-detail-fix`.
-- رأس الفرع الحالي: `0da4df5995538cbdccc400027c6c03d3e1fbfdd0`.
-- نجح CI #1722 على رأس الشيفرة `e7c2ab8e6ec531590f7e4de3ea177480fa561111`، ونجح CI #1723 على رأس التوثيق الحالي.
-- [تشغيل CI #1723](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50292403177).
-- Artifact: `asset-flow-windows-desktop-x64`، ID `17225956428`، الحجم 24,524,645 بايت.
+- رأس شيفرة التطبيق: `53b3df9e261a7517624ead7cecbe8d67e58adf07`.
+- نجح Windows CI #1726 على رأس التطبيق الحالي، شاملاً التحليل والاختبارات وبناء Windows Release والتغليف.
+- [تشغيل CI #1726](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50306497768).
+- Artifact: `asset-flow-windows-desktop-x64`، ID `17230343846`، الحجم 24,526,189 بايت، SHA-256 `7b71760d2ed21b3cd6883ba764da32b826940bcd7e82f87e281ec411d1296aab`.
 - نزّل الحزمة من قسم Artifacts في صفحة التشغيل. Artifact مؤقت الصلاحية وليس GitHub Release دائماً؛ احفظ نسخة محلية بعد التنزيل.
 - نجاح CI يثبت التحليل والاختبارات وبناء Windows والتغليف، لكنه لا يثبت القبول اليدوي على جهاز فعلي.
 
 ## التثبيت والتشغيل
 
-1. افتح رابط تشغيل CI #1723 أعلاه وانتقل إلى قسم Artifacts.
+1. افتح رابط تشغيل CI #1726 أعلاه وانتقل إلى قسم Artifacts.
 2. نزّل `asset-flow-windows-desktop-x64` وفك ضغطه كاملاً.
 3. افحص محتويات الحزمة؛ استخدم مثبت Windows المرفق إن كان موجوداً، أو فك حزمة التطبيق المحمولة وشغّل `asset_flow_flutter.exe`.
 4. لا تشغّل EXE من داخل ZIP ولا تنقل الملف التنفيذي منفرداً؛ احتفظ بملفات DLL وFlutter وSQLite المرافقة.
