@@ -29,6 +29,7 @@
 | [PR #18](https://github.com/ibrahemsy/asset-flow-flutter/pull/18) | تكامل قاعدة البيانات المحلية، التشفير، النسخ والاستعادة، وخيارات إعادة التهيئة | Draft؛ لم يُدمج |
 | [PR #19](https://github.com/ibrahemsy/asset-flow-flutter/pull/19) | اختبارات E2E للنسخ والاستعادة المشفرة والمرفقات ومفتاح قاعدة البيانات | تشغيل Windows CI #1642 و#1643 نجح |
 | [PR #20](https://github.com/ibrahemsy/asset-flow-flutter/pull/20) | إصلاح هوية الموظف، وترحيل SQLite v16، وربط القطع التسلسلية بالموظف، وإصلاح Enter في إنشاء المدير | Draft؛ Windows CI #1731 نجح على الرأس الحالي |
+| [PR #21](https://github.com/ibrahemsy/asset-flow-flutter/pull/21) | تصحيح دليل الحزمة وسجل القبول وقائمة اختبارات Windows الميدانية | Draft؛ توثيق فقط، لم يُدمج |
 
 ### تشغيلات Windows CI المؤكدة لـ PR #19
 
