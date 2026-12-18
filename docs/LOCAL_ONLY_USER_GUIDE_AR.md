@@ -13,7 +13,7 @@
 
 ## 2. التثبيت والتشغيل
 
-1. افتح [تشغيل GitHub Actions #1723](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50306497768) ونزّل Artifact باسم `asset-flow-windows-desktop-x64` من قسم Artifacts. يحتوي الأثر على `asset-flow-windows-x64.zip` و`AssetFlow-Setup.exe`.
+1. افتح [تشغيل GitHub Actions #1726](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50306497768) ونزّل Artifact باسم `asset-flow-windows-desktop-x64` من قسم Artifacts. يحتوي الأثر على `asset-flow-windows-x64.zip` و`AssetFlow-Setup.exe`.
 2. للتثبيت المعتاد، شغّل `AssetFlow-Setup.exe` واتبع تعليمات المثبت. وللتشغيل المحمول، فك ضغط `asset-flow-windows-x64.zip` كاملاً إلى مجلد دائم.
 3. عند استخدام ZIP، افتح المجلد الناتج بعد فك الضغط.
 4. شغّل `asset_flow_flutter.exe` من مجلد الإصدار، ولا تشغله من داخل ZIP.
