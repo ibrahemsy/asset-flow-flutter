@@ -44,8 +44,7 @@ void main() {
     if (await root.exists()) await root.delete(recursive: true);
   });
 
-
-  test('retains encryption keys when local-file cleanup fails and retries key cleanup', () async {
+  test('retries key cleanup after secure-storage failure without stranding encrypted files', () async {
     await Directory('${root.path}/data').create();
     final database = File('${root.path}/data/asset_flow.sqlite3');
     await database.writeAsString('old encrypted database');
