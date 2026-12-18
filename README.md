@@ -28,7 +28,7 @@
 |---|---|---|
 | [PR #18](https://github.com/ibrahemsy/asset-flow-flutter/pull/18) | تكامل قاعدة البيانات المحلية، التشفير، النسخ والاستعادة، وخيارات إعادة التهيئة | Draft؛ لم يُدمج |
 | [PR #19](https://github.com/ibrahemsy/asset-flow-flutter/pull/19) | اختبارات E2E للنسخ والاستعادة المشفرة والمرفقات ومفتاح قاعدة البيانات | تشغيل Windows CI #1642 و#1643 نجح |
-| [PR #20](https://github.com/ibrahemsy/asset-flow-flutter/pull/20) | إصلاح هوية الموظف، وترحيل SQLite v16، وربط القطع التسلسلية بالموظف، وإصلاح Enter في إنشاء المدير | Draft؛ Windows CI #1726 نجح على الرأس الحالي |
+| [PR #20](https://github.com/ibrahemsy/asset-flow-flutter/pull/20) | إصلاح هوية الموظف، وترحيل SQLite v16، وربط القطع التسلسلية بالموظف، وإصلاح Enter في إنشاء المدير | Draft؛ Windows CI #1731 نجح على الرأس الحالي |
 
 ### تشغيلات Windows CI المؤكدة لـ PR #19
 
@@ -48,7 +48,7 @@
 - اختيار القسم عند إنشاء الموظف من قائمة الأقسام النشطة وربط `department_id`؛ يمنع إنشاء سجل بقسم نصي غير مرتبط بمعرّف.
 - يمنع تعديل القسم من نموذج الموظف؛ يجب استخدام النقل المسجل الذي يحدّث الاسم والمعرّف مع سجل الحركة.
 
-رأس PR #20 الحالي: `53b3df9e261a7517624ead7cecbe8d67e58adf07`. اكتمل Windows CI #1726 بنجاح على هذا الرأس، بما يشمل التحليل والاختبارات وبناء Windows Release وتجهيز ZIP ومثبت Inno Setup ورفع الحزمة. [تشغيل #1726](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50306497768). Artifact: `asset-flow-windows-desktop-x64`، ID `17230343846`، الحجم 24,526,189 بايت، SHA-256 `7b71760d2ed21b3cd6883ba764da32b826940bcd7e82f87e281ec411d1296aab`. هذه حزمة CI مؤقتة وليست GitHub Release دائماً؛ القبول الميداني على Windows 10/11 لم يكتمل بعد.
+رأس PR #20 الحالي: `fe5b02df49142f7ba41d985b86034cb7e8328c2c`. اكتمل Windows CI #1731 بنجاح على هذا الرأس، بما يشمل التحليل والاختبارات وبناء Windows Release وتجهيز ZIP ومثبت Inno Setup ورفع الحزمة. [تشغيل #1731](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50309769494). Artifact: `asset-flow-windows-desktop-x64`، ID `17233910456`، الحجم 24,524,805 بايت، SHA-256 `7ce365b796d3c9bb3efa817fddc403f250a3bc1d229a32197394f95706a13df2`. هذه حزمة CI مؤقتة وليست GitHub Release دائماً؛ القبول الميداني على Windows 10/11 لم يكتمل بعد.
 
 ## القبول المتبقي قبل اعتماد الإصدار
 
