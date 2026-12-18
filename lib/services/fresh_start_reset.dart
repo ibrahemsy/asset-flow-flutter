@@ -14,12 +14,15 @@ class FreshStartReset {
       await supportDirectory.create(recursive: true);
     }
 
-    // Remove encryption credentials before deleting database files. This
-    // invalidates any old encrypted database if a partial deletion occurs.
-    await keyStore.clearAllKeys();
-
+    // Remove the app-owned files before deleting their encryption keys.
+    // If filesystem cleanup fails, retaining the keys keeps any surviving
+    // encrypted database readable; clearing keys first could strand it.
     await for (final entity in supportDirectory.list(followLinks: false)) {
       await entity.delete(recursive: true);
     }
+
+    // If secure-storage cleanup fails, a repeated explicit reset can retry.
+    // No database or attachment remains to be stranded by a partial key wipe.
+    await keyStore.clearAllKeys();
   }
 }
