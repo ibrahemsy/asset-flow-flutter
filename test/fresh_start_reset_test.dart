@@ -44,7 +44,34 @@ void main() {
     if (await root.exists()) await root.delete(recursive: true);
   });
 
-  test('retries key cleanup after secure-storage failure without stranding encrypted files', () async {
+  test('preserves database and encryption keys when support cleanup fails', () async {
+    await Directory('${root.path}/data').create();
+    final database = File('${root.path}/data/asset_flow.sqlite3');
+    await database.writeAsString('old encrypted database');
+
+    final failingReset = FreshStartReset(
+      cleanDirectory: (_) async {
+        throw StateError('simulated filesystem cleanup failure');
+      },
+    );
+
+    await expectLater(
+      failingReset.run(supportDirectory: root, keyStore: keys),
+      throwsA(isA<StateError>()),
+    );
+
+    expect(await database.exists(), isTrue);
+    expect(await keys.readActiveKey(), isNotNull);
+    expect(await keys.readPendingKey(), isNotNull);
+
+    // A later successful explicit reset can safely finish the operation.
+    await FreshStartReset().run(supportDirectory: root, keyStore: keys);
+    expect(await database.exists(), isFalse);
+    expect(await keys.readActiveKey(), isNull);
+    expect(await keys.readPendingKey(), isNull);
+  });
+
+  test('retries secure-storage cleanup after a partial key deletion', () async {
     await Directory('${root.path}/data').create();
     final database = File('${root.path}/data/asset_flow.sqlite3');
     await database.writeAsString('old encrypted database');
