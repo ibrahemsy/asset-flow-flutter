@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -44,7 +45,7 @@ void main() {
     }
   });
 
-  test('version 11 upgrades departments, components, serial stock and employee references to v14',
+  test('version 11 upgrades schema and links only unambiguous legacy custody movements through v16',
       () async {
     final oldDatabase = await activeDatabase.database;
     final now = DateTime.now().toUtc().toIso8601String();
@@ -80,6 +81,35 @@ void main() {
         'data_json':'{}', 'created_at':now, 'updated_at':now,
       });
     }
+
+    // Legacy custody movement JSON stored names but not stable employee IDs.
+    await oldDatabase.insert('movements', {
+      'id': 'legacy-handover-unique',
+      'reference_number': 'HND-LEGACY-001',
+      'type': 'handover',
+      'device_id': 'legacy-device-1',
+      'date': now,
+      'data_json': jsonEncode({'employee': 'موظف قديم', 'accessories': 'شاحن'}),
+      'created_at': now,
+    });
+    await oldDatabase.insert('movements', {
+      'id': 'legacy-handover-ambiguous',
+      'reference_number': 'HND-LEGACY-002',
+      'type': 'handover',
+      'device_id': 'ambiguous-device-1',
+      'date': now,
+      'data_json': jsonEncode({'employee': 'أحمد'}),
+      'created_at': now,
+    });
+    await oldDatabase.insert('movements', {
+      'id': 'legacy-transfer-mixed',
+      'reference_number': 'TRF-LEGACY-001',
+      'type': 'transfer',
+      'device_id': 'legacy-device-1',
+      'date': now,
+      'data_json': jsonEncode({'from': 'أحمد', 'to': 'موظف قديم'}),
+      'created_at': now,
+    });
 
     // Recreate the schema shape immediately before migration 12. The old
     // database has department text only and no component history tables.
@@ -126,7 +156,7 @@ void main() {
     final upgraded = await activeDatabase.database;
 
     final version = await upgraded.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 14);
+    expect(version.single.values.single, 16);
 
     
     final assigned = (await upgraded.query('devices', where: "id = ?", whereArgs: ['legacy-device-1'])).single;
@@ -134,6 +164,31 @@ void main() {
     final ambiguous = (await upgraded.query('devices', where: "id = ?", whereArgs: ['ambiguous-device-1'])).single;
     expect(ambiguous['assigned_employee_id'], isNull);
 
+    final uniqueMovement = (await upgraded.query(
+      'movements',
+      where: 'id = ?',
+      whereArgs: ['legacy-handover-unique'],
+    )).single;
+    final uniqueDetails = jsonDecode(uniqueMovement['data_json'] as String) as Map<String, dynamic>;
+    expect(uniqueDetails['employee_id'], 'legacy-employee-1');
+    expect(uniqueDetails['accessories'], 'شاحن');
+
+    final ambiguousMovement = (await upgraded.query(
+      'movements',
+      where: 'id = ?',
+      whereArgs: ['legacy-handover-ambiguous'],
+    )).single;
+    final ambiguousDetails = jsonDecode(ambiguousMovement['data_json'] as String) as Map<String, dynamic>;
+    expect(ambiguousDetails.containsKey('employee_id'), isFalse);
+
+    final mixedTransfer = (await upgraded.query(
+      'movements',
+      where: 'id = ?',
+      whereArgs: ['legacy-transfer-mixed'],
+    )).single;
+    final transferDetails = jsonDecode(mixedTransfer['data_json'] as String) as Map<String, dynamic>;
+    expect(transferDetails.containsKey('from_employee_id'), isFalse);
+    expect(transferDetails['to_employee_id'], 'legacy-employee-1');
 
     final employee = (await upgraded.query(
       'employees',
@@ -167,7 +222,7 @@ void main() {
     );
     expect(
       indexes.map((row) => row['name'].toString()),
-      containsAll(['employee_department_history_idx', 'stock_item_serials_item_status_idx']),
+      containsAll(['employee_department_history_idx', 'stock_item_serials_item_status_idx', 'stock_item_serials_employee_idx']),
     );
     expect(await upgraded.rawQuery('PRAGMA foreign_key_check'), isEmpty);
     expect(
@@ -176,7 +231,213 @@ void main() {
     );
   });
 
-  test('encrypted local database uses the current schema version 14', () async {
+  test('version 14 database migrates employee and serial references in v16', () async {
+    final oldDatabase = await activeDatabase.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    for (final employee in [
+      {'id': 'v14-unique', 'employee_number': 'V14-001', 'full_name': 'موظف منفرد'},
+      {'id': 'v14-duplicate-a', 'employee_number': 'V14-002', 'full_name': 'أحمد'},
+      {'id': 'v14-duplicate-b', 'employee_number': 'V14-003', 'full_name': 'أحمد'},
+    ]) {
+      await oldDatabase.insert('employees', {
+        ...employee,
+        'status': 'active',
+        'data_json': '{}',
+        'created_at': now,
+        'updated_at': now,
+      });
+    }
+    await oldDatabase.insert('devices', {
+      'id': 'v14-device',
+      'asset_number': 'V14-DEVICE-001',
+      'name': 'جهاز من قاعدة الإصدار 14',
+      'category': 'حاسوب',
+      'status': 'متاح',
+      'assigned_employee': null,
+      'location': 'المكتب',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+    await oldDatabase.insert('movements', {
+      'id': 'v14-unique-handover',
+      'reference_number': 'HND-V14-001',
+      'type': 'handover',
+      'device_id': 'v14-device',
+      'date': now,
+      'data_json': jsonEncode({'employee': 'موظف منفرد'}),
+      'created_at': now,
+    });
+    await oldDatabase.insert('movements', {
+      'id': 'v14-ambiguous-handover',
+      'reference_number': 'HND-V14-002',
+      'type': 'handover',
+      'device_id': 'v14-device',
+      'date': now,
+      'data_json': jsonEncode({'employee': 'أحمد'}),
+      'created_at': now,
+    });
+
+    await oldDatabase.execute('PRAGMA user_version = 14');
+    await activeDatabase.close();
+    activeDatabase = LocalDatabase.forTesting(databasePath);
+    final upgraded = await activeDatabase.database;
+
+    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 16);
+    final unique = (await upgraded.query(
+      'movements',
+      where: 'id = ?',
+      whereArgs: ['v14-unique-handover'],
+    )).single;
+    expect(
+      (jsonDecode(unique['data_json'] as String) as Map<String, dynamic>)['employee_id'],
+      'v14-unique',
+    );
+    final ambiguous = (await upgraded.query(
+      'movements',
+      where: 'id = ?',
+      whereArgs: ['v14-ambiguous-handover'],
+    )).single;
+    expect(
+      (jsonDecode(ambiguous['data_json'] as String) as Map<String, dynamic>)
+          .containsKey('employee_id'),
+      isFalse,
+    );
+    expect(await upgraded.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    expect(
+      (await upgraded.rawQuery('PRAGMA integrity_check')).single.values.single,
+      'ok',
+    );
+  });
+
+  test('version 15 backfills serial stock employee IDs only for unique names in v16', () async {
+    final oldDatabase = await activeDatabase.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    for (final employee in [
+      {'id': 'v15-unique', 'employee_number': 'V15-001', 'full_name': 'موظف منفرد'},
+      {'id': 'v15-duplicate-a', 'employee_number': 'V15-002', 'full_name': 'أحمد'},
+      {'id': 'v15-duplicate-b', 'employee_number': 'V15-003', 'full_name': 'أحمد'},
+    ]) {
+      await oldDatabase.insert('employees', {
+        ...employee,
+        'status': 'active',
+        'data_json': '{}',
+        'created_at': now,
+        'updated_at': now,
+      });
+    }
+    await oldDatabase.insert('stock_items', {
+      'id': 'v15-serial-item',
+      'item_code': 'V15-SERIAL',
+      'name': 'قطعة تسلسلية قديمة',
+      'category': 'اختبار',
+      'unit': 'قطعة',
+      'track_serial': 1,
+      'minimum_quantity': 0,
+      'compatibility_json': '[]',
+      'data_json': '{}',
+      'is_active': 1,
+      'created_at': now,
+      'updated_at': now,
+    });
+    await oldDatabase.insert('stock_item_serials', {
+      'id': 'v15-serial-unique',
+      'item_id': 'v15-serial-item',
+      'serial_number': 'V15-UNIQUE-001',
+      'warehouse_id': null,
+      'status': 'issued',
+      'assigned_employee': 'موظف منفرد',
+      'last_movement_number': 'STK-V15-001',
+      'created_at': now,
+      'updated_at': now,
+    });
+    await oldDatabase.insert('stock_item_serials', {
+      'id': 'v15-serial-ambiguous',
+      'item_id': 'v15-serial-item',
+      'serial_number': 'V15-AMBIGUOUS-001',
+      'warehouse_id': null,
+      'status': 'issued',
+      'assigned_employee': 'أحمد',
+      'last_movement_number': 'STK-V15-002',
+      'created_at': now,
+      'updated_at': now,
+    });
+
+    // Recreate the v15 table shape without the v16 foreign-key column.
+    // Rebuild instead of DROP COLUMN because SQLite does not allow dropping a
+    // column that participates in a foreign-key constraint.
+    await oldDatabase.execute('DROP INDEX IF EXISTS stock_item_serials_employee_idx');
+    await oldDatabase.execute(
+      'ALTER TABLE stock_item_serials RENAME TO stock_item_serials_v16_test_backup',
+    );
+    await oldDatabase.execute('''
+      CREATE TABLE stock_item_serials (
+        id TEXT PRIMARY KEY,
+        item_id TEXT NOT NULL,
+        serial_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        warehouse_id TEXT,
+        status TEXT NOT NULL DEFAULT 'available'
+          CHECK (status IN ('available','issued','installed','maintenance','damaged','retired')),
+        assigned_device_id TEXT,
+        assigned_employee TEXT,
+        last_movement_number TEXT,
+        notes TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(item_id) REFERENCES stock_items(id) ON DELETE RESTRICT,
+        FOREIGN KEY(warehouse_id) REFERENCES warehouses(id) ON DELETE RESTRICT,
+        FOREIGN KEY(assigned_device_id) REFERENCES devices(id) ON DELETE RESTRICT
+      )
+    ''');
+    await oldDatabase.execute('''
+      INSERT INTO stock_item_serials (
+        id, item_id, serial_number, warehouse_id, status, assigned_device_id,
+        assigned_employee, last_movement_number, notes, created_at, updated_at
+      )
+      SELECT
+        id, item_id, serial_number, warehouse_id, status, assigned_device_id,
+        assigned_employee, last_movement_number, notes, created_at, updated_at
+      FROM stock_item_serials_v16_test_backup
+    ''');
+    await oldDatabase.execute('DROP TABLE stock_item_serials_v16_test_backup');
+    await oldDatabase.execute(
+      'CREATE INDEX stock_item_serials_item_status_idx ON stock_item_serials(item_id, status)',
+    );
+    await oldDatabase.execute(
+      'CREATE INDEX stock_item_serials_warehouse_idx ON stock_item_serials(warehouse_id, status)',
+    );
+    await oldDatabase.execute(
+      'CREATE INDEX stock_item_serials_device_idx ON stock_item_serials(assigned_device_id)',
+    );
+    await oldDatabase.execute('PRAGMA user_version = 15');
+    await activeDatabase.close();
+    activeDatabase = LocalDatabase.forTesting(databasePath);
+    final upgraded = await activeDatabase.database;
+
+    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 16);
+    final columns = await upgraded.rawQuery('PRAGMA table_info(stock_item_serials)');
+    expect(columns.map((row) => row['name']), contains('assigned_employee_id'));
+
+    final unique = (await upgraded.query(
+      'stock_item_serials',
+      where: 'id = ?',
+      whereArgs: ['v15-serial-unique'],
+    )).single;
+    expect(unique['assigned_employee_id'], 'v15-unique');
+    final ambiguous = (await upgraded.query(
+      'stock_item_serials',
+      where: 'id = ?',
+      whereArgs: ['v15-serial-ambiguous'],
+    )).single;
+    expect(ambiguous['assigned_employee_id'], isNull);
+    expect(await upgraded.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    expect(
+      (await upgraded.rawQuery('PRAGMA integrity_check')).single.values.single,
+      'ok',
+    );
+  });
+
+  test('encrypted local database uses the current schema version 16', () async {
     activeDatabase = LocalDatabase.forTesting(
       databasePath,
       enableEncryption: true,
@@ -185,7 +446,7 @@ void main() {
 
     final encrypted = await activeDatabase.database;
     final version = await encrypted.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 14);
+    expect(version.single.values.single, 16);
 
     final deviceColumns = await encrypted.rawQuery('PRAGMA table_info(devices)');
     expect(

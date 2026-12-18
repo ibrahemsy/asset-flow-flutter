@@ -5,6 +5,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:uuid/uuid.dart';
 import '../services/local_auth_service.dart';
 import '../services/local_repository.dart';
+import '../services/local_inventory_service.dart';
 import '../services/local_approval_service.dart';
 import '../services/local_backup_service.dart';
 import '../services/local_attachment_service.dart';
@@ -20,6 +21,45 @@ import 'local_maintenance_screen.dart';
 import 'local_network_map_screen.dart';
 import 'local_asset_components_screen.dart';
 import 'local_inventory_screen.dart';
+
+/// Return only devices whose stable foreign key points to this employee.
+/// Display names are deliberately not used as an identity fallback because
+/// legacy records can contain duplicate employee names.
+List<Map<String, Object?>> employeeAssignedDevicesForId(
+  Iterable<Map<String, Object?>> devices,
+  String employeeId,
+) {
+  final id = employeeId.trim();
+  if (id.isEmpty) return <Map<String, Object?>>[];
+  return devices
+      .where((device) => device['assigned_employee_id']?.toString() == id)
+      .toList();
+}
+
+/// Match custody movements using employee foreign keys stored in data_json.
+/// Historical name-only events remain unlinked rather than being attributed
+/// to the wrong person when two employees share a name.
+List<Map<String, Object?>> employeeCustodyMovementsForId(
+  Iterable<Map<String, Object?>> movements,
+  String employeeId,
+) {
+  final id = employeeId.trim();
+  if (id.isEmpty) return <Map<String, Object?>>[];
+  return movements.where((movement) {
+    try {
+      final decoded = jsonDecode(movement['data_json']?.toString() ?? '{}');
+      if (decoded is! Map) return false;
+      final details = Map<String, dynamic>.from(decoded);
+      return <String>[
+        'employee_id',
+        'from_employee_id',
+        'to_employee_id',
+      ].any((key) => details[key]?.toString() == id);
+    } catch (_) {
+      return false;
+    }
+  }).toList();
+}
 
 List<({String title, IconData icon})> localWorkspaceTabsForRole(String role) {
   final isDirector = role == 'director';
@@ -97,6 +137,7 @@ class LocalWorkspaceScreen extends StatefulWidget {
 }
 class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   final _repo = LocalRepository();
+  final _inventory = LocalInventoryService();
   final _auth = LocalAuthService();
   final _approvals = LocalApprovalService();
   final _backup = LocalBackupService();
@@ -1052,20 +1093,27 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
 
   Future<void> _showEmployeeDetails(Map<String,Object?> employee) async {
     final fullName=employee['full_name']?.toString()??'';
-    final departmentMovements=await _departments.employeeHistory(employee['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);
-    final assigned=_devices.where((device)=>
-      device['assigned_employee']?.toString().trim()==fullName.trim()).toList();
-    final employeeMovements=_moves.where((movement) {
+    final employeeId=employee['id']?.toString()??'';
+    final departmentMovements=await _departments.employeeHistory(employeeId,actorId:widget.user.id,actorUsername:widget.user.username);
+    final assigned=employeeAssignedDevicesForId(_devices,employeeId);
+    final employeeMovements=employeeCustodyMovementsForId(_moves,employeeId);
+    List<Map<String,Object?>> assignedSerialStock=[];
+    String? serialStockReadError;
+    if(_canWrite || _admin) {
       try {
-        final decoded=jsonDecode(movement['data_json']?.toString()??'{}');
-        if(decoded is! Map) return false;
-        final data=Map<String,dynamic>.from(decoded);
-        return [data['employee'],data['from'],data['to']]
-          .any((name)=>name?.toString().trim()==fullName.trim());
-      } catch (_) {
-        return false;
+        final serialRows=await _inventory.serials(
+          actorId:widget.user.id,
+          actorUsername:widget.user.username,
+        );
+        assignedSerialStock=serialRows
+          .where((row)=>row['assigned_employee_id']?.toString()==employeeId)
+          .toList();
+      } catch(error) {
+        serialStockReadError=error.toString();
       }
-    }).toList();
+    } else {
+      serialStockReadError='لا تملك صلاحية الاطلاع على بيانات المخزون المسلسل.';
+    }
     const movementLabels=<String,String>{
       'handover':'تسليم عهدة',
       'return':'إرجاع عهدة',
@@ -1128,6 +1176,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             ),
           const Divider(),
           Text('الأجهزة المسجلة بعهدته (${assigned.length})',style:Theme.of(context).textTheme.titleMedium),
+          const Padding(padding:EdgeInsets.symmetric(horizontal:12,vertical:4),child:Text('يُعرض فقط ما يرتبط بمعرّف الموظف؛ السجلات التاريخية غير المعرّفة لا تُنسب بالاسم منعاً لخلط عهدة موظفين متشابهَي الاسم.')),
           if(assigned.isEmpty) const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد أجهزة مسجلة بعهدة هذا الموظف.')),
           for(final device in assigned)
             ListTile(
@@ -1137,7 +1186,20 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
               onTap:()=>_showDeviceDetails(device),
             ),
           const Divider(),
+          Text('القطع التسلسلية المسندة إليه (${assignedSerialStock.length})',style:Theme.of(context).textTheme.titleMedium),
+          if(serialStockReadError!=null)
+            Padding(padding:const EdgeInsets.all(12),child:Text('تعذر تحميل القطع المسلسلة: $serialStockReadError')),
+          if(serialStockReadError==null && assignedSerialStock.isEmpty)
+            const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد قطع مخزنية مسلسلة مسندة لهذا الموظف.')),
+          for(final serial in assignedSerialStock)
+            ListTile(
+              leading:const Icon(Icons.memory_outlined),
+              title:Text('${value(serial['item_name'])} — ${value(serial['serial_number'])}'),
+              subtitle:Text('الحالة: ${value(serial['status'])} • الجهاز المرتبط: ${value(serial['device_name'])}'),
+            ),
+          const Divider(),
           Text('سجل حركات العهدة (${employeeMovements.length})',style:Theme.of(context).textTheme.titleMedium),
+          const Padding(padding:EdgeInsets.symmetric(horizontal:12,vertical:4),child:Text('تُعرض الحركات التي تحتوي معرّف الموظف الثابت؛ الحركات القديمة التي تحمل الاسم فقط قد لا تظهر هنا.')),
           if(employeeMovements.isEmpty)
             const Padding(padding:EdgeInsets.all(12),child:Text('لا توجد حركات عهدة مسجلة لهذا الموظف.')),
           for(final movement in employeeMovements)
@@ -1173,6 +1235,19 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         if(decoded is Map)existingMetadata=Map<String,dynamic>.from(decoded);
       }catch(_){}
     }
+    var departmentRows=<Map<String,Object?>>[];
+    String? selectedDepartmentId;
+    if(table=='employees' && row==null){
+      try{
+        departmentRows=await _departments.departments(
+          actorId:widget.user.id,
+          actorUsername:widget.user.username,
+        );
+      }catch(error){
+        _msg('تعذر تحميل قائمة الأقسام: $error');
+        return;
+      }
+    }
     final fields = <String,TextEditingController>{
       for (final entry in labels.entries)
         entry.key: TextEditingController(text: row?[entry.key]?.toString() ?? existingMetadata[entry.key]?.toString() ?? (entry.key == 'status' ? (table == 'pending_requests' ? 'pending' : 'active') : '')),
@@ -1205,13 +1280,46 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                         onChanged:(value)=>e.value.text=value??'',
                         validator:(value)=>(value?.isEmpty??true)?'يرجى اختيار الجهاز':null,
                       )
-                    : TextFormField(
-                        controller:e.value,
-                        keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
-                        textInputAction:TextInputAction.next,
-                        decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
-                        validator:(v)=>(v?.trim().isEmpty??true)?'هذا الحقل مطلوب':null,
-                      ),
+                    : (table=='employees' && e.key=='department' && row==null)
+                        ? DropdownButtonFormField<String?>(
+                            value:selectedDepartmentId,
+                            isExpanded:true,
+                            decoration:InputDecoration(
+                              labelText:labels[e.key],
+                              border:const OutlineInputBorder(),
+                              helperText:'اختر القسم من السجل المعتمد؛ يمكن تركه دون قسم.',
+                            ),
+                            items:[
+                              const DropdownMenuItem<String?>(
+                                value:null,
+                                child:Text('بدون قسم'),
+                              ),
+                              ...departmentRows.map((department)=>DropdownMenuItem<String?>(
+                                value:department['id'].toString(),
+                                child:Text(
+                                  '${department['name']} • ${department['code']}',
+                                  overflow:TextOverflow.ellipsis,
+                                ),
+                              )),
+                            ],
+                            onChanged:(value){
+                              selectedDepartmentId=value;
+                              final selected=departmentRows.where((d)=>d['id']?.toString()==value).toList();
+                              e.value.text=selected.isEmpty?'':selected.first['name'].toString();
+                            },
+                          )
+                        : TextFormField(
+                            controller:e.value,
+                            readOnly:table=='employees' && e.key=='department' && row!=null,
+                            enabled:!(table=='employees' && e.key=='department' && row!=null),
+                            keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
+                            textInputAction:TextInputAction.next,
+                            decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
+                            validator:(v){
+                              if(table=='employees' && e.key=='department')return null;
+                              return (v?.trim().isEmpty??true)?'هذا الحقل مطلوب':null;
+                            },
+                          ),
               )).toList(),
             ),
           ),
@@ -1234,6 +1342,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
               }
             : <String,Object?>{
                 for(final e in fields.entries)e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
+                if(table=='employees' && row==null)'department_id':selectedDepartmentId,
                 'data_json':jsonEncode({'origin':'windows_local'}),
               };
         await _repo.save(table,id:row?['id']?.toString()??_uuid.v4(),actorId:widget.user.id,actorUsername:widget.user.username,values:values);

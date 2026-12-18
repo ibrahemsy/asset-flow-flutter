@@ -71,4 +71,40 @@ void main() {
       expect(titles, hasLength(14));
     });
   });
+
+  group('employee detail identity matching', () {
+    test('same-name employees only see assets and custody movements linked by ID', () {
+      const devices = <Map<String, Object?>>[
+        {'id': 'device-1', 'assigned_employee': 'أحمد', 'assigned_employee_id': 'employee-1'},
+        {'id': 'device-2', 'assigned_employee': 'أحمد', 'assigned_employee_id': 'employee-2'},
+        {'id': 'legacy-device', 'assigned_employee': 'أحمد'},
+      ];
+      expect(
+        employeeAssignedDevicesForId(devices, 'employee-1').map((row) => row['id']),
+        ['device-1'],
+      );
+      expect(
+        employeeAssignedDevicesForId(devices, 'employee-2').map((row) => row['id']),
+        ['device-2'],
+      );
+
+      const movements = <Map<String, Object?>>[
+        {'id': 'handover-1', 'data_json': '{"employee":"أحمد","employee_id":"employee-1"}'},
+        {'id': 'handover-2', 'data_json': '{"employee":"أحمد","employee_id":"employee-2"}'},
+        {'id': 'transfer', 'data_json': '{"from":"أحمد","from_employee_id":"employee-2","to":"أحمد","to_employee_id":"employee-1"}'},
+        {'id': 'replacement', 'data_json': '{"employee":"أحمد","employee_id":"employee-1"}'},
+        {'id': 'legacy-name-only', 'data_json': '{"employee":"أحمد"}'},
+      ];
+      expect(
+        employeeCustodyMovementsForId(movements, 'employee-1').map((row) => row['id']),
+        ['handover-1', 'transfer', 'replacement'],
+      );
+      expect(
+        employeeCustodyMovementsForId(movements, 'employee-2').map((row) => row['id']),
+        ['handover-2', 'transfer'],
+      );
+      expect(employeeAssignedDevicesForId(devices, ''), isEmpty);
+      expect(employeeCustodyMovementsForId(movements, ''), isEmpty);
+    });
+  });
 }

@@ -28,7 +28,7 @@ void main() {
       () async {
     final db = await database.database;
     final version = await db.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 14);
+    expect(version.single.values.single, 16);
 
     final tableRows = await db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table'",
@@ -43,6 +43,8 @@ void main() {
     expect(custodyColumns.map((row) => row['name']), containsAll(['employee_from_id', 'employee_to_id']));
     final accessoryMovementColumns = await db.rawQuery('PRAGMA table_info(accessory_movements)');
     expect(accessoryMovementColumns.map((row) => row['name']), containsAll(['from_employee_id', 'to_employee_id']));
+    final serialColumns = await db.rawQuery('PRAGMA table_info(stock_item_serials)');
+    expect(serialColumns.map((row) => row['name']), contains('assigned_employee_id'));
 
     const requiredTables = {
       'app_users',
@@ -115,6 +117,7 @@ void main() {
         'stock_item_serials_item_status_idx',
         'stock_item_serials_warehouse_idx',
         'stock_item_serials_device_idx',
+        'stock_item_serials_employee_idx',
         'custody_documents_date_idx',
         'custody_items_document_idx',
         'custody_items_device_idx',

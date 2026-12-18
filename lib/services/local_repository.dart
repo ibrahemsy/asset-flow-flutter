@@ -15,7 +15,7 @@ class LocalRepository {
   static const _uuid = Uuid();
 
   static const Map<String, Set<String>> _allowedColumns = {
-    'employees': {'employee_number','full_name','department','job_title','phone','email','status','data_json'},
+    'employees': {'employee_number','full_name','department','department_id','job_title','phone','email','status','data_json'},
     'devices': {
       'asset_number','barcode','serial_number','name','category','status',
       'location','assigned_employee','data_json',
@@ -155,14 +155,50 @@ class LocalRepository {
             : table == 'network_switches'
                 ? ['id', 'ports_count']
                 : table == 'employees'
-                    ? ['id', 'department']
+                    ? ['id', 'department', 'department_id']
                     : ['id'],
         where: 'id = ?',
         whereArgs: [id],
         limit: 1,
       );
-      if (table == 'employees' && existing.isNotEmpty && values.containsKey('department') && values['department']?.toString().trim() != existing.first['department']?.toString().trim()) {
-        throw StateError('تغيير قسم الموظف يجب أن يتم عبر عملية نقل القسم حتى يُسجّل في سجل التنقلات.');
+      if (table == 'employees') {
+        if (existing.isNotEmpty) {
+          final currentDepartment = existing.first['department']?.toString().trim() ?? '';
+          final currentDepartmentId = existing.first['department_id']?.toString();
+          final requestedDepartment = values.containsKey('department')
+              ? values['department']?.toString().trim() ?? ''
+              : currentDepartment;
+          final requestedDepartmentId = values.containsKey('department_id')
+              ? values['department_id']?.toString()
+              : currentDepartmentId;
+          if (requestedDepartment != currentDepartment ||
+              requestedDepartmentId != currentDepartmentId) {
+            throw StateError('تغيير قسم الموظف يجب أن يتم عبر عملية نقل القسم حتى يُسجّل في سجل التنقلات.');
+          }
+        } else {
+          final rawDepartmentId = values['department_id']?.toString().trim();
+          final providedName = values['department']?.toString().trim() ?? '';
+          if (rawDepartmentId == null || rawDepartmentId.isEmpty) {
+            if (providedName.isNotEmpty) {
+              throw StateError('اختر القسم من القائمة المعتمدة حتى يُحفظ معرّف القسم الصحيح.');
+            }
+          } else {
+            final departments = await txn.query(
+              'departments',
+              columns: ['name'],
+              where: 'id = ? AND is_active = 1',
+              whereArgs: [rawDepartmentId],
+              limit: 1,
+            );
+            if (departments.isEmpty) {
+              throw StateError('القسم المحدد غير موجود أو غير نشط.');
+            }
+            final departmentName = departments.single['name']?.toString().trim() ?? '';
+            if (providedName.toLowerCase() != departmentName.toLowerCase()) {
+              throw StateError('اسم القسم لا يطابق القسم المحدد.');
+            }
+          }
+        }
       }
       if (table == 'network_switches') {
         final rawCount = values.containsKey('ports_count') ? values['ports_count'] : (existing.isEmpty ? null : existing.first['ports_count']);
@@ -234,21 +270,41 @@ class LocalRepository {
       if (table == 'employees') {
         final employee = await txn.query(
           'employees',
-          columns: ['full_name'],
+          columns: ['id', 'full_name'],
           where: 'id = ?',
           whereArgs: [id],
           limit: 1,
         );
         if (employee.isNotEmpty) {
-          final assigned = await txn.query(
+          final employeeName = employee.first['full_name']?.toString().trim() ?? '';
+          final assignedDevices = await txn.query(
             'devices',
             columns: ['id'],
-            where: 'trim(assigned_employee) = ?',
-            whereArgs: [employee.first['full_name']],
+            where: 'assigned_employee_id = ? OR '
+                '(assigned_employee_id IS NULL AND trim(assigned_employee) = ?)',
+            whereArgs: [id, employeeName],
             limit: 1,
           );
-          if (assigned.isNotEmpty) {
-            throw StateError('لا يمكن حذف موظف ما زالت أجهزة مسجلة بعهدته.');
+          final assignedAccessories = await txn.query(
+            'asset_accessories',
+            columns: ['id'],
+            where: 'assigned_employee_id = ? OR '
+                '(assigned_employee_id IS NULL AND trim(assigned_employee) = ?)',
+            whereArgs: [id, employeeName],
+            limit: 1,
+          );
+          final assignedSerialStock = await txn.query(
+            'stock_item_serials',
+            columns: ['id'],
+            where: 'assigned_employee_id = ? OR '
+                '(assigned_employee_id IS NULL AND trim(assigned_employee) = ?)',
+            whereArgs: [id, employeeName],
+            limit: 1,
+          );
+          if (assignedDevices.isNotEmpty ||
+              assignedAccessories.isNotEmpty ||
+              assignedSerialStock.isNotEmpty) {
+            throw StateError('لا يمكن حذف موظف ما زالت أجهزة أو ملحقات أو قطع تسلسلية مسجلة بعهدته.');
           }
         }
       }

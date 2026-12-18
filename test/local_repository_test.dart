@@ -200,10 +200,168 @@ void main() {
 
   test('existing employee department cannot be changed outside transfer workflow', () async {
     const employeeId = 'employee-department-guard';
-    await repository.save('employees', id: employeeId, values: {'employee_number':'EMP-DEPT-001','full_name':'موظف القسم','department':'تقنية المعلومات','status':'active','data_json':'{}'}, actorId:admin.id, actorUsername:admin.username);
-    await expectLater(repository.save('employees', id:employeeId, values:{'department':'الشؤون المالية'}, actorId:technician.id, actorUsername:technician.username), throwsA(isA<StateError>()));
-    final saved=await repository.byId('employees',employeeId,actorId:admin.id,actorUsername:admin.username);
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('departments', {
+      'id': 'department-guard-it',
+      'code': 'GUARD-IT',
+      'name': 'تقنية المعلومات',
+      'is_active': 1,
+      'created_at': now,
+      'updated_at': now,
+    });
+    await repository.save(
+      'employees',
+      id: employeeId,
+      values: {
+        'employee_number': 'EMP-DEPT-001',
+        'full_name': 'موظف القسم',
+        'department': 'تقنية المعلومات',
+        'department_id': 'department-guard-it',
+        'status': 'active',
+        'data_json': '{}',
+      },
+      actorId: admin.id,
+      actorUsername: admin.username,
+    );
+    await expectLater(
+      repository.save(
+        'employees',
+        id: employeeId,
+        values: {'department': 'الشؤون المالية'},
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(
+      repository.save(
+        'employees',
+        id: employeeId,
+        values: {'department_id': 'department-guard-finance'},
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    final saved = await repository.byId(
+      'employees',
+      employeeId,
+      actorId: admin.id,
+      actorUsername: admin.username,
+    );
     expect(saved?['department'],'تقنية المعلومات');
+    expect(saved?['department_id'],'department-guard-it');
+  });
+
+  test('new employee department must reference an active department and cannot bypass transfer history', () async {
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    for (final department in [
+      {'id': 'department-it', 'code': 'IT', 'name': 'تقنية المعلومات'},
+      {'id': 'department-finance', 'code': 'FIN', 'name': 'الشؤون المالية'},
+    ]) {
+      await db.insert('departments', {
+        ...department,
+        'is_active': 1,
+        'created_at': now,
+        'updated_at': now,
+      });
+    }
+
+    await repository.save(
+      'employees',
+      id: 'employee-managed-department',
+      values: {
+        'employee_number': 'EMP-MANAGED-001',
+        'full_name': 'موظف مرتبط بقسم',
+        'department': 'تقنية المعلومات',
+        'department_id': 'department-it',
+        'status': 'active',
+        'data_json': '{}',
+      },
+      actorId: admin.id,
+      actorUsername: admin.username,
+    );
+    final saved = await repository.byId(
+      'employees',
+      'employee-managed-department',
+      actorId: admin.id,
+      actorUsername: admin.username,
+    );
+    expect(saved?['department_id'], 'department-it');
+
+    await expectLater(
+      repository.save(
+        'employees',
+        id: 'employee-managed-department',
+        values: {'department_id': 'department-finance'},
+        actorId: technician.id,
+        actorUsername: technician.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    await expectLater(
+      repository.save(
+        'employees',
+        id: 'employee-name-only-department',
+        values: {
+          'employee_number': 'EMP-MANAGED-003',
+          'full_name': 'موظف بقسم نصي فقط',
+          'department': 'تقنية المعلومات',
+          'status': 'active',
+          'data_json': '{}',
+        },
+        actorId: technician.id,
+        actorUsername: technician.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    await expectLater(
+      repository.save(
+        'employees',
+        id: 'employee-invalid-department',
+        values: {
+          'employee_number': 'EMP-MANAGED-002',
+          'full_name': 'موظف بقسم غير صالح',
+          'department': 'قسم غير موجود',
+          'department_id': 'department-missing',
+          'status': 'active',
+          'data_json': '{}',
+        },
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    await db.insert('departments', {
+      'id': 'department-inactive',
+      'code': 'INACTIVE',
+      'name': 'قسم غير نشط',
+      'is_active': 0,
+      'created_at': now,
+      'updated_at': now,
+    });
+    await expectLater(
+      repository.save(
+        'employees',
+        id: 'employee-inactive-department',
+        values: {
+          'employee_number': 'EMP-MANAGED-004',
+          'full_name': 'موظف بقسم غير نشط',
+          'department': 'قسم غير نشط',
+          'department_id': 'department-inactive',
+          'status': 'active',
+          'data_json': '{}',
+        },
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
   });
 
   test('employee create and update always maintain required UTC timestamps', () async {
@@ -278,6 +436,144 @@ void main() {
       throwsA(isA<StateError>()),
     );
     expect(await repository.byId('employees', 'employee-1', actorId: admin.id, actorUsername: admin.username), isNotNull);
+  });
+
+  test('employee deletion distinguishes duplicate names and blocks assigned accessories', () async {
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    for (final employee in [
+      {'id': 'duplicate-employee-1', 'employee_number': 'EMP-DUP-001'},
+      {'id': 'duplicate-employee-2', 'employee_number': 'EMP-DUP-002'},
+    ]) {
+      await db.insert('employees', {
+        ...employee,
+        'full_name': 'أحمد',
+        'status': 'active',
+        'data_json': '{}',
+        'created_at': now,
+        'updated_at': now,
+      });
+    }
+    await db.insert('devices', {
+      'id': 'duplicate-owner-device',
+      'name': 'Laptop assigned to second Ahmad',
+      'asset_number': 'AST-DUP-002',
+      'status': 'بعهدة موظف',
+      'assigned_employee': 'أحمد',
+      'assigned_employee_id': 'duplicate-employee-2',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+    await db.insert('asset_accessories', {
+      'id': 'duplicate-owner-accessory',
+      'accessory_number': 'ACC-DUP-002',
+      'name': 'Mouse assigned to second Ahmad',
+      'category': 'ملحقات حاسوب',
+      'condition': 'سليم',
+      'status': 'available',
+      'assigned_employee': 'أحمد',
+      'assigned_employee_id': 'duplicate-employee-2',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+
+    // The second employee's assets must not prevent deleting the first
+    // employee merely because both people have the same display name.
+    await repository.delete(
+      'employees',
+      id: 'duplicate-employee-1',
+      actorId: admin.id,
+      actorUsername: admin.username,
+    );
+    expect(
+      await repository.byId(
+        'employees',
+        'duplicate-employee-1',
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      isNull,
+    );
+
+    // The actual owner cannot be deleted while an assigned accessory remains.
+    await expectLater(
+      repository.delete(
+        'employees',
+        id: 'duplicate-employee-2',
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(
+      await repository.byId(
+        'employees',
+        'duplicate-employee-2',
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      isNotNull,
+    );
+  });
+
+  test('employee cannot be deleted while serial-tracked stock is assigned', () async {
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('employees', {
+      'id': 'serial-stock-employee',
+      'employee_number': 'EMP-SERIAL-001',
+      'full_name': 'موظف القطع التسلسلية',
+      'status': 'active',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+    await db.insert('stock_items', {
+      'id': 'serial-stock-item',
+      'item_code': 'SERIAL-STOCK-ITEM',
+      'name': 'قرص SSD تسلسلي',
+      'category': 'تخزين',
+      'unit': 'قطعة',
+      'track_serial': 1,
+      'minimum_quantity': 0,
+      'compatibility_json': '[]',
+      'data_json': '{}',
+      'is_active': 1,
+      'created_at': now,
+      'updated_at': now,
+    });
+    await db.insert('stock_item_serials', {
+      'id': 'serial-stock-unit',
+      'item_id': 'serial-stock-item',
+      'serial_number': 'SSD-EMPLOYEE-001',
+      'status': 'issued',
+      'assigned_employee': 'موظف القطع التسلسلية',
+      'assigned_employee_id': 'serial-stock-employee',
+      'last_movement_number': 'STK-ISSUE-001',
+      'created_at': now,
+      'updated_at': now,
+    });
+
+    await expectLater(
+      repository.delete(
+        'employees',
+        id: 'serial-stock-employee',
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(
+      await repository.byId(
+        'employees',
+        'serial-stock-employee',
+        actorId: admin.id,
+        actorUsername: admin.username,
+      ),
+      isNotNull,
+    );
   });
 
   test('movement history remains readable but cannot be changed through generic repository actions', () async {

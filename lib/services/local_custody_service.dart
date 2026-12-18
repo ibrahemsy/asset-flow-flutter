@@ -107,8 +107,8 @@ class LocalCustodyService {
       final returnedStatus = condition == 'سليم' ? 'متاح' : condition;
       await txn.update('devices',{'assigned_employee':null,'assigned_employee_id':null,'status':returnedStatus,'updated_at':now},where:'id=?',whereArgs:[oldDeviceId]);
       await txn.update('devices',{'assigned_employee':resolvedEmployee,'assigned_employee_id':resolvedEmployeeId,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[newDeviceId]);
-      await _movement(txn,oldDeviceId,'replacement_return',now,number,actorId,actorUsername,{'employee':normalizedEmployee,'replacement_device_id':newDeviceId,'condition':condition,'returned_accessories':oldAccessories});
-      await _movement(txn,newDeviceId,'replacement_handover',now,number,actorId,actorUsername,{'employee':normalizedEmployee,'replaced_device_id':oldDeviceId,'issued_accessories':newAccessories});
+      await _movement(txn,oldDeviceId,'replacement_return',now,number,actorId,actorUsername,{'employee':normalizedEmployee,'employee_id':resolvedEmployeeId,'replacement_device_id':newDeviceId,'condition':condition,'returned_accessories':oldAccessories});
+      await _movement(txn,newDeviceId,'replacement_handover',now,number,actorId,actorUsername,{'employee':normalizedEmployee,'employee_id':resolvedEmployeeId,'replaced_device_id':oldDeviceId,'issued_accessories':newAccessories});
       return number;
     });
   }
