@@ -1099,18 +1099,18 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     final employeeMovements=employeeCustodyMovementsForId(_moves,employeeId);
     List<Map<String,Object?>> assignedSerialStock=[];
     String? serialStockReadError;
-    if(_canWrite || _admin) {
-      try {
-        final serialRows=await _inventory.serials(
-          actorId:widget.user.id,
-          actorUsername:widget.user.username,
-        );
-        assignedSerialStock=serialRows
-          .where((row)=>row['assigned_employee_id']?.toString()==employeeId)
-          .toList();
-      } catch(error) {
-        serialStockReadError=error.toString();
-      }
+    // Serial assignments are part of the employee's read-only profile;
+    // viewers must see them too, even though they cannot issue or modify stock.
+    try {
+      final serialRows=await _inventory.serials(
+        actorId:widget.user.id,
+        actorUsername:widget.user.username,
+      );
+      assignedSerialStock=serialRows
+        .where((row)=>row['assigned_employee_id']?.toString()==employeeId)
+        .toList();
+    } catch(error) {
+      serialStockReadError=error.toString();
     }
     const movementLabels=<String,String>{
       'handover':'تسليم عهدة',
