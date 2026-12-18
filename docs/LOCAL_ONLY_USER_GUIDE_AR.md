@@ -1,8 +1,6 @@
-> **حزمة Windows الأحدث:** نجح [GitHub Actions #1088](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/49103997839) على commit `04bd3eaa9e6c20a2df4bce0c358e4234a06a57a4`. Artifact باسم `asset-flow-windows-desktop-x64` حجمه 13,360,068 بايت، وبصمة SHA-256 للأرشيف الخارجي: `6b7844c75c53ec74283e3d110a88286a23973cbe229e88de552913b08c251d8f`. يحتوي على ZIP الداخلي `asset-flow-windows-x64.zip` وبصمته SHA-256: `a29dc5669452da818d1f3443a5ff24f31dbd72a4ea046f664505739af979e923`. تم تنزيل الأرشيفين وفحص المحتويات؛ يتضمن الملف التنفيذي ومكتبات Flutter وSQLite3MC وملفات التراخيص. اجتاز البناء التحليل الساكن واختبارات الوحدة والواجهات وبناء Windows والتغليف ورفع الحزمة. هذا تحقق آلي، وليس بديلاً عن اختبار Windows 11 فعلي.
+> **حالة التحقق الأحدث (2026-12-18):** نجح Windows CI #1722 على رأس الشيفرة `e7c2ab8e6ec531590f7e4de3ea177480fa561111`، ونجح CI #1723 على رأس التوثيق الحالي `0da4df5995538cbdccc400027c6c03d3e1fbfdd0`. [تشغيل #1723](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50292403177). Artifact الحالي `asset-flow-windows-desktop-x64`، ID `17225956428`، الحجم 24,524,645 بايت. نزّله من قسم Artifacts في صفحة التشغيل. هذه نتيجة بناء آلي ولا تعني إتمام القبول الميداني على Windows 10/11.
 
-> هذا الدليل يخص فرع `feature/local-sqlite-encryption-integration` ونسخة Windows المبنية من commit الموضح أعلاه.
->
-> التطبيق يعمل محلياً على الكمبيوتر باستخدام Flutter وSQLite. لا يحتاج إلى Firebase أو Supabase أو اتصال بخادم سحابي.
+> يحل هذا التحديث محل معلومات الحزم القديمة ورؤوس الفروع القديمة الواردة في النسخ التاريخية من هذا الدليل. التطبيق الحالي Flutter لسطح مكتب Windows x64 ويعمل بقاعدة SQLite محلية، دون اعتماد تشغيلي على Supabase أو Firebase أو خادم خارجي.
 
 ## 1. متطلبات التشغيل
 
