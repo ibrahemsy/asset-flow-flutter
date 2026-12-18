@@ -1,6 +1,6 @@
 # دليل المستخدم — Asset Flow
 
-> **حالة التحقق الأحدث (2026-12-18):** نجح Windows CI #1722 على رأس الشيفرة `e7c2ab8e6ec531590f7e4de3ea177480fa561111`، ونجح CI #1723 على رأس التوثيق الحالي `0da4df5995538cbdccc400027c6c03d3e1fbfdd0`. [تشغيل #1723](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50292403177). Artifact الحالي `asset-flow-windows-desktop-x64`، ID `17225956428`، الحجم 24,524,645 بايت. نزّله من قسم Artifacts في صفحة التشغيل. هذه نتيجة بناء آلي ولا تعني إتمام القبول الميداني على Windows 10/11.
+> **حالة التحقق الأحدث (2026-12-18):** نجح Windows CI #1726 على رأس الفرع `feature/employee-identity-detail-fix`، commit `53b3df9e261a7517624ead7cecbe8d67e58adf07`، بما يشمل التحليل والاختبارات وبناء Windows Release وتجهيز ZIP ومثبت Inno Setup ورفع الحزمة. [تشغيل #1726](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50306497768). Artifact `asset-flow-windows-desktop-x64`، ID `17230343846`، الحجم 24,526,189 بايت، SHA-256 `7b71760d2ed21b3cd6883ba764da32b826940bcd7e82f87e281ec411d1296aab`. هذه نتيجة بناء آلي ولا تعني إتمام القبول الميداني على Windows 10/11.
 
 > يحل هذا التحديث محل معلومات الحزم القديمة ورؤوس الفروع القديمة الواردة في النسخ التاريخية من هذا الدليل. التطبيق الحالي Flutter لسطح مكتب Windows x64 ويعمل بقاعدة SQLite محلية، دون اعتماد تشغيلي على Supabase أو Firebase أو خادم خارجي.
 
@@ -13,13 +13,13 @@
 
 ## 2. التثبيت والتشغيل
 
-1. افتح [تشغيل GitHub Actions #1723](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50292403177) ونزّل Artifact باسم `asset-flow-windows-desktop-x64` من قسم Artifacts. يحتوي الأثر على `asset-flow-windows-x64.zip` و`AssetFlow-Setup.exe`.
+1. افتح [تشغيل GitHub Actions #1723](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50306497768) ونزّل Artifact باسم `asset-flow-windows-desktop-x64` من قسم Artifacts. يحتوي الأثر على `asset-flow-windows-x64.zip` و`AssetFlow-Setup.exe`.
 2. للتثبيت المعتاد، شغّل `AssetFlow-Setup.exe` واتبع تعليمات المثبت. وللتشغيل المحمول، فك ضغط `asset-flow-windows-x64.zip` كاملاً إلى مجلد دائم.
 3. عند استخدام ZIP، افتح المجلد الناتج بعد فك الضغط.
 4. شغّل `asset_flow_flutter.exe` من مجلد الإصدار، ولا تشغله من داخل ZIP.
 5. في أول تشغيل ستظهر شاشة إنشاء المدير المحلي الأول.
 
-هذه الحزمة ناتجة عن CI #1723، المبني على تحديث توثيقي بعد رأس الشيفرة الذي اجتاز CI #1722. تحتوي على ZIP محمول ومثبت Windows بصيغة EXE عبر Inno Setup؛ لا يوجد مثبت MSI. نجاح البناء الآلي لا يغني عن اختبار التثبيت على Windows 10/11 فعلياً.
+هذه الحزمة ناتجة عن CI #1726، المبني مباشرة على رأس PR #20 الحالي. تحتوي على ZIP محمول ومثبت Windows بصيغة EXE عبر Inno Setup؛ لا يوجد مثبت MSI. نجاح البناء الآلي لا يغني عن اختبار التثبيت على Windows 10/11 فعلياً.
 
 ## 3. إنشاء المدير المحلي الأول
 
