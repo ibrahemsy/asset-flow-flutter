@@ -1,14 +1,17 @@
 # حالة القبول والتسليم — Asset Flow Windows Local
 تاريخ المراجعة: 2026-12-18
 
-## الحالة الحالية — PR #20 وWindows CI #1726
-- رأس الفرع الحالي: `53b3df9e261a7517624ead7cecbe8d67e58adf07`.
+## الحالة الحالية — PR #20 وWindows CI #1731
+- رأس شيفرة التطبيق: `fe5b02df49142f7ba41d985b86034cb7e8328c2c`.
+- نجح Windows CI #1731 بالكامل على هذا الرأس، بما يشمل حل الاعتماديات والتحليل الساكن واختبارات الوحدة والواجهات وبناء Windows Release x64 وتجهيز ZIP ومثبت Inno Setup ورفع الحزمة.
+- [تشغيل CI #1731](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50309769494).
+- Artifact: `asset-flow-windows-desktop-x64`، ID `17233910456`، الحجم 24,524,805 بايت، SHA-256 `7ce365b796d3c9bb3efa817fddc403f250a3bc1d229a32197394f95706a13df2`، صالح حتى 2027-03-18.
+- نزّل الحزمة من قسم Artifacts في صفحة التشغيل. Artifact مؤقت الصلاحية وليس GitHub Release دائماً؛ احفظ نسخة محلية بعد التنزيل.
+- نجاح CI يثبت التحليل والاختبارات وبناء Windows والتغليف على هذا الرأس، لكنه لا يثبت القبول اليدوي على جهاز فعلي.
 - طلب السحب #20 مفتوح كـ Draft وغير مدمج: https://github.com/ibrahemsy/asset-flow-flutter/pull/20.
-- أحدث تشغيل على هذا الرأس هو [Windows CI #1726](https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50306497768)، واكتمل بحالة `completed` ونتيجة `success` على commit `53b3df9e261a7517624ead7cecbe8d67e58adf07`.
-- نجحت جميع المراحل: إعداد Flutter، حل الاعتماديات، التحليل الساكن، اختبارات الوحدة والواجهات، بناء Windows Release مع Obfuscation، إزالة ملفات الرموز التطويرية، تضمين تراخيص SQLite3MC، تجهيز ZIP ومثبت Inno Setup ورفع Artifact.
-- Artifact: `asset-flow-windows-desktop-x64`، ID `17230343846`، الحجم 24,526,189 بايت، SHA-256 `7b71760d2ed21b3cd6883ba764da32b826940bcd7e82f87e281ec411d1296aab`، صالح حتى 2027-03-18.
-- يتضمن الأثر `asset-flow-windows-x64.zip` و`AssetFlow-Setup.exe` وفق Workflow؛ التنزيل من قسم Artifacts في صفحة التشغيل.
-- هذا نجاح CI على رأس الفرع الحالي، لكنه لا يغلق اختبار التثبيت والتشغيل اليدوي على Windows 10/11.
+- التعديلات الأخيرة تشمل سلامة إعادة التهيئة: حذف ملفات التطبيق قبل مفاتيح التشفير، مع اختبارات فشل تنظيف الملفات وفشل الحذف الجزئي للمفاتيح وإعادة المحاولة.
+- القبول الميداني على Windows 10/11 ما زال مفتوحاً ولا يجوز وصف النسخة بأنها معتمدة إنتاجياً.
+
 ### سجلات بناء سابقة (للتاريخ فقط)
 - CI #1722 على commit `e7c2ab8e6ec531590f7e4de3ea177480fa561111`: نجح، Artifact ID `17220813993`.
 - CI #1723 على تحديث توثيقي `0da4df5995538cbdccc400027c6c03d3e1fbfdd0`: نجح، Artifact ID `17225956428`.
@@ -16,11 +19,9 @@
 - القبول الميداني على Windows 10/11 ما زال مفتوحاً ولا يجوز وصف النسخة بأنها معتمدة إنتاجياً.
 
 ## فحص تكامل النشر الخارجي — 2026-12-18
-- يظهر على commit التطبيق `53b3df9e261a7517624ead7cecbe8d67e58adf07` وعلى commit التوثيق الحالي فحص GitHub App باسم `Workers Builds: asset-flow-flutter` من Cloudflare Workers and Pages بنتيجة `failure`.
-- نص النتيجة الرسمي: `Preview creation failed: Authentication error`؛ أي أن إنشاء Preview تعذر بسبب مصادقة تكامل Cloudflare، وليس بسبب فشل تحليل Flutter أو اختبارات التطبيق.
-- على شجرة رأس PR #20 التي تم فحصها (175 مساراً) لا توجد ملفات أو مسارات تحمل `cloudflare` أو `wrangler` أو `netlify` أو `supabase` أو `firebase` أو `firestore`.
-- لا يثبت فشل Preview وحده اعتماد التطبيق على Cloudflare أثناء التشغيل، ولا يثبت إزالة إعداد التكامل من إعدادات GitHub/Cloudflare؛ هذه الإعدادات الخارجية ليست ضمن ملفات المستودع التي يمكن تعديلها بهذا PR.
-- يظل Windows CI #1726 هو فحص بناء التطبيق المحلي، وقد اكتمل بنجاح كما هو موثق أعلاه. يلزم إصلاح/تعطيل تكامل Preview من مالك إعداد Cloudflare/GitHub إذا كان مطلوباً أن تصبح جميع الفحوص الخضراء.
+- على commit التطبيق `fe5b02df49142f7ba41d985b86034cb7e8328c2c` فحص GitHub App باسم `Workers Builds: asset-flow-flutter` من Cloudflare Workers and Pages بنتيجة `failure`.
+- نص النتيجة الرسمي: `Preview creation failed: Authentication error`؛ هذا فشل مصادقة Preview الخارجي، وليس فشل Flutter CI #1731 الذي نجح.
+- يلزم إصلاح/تعطيل تكامل Preview من مالك إعداد Cloudflare/GitHub إذا كان مطلوباً أن تصبح جميع الفحوص خضراء.
 
 ## سجل الحزم التاريخي — GitHub Actions #1640
 - commit: `358d8293b0b774030bad62d11e3a23aa7e5404af` على الفرع `feature/local-backup-e2e-tests`.
