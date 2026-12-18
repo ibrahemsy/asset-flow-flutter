@@ -361,6 +361,68 @@ void main() {
     expect((await inventory.balances(warehouseId: 'main', actorId: director.id, actorUsername: director.username)).single['quantity'], 2);
   });
 
+  test('serial issues reject inactive employees without moving stock', () async {
+    await inventory.saveItem(
+      id: 'serial-inactive-employee',
+      code: 'SERIAL-INACTIVE-EMPLOYEE',
+      name: 'قطعة لا تصرف لموظف غير نشط',
+      category: 'قطع حاسوب',
+      unit: 'قطعة',
+      trackSerial: true,
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    await inventory.receiveSerials(
+      itemId: 'serial-inactive-employee',
+      warehouseId: 'main',
+      serialNumbers: ['SERIAL-INACTIVE-001'],
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('employees', {
+      'id': 'serial-inactive-employee-id',
+      'employee_number': 'SERIAL-INACTIVE-EMP-001',
+      'full_name': 'موظف غير نشط',
+      'status': 'inactive',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+
+    await expectLater(
+      inventory.issueSerials(
+        itemId: 'serial-inactive-employee',
+        warehouseId: 'main',
+        serialNumbers: ['SERIAL-INACTIVE-001'],
+        actorId: director.id,
+        actorUsername: director.username,
+        employeeId: 'serial-inactive-employee-id',
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    final available = await inventory.serials(
+      itemId: 'serial-inactive-employee',
+      status: 'available',
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    expect(available, hasLength(1));
+    expect(available.single['serial_number'], 'SERIAL-INACTIVE-001');
+    expect(available.single['assigned_employee_id'], isNull);
+    expect(
+      (await inventory.balances(
+        warehouseId: 'main',
+        actorId: director.id,
+        actorUsername: director.username,
+      )).single['quantity'],
+      1,
+    );
+  });
+
   test('serial issues reject ambiguous employee names and persist the selected employee ID', () async {
     await inventory.saveItem(
       id: 'serial-employee-identity',
