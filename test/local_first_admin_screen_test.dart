@@ -47,9 +47,9 @@ void main() {
     expect(FocusManager.instance.primaryFocus?.debugLabel,
         'first-admin-confirm-backup-password');
 
-    await tester.enterText(fields.at(5), 'BackupPass123!');
+    await tester.enterText(fields.at(5), 'DifferentBackup123!');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
-    expect(find.text('كلمتا المرور الاحتياطية غير متطابقتين.'), findsNothing);
+    expect(find.text('كلمتا المرور الاحتياطية غير متطابقتين.'), findsOneWidget);
   });
 }
