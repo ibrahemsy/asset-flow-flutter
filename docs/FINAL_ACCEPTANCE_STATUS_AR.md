@@ -15,6 +15,13 @@
 - حل CI #1726 أعلاه محل هذه الحزم بوصفه أحدث بناء ناجح على رأس PR #20 الحالي.
 - القبول الميداني على Windows 10/11 ما زال مفتوحاً ولا يجوز وصف النسخة بأنها معتمدة إنتاجياً.
 
+## فحص تكامل النشر الخارجي — 2026-12-18
+- يظهر على commit التطبيق `53b3df9e261a7517624ead7cecbe8d67e58adf07` وعلى commit التوثيق الحالي فحص GitHub App باسم `Workers Builds: asset-flow-flutter` من Cloudflare Workers and Pages بنتيجة `failure`.
+- نص النتيجة الرسمي: `Preview creation failed: Authentication error`؛ أي أن إنشاء Preview تعذر بسبب مصادقة تكامل Cloudflare، وليس بسبب فشل تحليل Flutter أو اختبارات التطبيق.
+- على شجرة رأس PR #20 التي تم فحصها (175 مساراً) لا توجد ملفات أو مسارات تحمل `cloudflare` أو `wrangler` أو `netlify` أو `supabase` أو `firebase` أو `firestore`.
+- لا يثبت فشل Preview وحده اعتماد التطبيق على Cloudflare أثناء التشغيل، ولا يثبت إزالة إعداد التكامل من إعدادات GitHub/Cloudflare؛ هذه الإعدادات الخارجية ليست ضمن ملفات المستودع التي يمكن تعديلها بهذا PR.
+- يظل Windows CI #1726 هو فحص بناء التطبيق المحلي، وقد اكتمل بنجاح كما هو موثق أعلاه. يلزم إصلاح/تعطيل تكامل Preview من مالك إعداد Cloudflare/GitHub إذا كان مطلوباً أن تصبح جميع الفحوص الخضراء.
+
 ## سجل الحزم التاريخي — GitHub Actions #1640
 - commit: `358d8293b0b774030bad62d11e3a23aa7e5404af` على الفرع `feature/local-backup-e2e-tests`.
 - التشغيل: https://github.com/ibrahemsy/asset-flow-flutter/actions/runs/50177540960
