@@ -15,6 +15,32 @@ class AssetFlowApiClient {
   })  : _http = httpClient ?? http.Client(),
         _storage = secureStorage ?? const FlutterSecureStorage();
 
+  static Future<AssetFlowApiClient?> fromSavedCredentials({
+    required String localUsername,
+    required String localRole,
+  }) async {
+    const secureStorage = FlutterSecureStorage();
+    final url = await secureStorage.read(key: 'asset_flow.central_api_url');
+    final boundUsername = await secureStorage.read(key: 'asset_flow.central_api_username');
+    if (url == null || url.trim().isEmpty || boundUsername != localUsername) return null;
+    final client = AssetFlowApiClient(baseUrl: url.trim(), secureStorage: secureStorage);
+    try {
+      if (!await client.isAuthenticated) {
+        await client.close();
+        return null;
+      }
+      final remote = await client.currentUser();
+      if (remote['username'] != localUsername || remote['role'] != localRole) {
+        await client.close();
+        return null;
+      }
+      return client;
+    } catch (_) {
+      await client.close();
+      return null;
+    }
+  }
+
   static const String _tokenKey = 'asset_flow.api.access_token';
   final String baseUrl;
   final http.Client _http;
