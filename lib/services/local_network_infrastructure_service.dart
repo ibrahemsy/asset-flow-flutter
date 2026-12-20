@@ -209,7 +209,7 @@ class LocalNetworkInfrastructureService {
     const endpointTypes = {'device','outlet_jack','outlet_back','switch_port','patch_panel_port'};
     if (!endpointTypes.contains(fromType) || !endpointTypes.contains(toType)) throw ArgumentError('نوع أحد طرفي المقطع غير مدعوم.');
     if (fromType == toType && fromId == toId && (fromPort ?? '') == (toPort ?? '')) throw ArgumentError('طرفا المقطع لا يمكن أن يكونا المنفذ الفيزيائي نفسه.');
-    if (sequenceNumber < 1 || lengthMeters <= 0 || !{'actual','estimated'}.contains(lengthKind) || !cableStatuses.contains(status)) {
+    if (sequenceNumber < 1 || lengthMeters <= 0 || !lengthMeters.isFinite || !{'actual','estimated'}.contains(lengthKind) || !cableStatuses.contains(status)) {
       throw ArgumentError('ترتيب المقطع أو طوله أو حالته غير صالح.');
     }
     final id = _uuid.v4(), now = DateTime.now().toUtc().toIso8601String();
@@ -226,6 +226,11 @@ class LocalNetworkInfrastructureService {
         return (await txn.query(table, columns: ['id'], where: 'id = ?', whereArgs: [endpointId], limit: 1)).isNotEmpty;
       }
       if (!await endpointExists(fromType, fromId) || !await endpointExists(toType, toId)) throw StateError('أحد طرفي المقطع غير موجود.');
+      await _ensureEndpointAvailable(txn, fromType, fromId, fromPort);
+      await _ensureEndpointAvailable(txn, toType, toId, toPort);
+      final duplicateNumber = await txn.rawQuery('''SELECT id FROM network_cables WHERE lower(cable_number)=lower(?)
+        UNION ALL SELECT id FROM network_cable_route_segments WHERE lower(cable_number)=lower(?) LIMIT 1''', [cableNumber.trim(), cableNumber.trim()]);
+      if (duplicateNumber.isNotEmpty) throw StateError('رقم الكابل مستخدم مسبقاً في سجل الكابلات أو المسارات.');
       final occupied = await txn.rawQuery('''SELECT id FROM network_cable_route_segments
         WHERE status IN ('installed','faulty') AND (
           (from_type=? AND from_id=? AND COALESCE(from_port,'')=COALESCE(?,''))
@@ -263,7 +268,15 @@ class LocalNetworkInfrastructureService {
     final db = await _database.database;
     return db.transaction((txn) async {
       await _requireReader(txn, actorId: actorId, username: username);
-      return txn.query('network_cable_route_segments', where: 'route_id = ?', whereArgs: [routeId], orderBy: 'sequence_number');
+      final rows = await txn.query('network_cable_route_segments', where: 'route_id = ?', whereArgs: [routeId], orderBy: 'sequence_number');
+      final result = <Map<String,Object?>>[];
+      for (final row in rows) {
+        final item = Map<String,Object?>.from(row);
+        item['from_label'] = await _endpointLabel(txn, row['from_type'].toString(), row['from_id'].toString(), row['from_port']?.toString());
+        item['to_label'] = await _endpointLabel(txn, row['to_type'].toString(), row['to_id'].toString(), row['to_port']?.toString());
+        result.add(item);
+      }
+      return result;
     });
   }
 
@@ -413,6 +426,30 @@ class LocalNetworkInfrastructureService {
     return id;
   }
 
+  Future<void> _ensureEndpointAvailable(
+    Transaction txn, String type, String id, String? port,
+  ) async {
+    final normalizedPort = (port ?? '').trim();
+    if (type == 'device' && normalizedPort.isEmpty) {
+      throw ArgumentError('حدد منفذ الجهاز مثل LAN1 أو NIC1.');
+    }
+    if (type == 'patch_panel_port' && !{'front','rear'}.contains(normalizedPort)) {
+      throw ArgumentError('حدد جهة منفذ Patch Panel: أمامية أو خلفية.');
+    }
+    final existingCable = await txn.rawQuery('''SELECT id FROM network_cables
+      WHERE status IN ('installed','faulty') AND (
+        (endpoint_a_type=? AND endpoint_a_id=? AND COALESCE(endpoint_a_port,'')=?)
+        OR (endpoint_b_type=? AND endpoint_b_id=? AND COALESCE(endpoint_b_port,'')=?)
+      ) LIMIT 1''', [type,id,normalizedPort,type,id,normalizedPort]);
+    if (existingCable.isNotEmpty) throw StateError('المنفذ المحدد مشغول بكابل مسجل مسبقاً.');
+    final existingSegment = await txn.rawQuery('''SELECT id FROM network_cable_route_segments
+      WHERE status IN ('installed','faulty') AND (
+        (from_type=? AND from_id=? AND COALESCE(from_port,'')=?)
+        OR (to_type=? AND to_id=? AND COALESCE(to_port,'')=?)
+      ) LIMIT 1''', [type,id,normalizedPort,type,id,normalizedPort]);
+    if (existingSegment.isNotEmpty) throw StateError('المنفذ المحدد مشغول ضمن مسار تمديد آخر.');
+  }
+
   Future<void> _validateEndpoint(
     Transaction txn, String type, String id, String? port,
   ) async {
@@ -487,6 +524,8 @@ class LocalNetworkInfrastructureService {
       await _requireOperator(txn, actorId: actorId, username: username);
       await _validateEndpoint(txn, endpointAType, endpointAId, endpointAPort);
       await _validateEndpoint(txn, endpointBType, endpointBId, endpointBPort);
+      await _ensureEndpointAvailable(txn, endpointAType, endpointAId, endpointAPort);
+      await _ensureEndpointAvailable(txn, endpointBType, endpointBId, endpointBPort);
       String? stockMovementNumber;
       if (stockItemId != null && stockWarehouseId != null) {
         final stockRows = await txn.query('stock_items',

@@ -511,6 +511,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     final cableType = TextEditingController(text: 'Cat6');
     String fromType = 'outlet_back', toType = 'patch_panel_port';
     String? fromId, toId;
+    String? fromSide, toSide;
     String lengthKind = 'actual';
     final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialog) {
@@ -538,8 +539,16 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
             ]),
             const SizedBox(height: 8),
             endpoint(fromType,fromRows,fromId,(v)=>setDialog(()=>fromId=v)),
+            if (fromType == 'patch_panel_port') DropdownButtonFormField<String>(initialValue: fromSide,
+              decoration: const InputDecoration(labelText: 'جهة منفذ Patch Panel (من)'),
+              items: const [DropdownMenuItem(value:'rear',child:Text('الخلفية — الكابل القادم من الغرفة')),DropdownMenuItem(value:'front',child:Text('الأمامية — Patch Cord'))],
+              onChanged:(v)=>setDialog(()=>fromSide=v)),
             const SizedBox(height: 8),
             endpoint(toType,toRows,toId,(v)=>setDialog(()=>toId=v)),
+            if (toType == 'patch_panel_port') DropdownButtonFormField<String>(initialValue: toSide,
+              decoration: const InputDecoration(labelText: 'جهة منفذ Patch Panel (إلى)'),
+              items: const [DropdownMenuItem(value:'rear',child:Text('الخلفية — الكابل القادم من الغرفة')),DropdownMenuItem(value:'front',child:Text('الأمامية — Patch Cord'))],
+              onChanged:(v)=>setDialog(()=>toSide=v)),
             const SizedBox(height: 8),
             TextField(controller: cableType, decoration: const InputDecoration(labelText: 'نوع الكابل')),
             TextField(controller: length, keyboardType: const TextInputType.numberWithOptions(decimal:true), decoration: const InputDecoration(labelText: 'الطول بالمتر')),
@@ -557,7 +566,8 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
       await _runSave(() async {
         if (fromId == null || toId == null) throw StateError('اختر طرفي المقطع أولاً.');
         await _service.addCableRouteSegment(routeId: routeId, sequenceNumber: nextSequence,
-          cableNumber: number.text, fromType: fromType, fromId: fromId!, toType: toType, toId: toId!,
+          cableNumber: number.text, fromType: fromType, fromId: fromId!, fromPort: fromType == 'patch_panel_port' ? fromSide : (fromType == 'device' ? 'LAN1' : null),
+          toType: toType, toId: toId!, toPort: toType == 'patch_panel_port' ? toSide : (toType == 'device' ? 'LAN1' : null),
           cableType: cableType.text, lengthMeters: double.parse(length.text), lengthKind: lengthKind,
           actorId: widget.user.id, username: widget.user.username);
       }, 'تم حفظ مقطع المسار.');
@@ -576,7 +586,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         : ListView(children: segments.map((s)=>ListTile(
             leading: CircleAvatar(child: Text('${s['sequence_number']}')),
             title: Text('${s['cable_number']} — ${s['cable_type']}'),
-            subtitle: Text('${s['from_type']} → ${s['to_type']} | ${s['length_m']} م (${s['length_kind']=='actual'?'فعلي':'تقديري'}) | ${s['status']}'),
+            subtitle: Text('${s['from_label']} → ${s['to_label']} | ${s['length_m']} م (${s['length_kind']=='actual'?'فعلي':'تقديري'}) | ${s['status']}'),
           )).toList())),
       actions: [
         if (_canWrite) FilledButton.icon(onPressed: () async {
