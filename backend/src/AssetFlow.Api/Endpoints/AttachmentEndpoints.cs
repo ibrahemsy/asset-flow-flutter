@@ -41,6 +41,8 @@ public static class AttachmentEndpoints
         var group = endpoints.MapGroup("/api/v1/attachments").RequireAuthorization();
         group.MapGet("/", (string entityType, string entityId, AssetFlowDbContext db, CancellationToken ct) =>
             ListAsync(entityType, entityId, db, ct));
+        group.MapGet("/all", (int? limit, int? offset, AssetFlowDbContext db, CancellationToken ct) =>
+            ListAllAsync(limit, offset, db, ct));
         group.MapPost("/{entityType}/{entityId}", (string entityType, string entityId, HttpContext context,
             AssetFlowDbContext db, CancellationToken ct) =>
             UploadAsync(entityType, entityId, context, db, storageRoot, encryptionKey, ct));
@@ -185,6 +187,31 @@ public static class AttachmentEndpoints
                 """;
             Add(command, "$type", entityType.Trim().ToLowerInvariant());
             Add(command, "$entity", entityId);
+            return Results.Ok(await ReadMetadataAsync(command, ct));
+        }
+        finally
+        {
+            if (opened) await connection.CloseAsync();
+        }
+    }
+
+    private static async Task<IResult> ListAllAsync(
+        int? limit, int? offset, AssetFlowDbContext db, CancellationToken ct)
+    {
+        var connection = db.Database.GetDbConnection();
+        var opened = connection.State != System.Data.ConnectionState.Open;
+        if (opened) await connection.OpenAsync(ct);
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT id,entity_type,entity_id,original_name,mime_type,size_bytes,sha256,created_at
+                FROM attachments
+                ORDER BY created_at DESC, id
+                LIMIT $limit OFFSET $offset;
+                """;
+            Add(command, "$limit", Math.Clamp(limit ?? 200, 1, 500));
+            Add(command, "$offset", Math.Max(0, offset ?? 0));
             return Results.Ok(await ReadMetadataAsync(command, ct));
         }
         finally
