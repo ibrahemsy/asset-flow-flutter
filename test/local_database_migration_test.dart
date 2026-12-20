@@ -45,7 +45,7 @@ void main() {
     }
   });
 
-  test('version 11 upgrades schema and links only unambiguous legacy custody movements through v16',
+  test('version 11 upgrades schema and links only unambiguous legacy custody movements through v17',
       () async {
     final oldDatabase = await activeDatabase.database;
     final now = DateTime.now().toUtc().toIso8601String();
@@ -156,7 +156,7 @@ void main() {
     final upgraded = await activeDatabase.database;
 
     final version = await upgraded.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 16);
+    expect(version.single.values.single, 17);
 
     
     final assigned = (await upgraded.query('devices', where: "id = ?", whereArgs: ['legacy-device-1'])).single;
@@ -231,7 +231,7 @@ void main() {
     );
   });
 
-  test('version 14 database migrates employee and serial references in v16', () async {
+  test('version 14 database migrates employee and serial references in v17', () async {
     final oldDatabase = await activeDatabase.database;
     final now = DateTime.now().toUtc().toIso8601String();
     for (final employee in [
@@ -283,7 +283,7 @@ void main() {
     activeDatabase = LocalDatabase.forTesting(databasePath);
     final upgraded = await activeDatabase.database;
 
-    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 16);
+    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 17);
     final unique = (await upgraded.query(
       'movements',
       where: 'id = ?',
@@ -310,7 +310,7 @@ void main() {
     );
   });
 
-  test('version 15 backfills serial stock employee IDs only for unique names in v16', () async {
+  test('version 15 backfills serial stock employee IDs only for unique names in v17', () async {
     final oldDatabase = await activeDatabase.database;
     final now = DateTime.now().toUtc().toIso8601String();
     for (final employee in [
@@ -414,7 +414,7 @@ void main() {
     activeDatabase = LocalDatabase.forTesting(databasePath);
     final upgraded = await activeDatabase.database;
 
-    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 16);
+    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 17);
     final columns = await upgraded.rawQuery('PRAGMA table_info(stock_item_serials)');
     expect(columns.map((row) => row['name']), contains('assigned_employee_id'));
 
@@ -437,7 +437,7 @@ void main() {
     );
   });
 
-  test('encrypted local database uses the current schema version 16', () async {
+  test('encrypted local database uses the current schema version 17', () async {
     activeDatabase = LocalDatabase.forTesting(
       databasePath,
       enableEncryption: true,
@@ -446,7 +446,7 @@ void main() {
 
     final encrypted = await activeDatabase.database;
     final version = await encrypted.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 16);
+    expect(version.single.values.single, 17);
 
     final deviceColumns = await encrypted.rawQuery('PRAGMA table_info(devices)');
     expect(
