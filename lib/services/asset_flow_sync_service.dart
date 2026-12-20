@@ -68,6 +68,7 @@ class AssetFlowSyncService {
     var unchanged = 0;
     var skipped = 0;
     final failures = <String>[];
+    final warnings = <String>[];
 
     final writableResources = (await api.resources())
         .where((resource) => resource['writable'] == true)
@@ -89,6 +90,34 @@ class AssetFlowSyncService {
           for (final row in remoteRows)
             if (row['id'] != null) row['id'].toString(): row,
         };
+
+        // Local custody transactions are not replayed through generic CRUD:
+        // doing so could bypass the server's atomic validation. Until a
+        // dedicated idempotent outbox endpoint exists, surface local-only
+        // documents instead of silently presenting synchronization as complete.
+        if (resource.table == 'custody_documents') {
+          final remoteDocumentNumbers = remoteRows
+              .map((row) => row['document_number']?.toString())
+              .whereType<String>()
+              .toSet();
+          final pendingDocuments = localRows.where((row) {
+            final id = row['id']?.toString() ?? '';
+            final number = row['document_number']?.toString() ?? '';
+            return id.isNotEmpty &&
+                !remoteById.containsKey(id) &&
+                (number.isEmpty || !remoteDocumentNumbers.contains(number));
+          }).toList(growable: false);
+          if (pendingDocuments.isNotEmpty) {
+            final examples = pendingDocuments
+                .take(5)
+                .map((row) => row['document_number']?.toString() ?? row['id'].toString())
+                .join(', ');
+            warnings.add(
+              'توجد ${pendingDocuments.length} محاضر عهدة محلية لم تُرسل إلى الخادم؛ '
+              'مزامنة CRUD لا تعيد تنفيذ معاملات العهدة بأمان. أمثلة: $examples',
+            );
+          }
+        }
 
         final isSpecializedResource = resource.table == 'network_cables' ||
             resource.table == 'asset_accessories' ||
@@ -210,6 +239,7 @@ class AssetFlowSyncService {
       unchanged: unchanged,
       skipped: skipped,
       failures: failures,
+      warnings: warnings,
       resourcesProcessed: selectedResources.length,
     );
   }
@@ -620,6 +650,7 @@ class AssetFlowSyncSummary {
     required this.unchanged,
     required this.skipped,
     required this.failures,
+    this.warnings = const [],
     required this.resourcesProcessed,
   });
 
@@ -628,7 +659,10 @@ class AssetFlowSyncSummary {
   final int unchanged;
   final int skipped;
   final List<String> failures;
+  final List<String> warnings;
   final int resourcesProcessed;
 
   bool get hasFailures => failures.isNotEmpty;
+  bool get hasWarnings => warnings.isNotEmpty;
+  bool get hasAlerts => hasFailures || hasWarnings;
 }
