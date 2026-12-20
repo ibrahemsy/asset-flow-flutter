@@ -370,6 +370,17 @@ jobs:
           assert status == 200 and replayed_handover["id"] == handover["id"]
           assert replayed_handover["documentNumber"] == handover["documentNumber"]
           assert replayed_handover["replayed"] is True
+          with sqlite3.connect(path) as db:
+              receipt_count = db.execute(
+                  "SELECT COUNT(*) FROM custody_operation_receipts WHERE operation_id=?",
+                  (handover_operation_id,)
+              ).fetchone()[0]
+              assert receipt_count == 1, receipt_count
+              movement_counts = dict(db.execute(
+                  "SELECT device_id, COUNT(*) FROM movements WHERE device_id IN (?, ?) GROUP BY device_id",
+                  (device_c["id"], device_d["id"])
+              ).fetchall())
+              assert movement_counts == {device_c["id"]: 1, device_d["id"]: 1}, movement_counts
           conflicting_handover = dict(handover_request)
           conflicting_handover["notes"] = "Different request with a reused ID"
           try:
