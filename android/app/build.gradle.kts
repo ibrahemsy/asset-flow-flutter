@@ -14,11 +14,26 @@ val releaseSigningPropertiesFile = rootProject.file("key.properties")
 if (releaseSigningPropertiesFile.exists()) {
     releaseSigningPropertiesFile.inputStream().use(releaseSigningProperties::load)
 }
-val releaseStoreFile = releaseSigningProperties.getProperty("storeFile")?.let { file(it) }
+val releaseStorePath = System.getenv("ASSETFLOW_ANDROID_STORE_FILE")
+    ?: releaseSigningProperties.getProperty("storeFile")
+val releaseStoreFile = releaseStorePath?.let { rootProject.file(it) }
+val releaseStorePassword = System.getenv("ASSETFLOW_ANDROID_STORE_PASSWORD")
+    ?: releaseSigningProperties.getProperty("storePassword")
+val releaseKeyPassword = System.getenv("ASSETFLOW_ANDROID_KEY_PASSWORD")
+    ?: releaseSigningProperties.getProperty("keyPassword")
+val releaseKeyAlias = System.getenv("ASSETFLOW_ANDROID_KEY_ALIAS")
+    ?: releaseSigningProperties.getProperty("keyAlias")
+val requireReleaseSigning = System.getenv("ASSETFLOW_REQUIRE_RELEASE_SIGNING") == "true"
 val hasReleaseSigning = releaseStoreFile?.exists() == true &&
-    listOf("storePassword", "keyPassword", "keyAlias").all {
-        !releaseSigningProperties.getProperty(it).isNullOrBlank()
-    }
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank()
+
+if (requireReleaseSigning && !hasReleaseSigning) {
+    throw GradleException(
+        "Production Android release signing is required. Configure the owner keystore and ASSETFLOW_ANDROID_* signing values."
+    )
+}
 
 extensions.configure<ApplicationExtension> {
     namespace = "com.ibrahemsy.asset_flow_flutter"
@@ -42,9 +57,9 @@ extensions.configure<ApplicationExtension> {
         create("release") {
             if (hasReleaseSigning) {
                 storeFile = requireNotNull(releaseStoreFile)
-                storePassword = releaseSigningProperties.getProperty("storePassword")
-                keyAlias = releaseSigningProperties.getProperty("keyAlias")
-                keyPassword = releaseSigningProperties.getProperty("keyPassword")
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
