@@ -296,7 +296,9 @@ class LocalNetworkInfrastructureService {
       await _requireReader(txn, actorId: actorId, username: username);
       return txn.rawQuery('''SELECT r.*, COUNT(s.id) AS segment_count,
         COALESCE(SUM(CASE WHEN s.length_kind='actual' THEN s.length_m ELSE 0 END),0) AS actual_meters,
-        COALESCE(SUM(CASE WHEN s.length_kind='estimated' THEN s.length_m ELSE 0 END),0) AS estimated_meters
+        COALESCE(SUM(CASE WHEN s.length_kind='estimated' THEN s.length_m ELSE 0 END),0) AS estimated_meters,
+        COALESCE(SUM(CASE WHEN s.stock_movement_number IS NOT NULL THEN s.length_m ELSE 0 END),0) AS issued_meters,
+        COUNT(s.stock_movement_number) AS issued_segment_count
         FROM network_cable_routes r LEFT JOIN network_cable_route_segments s ON s.route_id=r.id
         GROUP BY r.id ORDER BY r.created_at DESC''');
     });
