@@ -1619,12 +1619,23 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                 'data_json':jsonEncode({'origin':'windows_local'}),
               };
         await _repo.save(table,id:row?['id']?.toString()??_uuid.v4(),actorId:widget.user.id,actorUsername:widget.user.username,values:values);
-        _msg(table == 'employees' ? 'تم حفظ بيانات الموظف محلياً.' : 'تم حفظ السجل محلياً.');await _reload();
+        final resources = _centralResourcesForTable(table);
+        final synced = resources.isEmpty ? false : await _syncCentralResources(resources);
+        if (_centralApi != null && resources.isNotEmpty && synced) {
+          _msg(table == 'employees' ? 'تم حفظ بيانات الموظف ومزامنتها مركزياً.' : 'تم حفظ السجل ومزامنته مركزياً.');
+        } else {
+          _msg(table == 'employees' ? 'تم حفظ بيانات الموظف محلياً.' : 'تم حفظ السجل محلياً.');
+        }
+        await _reload();
       }catch(e){_msg('تعذر الحفظ: $e');}
     }
     for(final controller in fields.values){controller.dispose();}
   }
   Future<void> _deleteGeneric(String table, Map<String,Object?> row) async {
+    if (_centralApi != null) {
+      _msg('الحذف غير متاح أثناء الاتصال المركزي حتى لا تختلف البيانات بين الأجهزة؛ استخدم الأرشفة أو حالة الإيقاف المخصصة.');
+      return;
+    }
     if (table == 'movements') { _msg('لا يمكن حذف سجل حركة مرتبط بتاريخ العهدة.'); return; }
     if (!_canWrite) { _msg('لا تملك صلاحية حذف السجلات.'); return; }
     final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
@@ -1644,6 +1655,10 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   }
 
   Future<void> _deleteDevice(Map<String,Object?> row) async {
+    if (_centralApi != null) {
+      _msg('لا يمكن حذف أصل أثناء الاتصال المركزي؛ استخدم تسوية العهدة أو حالة إخراج الأصل من الخدمة.');
+      return;
+    }
     if (!_canWrite) { _msg('لا تملك صلاحية حذف الأصول.'); return; }
     final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('حذف الأصل'),content:Text('هل تريد حذف ${row['name']}؟'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
     if(yes!=true)return;
