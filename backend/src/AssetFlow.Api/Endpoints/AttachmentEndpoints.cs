@@ -68,7 +68,12 @@ public static class AttachmentEndpoints
             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
 
         var fileNameHeader = context.Request.Headers["X-File-Name"].ToString();
-        var originalName = Path.GetFileName(fileNameHeader).Trim();
+        string decodedFileName;
+        try { decodedFileName = Uri.UnescapeDataString(fileNameHeader); }
+        catch (UriFormatException) { return Results.BadRequest(new { message = "Invalid file name encoding." }); }
+        if (decodedFileName.Contains('/') || decodedFileName.Contains('\\'))
+            return Results.BadRequest(new { message = "File names cannot contain path separators." });
+        var originalName = Path.GetFileName(decodedFileName).Trim();
         if (string.IsNullOrWhiteSpace(originalName) || originalName.Length > 180)
             return Results.BadRequest(new { message = "X-File-Name is required and must not exceed 180 characters." });
         if (originalName.StartsWith('.') || originalName.Any(char.IsControl))
@@ -78,7 +83,9 @@ public static class AttachmentEndpoints
             return Results.BadRequest(new { message = "Executable or script attachments are not accepted." });
 
         var clearBytes = await ReadBoundedBodyAsync(context, ct);
-        if (clearBytes is null || clearBytes.Length == 0)
+        if (clearBytes is null)
+            return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        if (clearBytes.Length == 0)
             return Results.BadRequest(new { message = "Attachment content is empty." });
         if (!await EntityExistsAsync(db.Database.GetDbConnection(), table, entityId, ct))
             return Results.NotFound(new { message = "The attachment target record does not exist." });
