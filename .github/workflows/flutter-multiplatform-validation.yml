@@ -34,7 +34,7 @@ jobs:
       - name: Prepare encrypted SQLite WebAssembly assets for Web release
         run: dart run sqflite_common_ffi_web:setup --sqlite3mc
       - name: Prepare encrypted SQLite WebAssembly assets for Chrome tests
-        run: dart run sqflite_common_ffi_web:setup --sqlite3mc --no-sqlite3-wasm --dir test_browser
+        run: dart run sqflite_common_ffi_web:setup --sqlite3mc --no-sqlite3-wasm --dir test
       - name: Static analysis
         run: flutter analyze --no-fatal-infos
       - name: Flutter Web-compatible tests (without native encrypted SQLite)
@@ -50,7 +50,7 @@ jobs:
             test/welcome_screen_test.dart \
             test/widget_test.dart
       - name: Run encrypted IndexedDB and secure-storage browser acceptance tests
-        run: flutter test --platform chrome --reporter expanded test_browser/local_database_web_encryption_test.dart
+        run: flutter test --platform chrome --reporter expanded test/local_database_web_encryption_test.dart
       - name: Build Web release
         run: flutter build web --release --dart-define=ASSETFLOW_API_BASE_URL=${{ vars.ASSETFLOW_API_BASE_URL }}
       - uses: actions/upload-artifact@v4
