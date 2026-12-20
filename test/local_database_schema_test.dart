@@ -108,6 +108,7 @@ void main() {
         'network_outlets_room_idx',
         'network_jacks_outlet_idx',
         'network_jacks_switch_idx',
+        'network_jacks_switch_port_unique',
         'network_cables_endpoint_a_idx',
         'network_cables_endpoint_b_idx',
         'network_cables_status_idx',
