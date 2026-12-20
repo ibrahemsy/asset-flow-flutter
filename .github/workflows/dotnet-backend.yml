@@ -74,7 +74,9 @@ jobs:
               employee_columns = {row[1] for row in db.execute("PRAGMA table_info(employees)")}
               assert {"employee_number", "full_name", "department_id", "email"} <= employee_columns
               cable_columns = {row[1] for row in db.execute("PRAGMA table_info(network_cables)")}
-              assert {"connection_type", "from_type", "to_type", "length_m", "length_kind"} <= cable_columns
+              assert {"connection_type", "endpoint_a_type", "endpoint_b_type", "length_m", "length_kind"} <= cable_columns
+              segment_columns = {row[1] for row in db.execute("PRAGMA table_info(network_cable_route_segments)")}
+              assert {"from_type", "to_type", "length_m", "length_kind"} <= segment_columns
               print(f"Verified SQLite v20 schema: {len(tables)} tables; migration={sorted(migrations)}")
 
           def call(method, route, payload=None, token=None):
