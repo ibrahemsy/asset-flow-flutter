@@ -33,7 +33,7 @@ jobs:
           dotnet publish backend/src/AssetFlow.Api/AssetFlow.Api.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o "$RUNNER_TEMP/asset-flow-backend-win"
           cp backend/deploy/windows/Start-AssetFlow.ps1 "$RUNNER_TEMP/asset-flow-backend-win/"
           cp backend/deploy/windows/README.txt "$RUNNER_TEMP/asset-flow-backend-win/"
-          find "$RUNNER_TEMP/asset-flow-backend-win" -type f \\( -name '*.pdb' -o -name '*.dbg' -o -name '*.map' \\) -delete
+          find "$RUNNER_TEMP/asset-flow-backend-win" -type f \( -name '*.pdb' -o -name '*.dbg' -o -name '*.map' \) -delete
           cd "$RUNNER_TEMP"
           zip -qr asset-flow-backend-windows-x64.zip asset-flow-backend-win
           sha256sum asset-flow-backend-windows-x64.zip > SHA256SUMS.txt
