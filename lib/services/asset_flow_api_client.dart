@@ -673,17 +673,16 @@ class AssetFlowApiClient {
 
     final encodedBody = body == null ? null : jsonEncode(body);
     late final http.Response response;
-    switch (method) {
-      case 'GET':
-        response = await _http.get(uri, headers: headers).timeout(timeout);
-      case 'POST':
-        response = await _http.post(uri, headers: headers, body: encodedBody).timeout(timeout);
-      case 'PUT':
-        response = await _http.put(uri, headers: headers, body: encodedBody).timeout(timeout);
-      case 'DELETE':
-        response = await _http.delete(uri, headers: headers).timeout(timeout);
-      default:
-        throw AssetFlowApiException('Unsupported HTTP method: $method');
+    if (method == 'GET') {
+      response = await _http.get(uri, headers: headers).timeout(timeout);
+    } else if (method == 'POST') {
+      response = await _http.post(uri, headers: headers, body: encodedBody).timeout(timeout);
+    } else if (method == 'PUT') {
+      response = await _http.put(uri, headers: headers, body: encodedBody).timeout(timeout);
+    } else if (method == 'DELETE') {
+      response = await _http.delete(uri, headers: headers).timeout(timeout);
+    } else {
+      throw AssetFlowApiException('Unsupported HTTP method: $method');
     }
 
     final payload = _decodeResponse(response);
