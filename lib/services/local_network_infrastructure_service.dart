@@ -414,4 +414,50 @@ class LocalNetworkInfrastructureService {
         where: 'cable_id = ?', whereArgs: [cableId], orderBy: 'created_at');
     });
   }
+  Future<List<Map<String, Object?>>> buildings({required String actorId, required String username}) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireReader(txn, actorId: actorId, username: username);
+      return txn.query('network_buildings', orderBy: 'building_code COLLATE NOCASE');
+    });
+  }
+
+  Future<List<Map<String, Object?>>> floors({required String buildingId, required String actorId, required String username}) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireReader(txn, actorId: actorId, username: username);
+      return txn.query('network_floors', where: 'building_id = ?', whereArgs: [buildingId], orderBy: 'floor_number');
+    });
+  }
+
+  Future<List<Map<String, Object?>>> rooms({required String floorId, required String actorId, required String username}) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireReader(txn, actorId: actorId, username: username);
+      return txn.query('network_rooms', where: 'floor_id = ?', whereArgs: [floorId], orderBy: 'room_number COLLATE NOCASE');
+    });
+  }
+
+  Future<List<Map<String, Object?>>> devices({required String actorId, required String username}) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireReader(txn, actorId: actorId, username: username);
+      return txn.query('devices', columns: ['id', 'name', 'category', 'asset_number'],
+        orderBy: 'name COLLATE NOCASE');
+    });
+  }
+
+  Future<List<Map<String, Object?>>> switchPorts({required String actorId, required String username}) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireReader(txn, actorId: actorId, username: username);
+      return txn.rawQuery('''
+        SELECT p.id, p.port_number, s.switch_number, s.name AS switch_name
+        FROM network_switch_ports p
+        JOIN network_switches s ON s.id = p.switch_id
+        ORDER BY s.switch_number, p.port_number
+      ''');
+    });
+  }
+
 }
