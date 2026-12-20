@@ -103,13 +103,12 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
       try{
         final central = widget.centralApi;
         String number;
-        final effectiveNotes = [
-          notes.text.trim(),
-          if (accessories.text.trim().isNotEmpty) 'ملحقات مكتوبة: ${accessories.text.trim()}',
+        final effectiveNotes = notes.text.trim();
+        final accessoriesByDevice = <String, String>{
           for (final id in selected)
             if ((accessoryByDevice[id]?.text.trim() ?? '').isNotEmpty)
-              'ملحقات الجهاز $id: ${accessoryByDevice[id]!.text.trim()}',
-        ].where((value) => value.isNotEmpty).join('\n');
+              id: accessoryByDevice[id]!.text.trim(),
+        };
         if (central != null) {
           Map<String, dynamic> result;
           if (type == 'handover') {
@@ -118,6 +117,8 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
               deviceIds: selected.toList(),
               conditionOnIssue: condition == 'سليم' ? 'good' : condition,
               notes: effectiveNotes,
+              accessories: accessories.text.trim(),
+              accessoriesByDevice: accessoriesByDevice,
             );
           } else if (type == 'return') {
             result = await central.returnAssets(
@@ -125,6 +126,8 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
               deviceIds: selected.toList(),
               conditionOnReturn: condition == 'سليم' ? 'good' : condition,
               notes: effectiveNotes,
+              accessories: accessories.text.trim(),
+              accessoriesByDevice: accessoriesByDevice,
             );
           } else {
             result = await central.transferAssets(
@@ -133,6 +136,8 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
               deviceIds: selected.toList(),
               conditionOnIssue: condition == 'سليم' ? 'good' : condition,
               notes: effectiveNotes,
+              accessories: accessories.text.trim(),
+              accessoriesByDevice: accessoriesByDevice,
             );
           }
           number = result['documentNumber']?.toString() ?? result['id'].toString();
@@ -184,11 +189,9 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
             newDeviceId: newId!,
             conditionOnIssue: 'good',
             conditionOnReturn: condition == 'سليم' ? 'good' : condition,
-            notes: [
-              notes.text.trim(),
-              if (oldAccessories.text.trim().isNotEmpty) 'ملحقات الجهاز القديم: ${oldAccessories.text.trim()}',
-              if (newAccessories.text.trim().isNotEmpty) 'ملحقات الجهاز البديل: ${newAccessories.text.trim()}',
-            ].where((v) => v.isNotEmpty).join('\n'),
+            notes: notes.text.trim(),
+            oldAccessories: oldAccessories.text.trim(),
+            newAccessories: newAccessories.text.trim(),
           );
           number = result['documentNumber']?.toString() ?? result['id'].toString();
           await _refreshAfterCentralOperation();
