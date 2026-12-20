@@ -87,7 +87,7 @@ jobs:
           fi
           grep -q "Production Android release signing is required" "$RUNNER_TEMP/asset-flow-signing-guard.log"
       - name: Build Android release APK
-        run: flutter build apk --release
+        run: flutter build apk --release --dart-define=ASSETFLOW_API_BASE_URL=${{ vars.ASSETFLOW_API_BASE_URL }}
       - uses: actions/upload-artifact@v4
         with:
           name: asset-flow-android-apk
@@ -112,7 +112,7 @@ jobs:
       - name: Full Flutter test suite with Windows SQLite3MC driver
         run: flutter test --reporter expanded --concurrency 2
       - name: Build Windows release
-        run: flutter build windows --release --obfuscate --split-debug-info=build/symbols/windows
+        run: flutter build windows --release --obfuscate --split-debug-info=build/symbols/windows --dart-define=ASSETFLOW_API_BASE_URL=${{ vars.ASSETFLOW_API_BASE_URL }}
       - name: Remove development symbols and include SQLite3MC notices
         shell: pwsh
         run: |
@@ -175,7 +175,7 @@ jobs:
         run: |
           set +e
           set -o pipefail
-          flutter build ios --release --no-codesign --verbose 2>&1 | tee "$RUNNER_TEMP/asset-flow-ios-build.log"
+          flutter build ios --release --no-codesign --verbose --dart-define=ASSETFLOW_API_BASE_URL=${{ vars.ASSETFLOW_API_BASE_URL }} 2>&1 | tee "$RUNNER_TEMP/asset-flow-ios-build.log"
           build_status=${PIPESTATUS[0]}
           set -e
           APP_PATH="build/ios/iphoneos/Runner.app"
