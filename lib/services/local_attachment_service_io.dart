@@ -34,11 +34,18 @@ class LocalAttachment {
 /// Stores attachment files locally. Windows stores their bytes as
 /// AES-256-GCM ciphertext derived from the local database key.
 class LocalAttachmentService {
-  LocalAttachmentService({LocalDatabase? database})
-      : _database = database ?? LocalDatabase.instance;
+  LocalAttachmentService({
+    LocalDatabase? database,
+    Future<Directory> Function()? supportDirectoryProvider,
+  })  : _database = database ?? LocalDatabase.instance,
+        _supportDirectoryProvider =
+            supportDirectoryProvider ?? getApplicationSupportDirectory;
 
   final LocalDatabase _database;
+  final Future<Directory> Function() _supportDirectoryProvider;
   static const _uuid = Uuid();
+
+  Future<Directory> _supportDirectory() => _supportDirectoryProvider();
 
   Future<List<LocalAttachment>> addFiles({
     required String entityType,
@@ -57,7 +64,7 @@ class LocalAttachmentService {
     );
     if (result == null) return const [];
 
-    final root = await getApplicationSupportDirectory();
+    final root = await _supportDirectory();
     final safeType = _safeSegment(entityType);
     final safeId = _safeSegment(entityId);
     final folder = Directory(p.join(root.path, 'attachments', safeType, safeId));
@@ -139,7 +146,7 @@ class LocalAttachmentService {
     final safeType = _safeSegment(entityType);
     final safeId = _safeSegment(entityId);
     final safeName = _safeFileName(originalName);
-    final root = await getApplicationSupportDirectory();
+    final root = await _supportDirectory();
     final folder = Directory(p.join(root.path, 'attachments', safeType, safeId));
     await folder.create(recursive: true);
     final destination = File(p.join(folder.path, '${id}_$safeName'));
@@ -280,7 +287,7 @@ class LocalAttachmentService {
     required String actorUsername,
   }) async {
     await _requireActiveUser(actorId, actorUsername);
-    final root = await getApplicationSupportDirectory();
+    final root = await _supportDirectory();
     final db = await _database.database;
     final rows = await db.query(
       'attachments',
@@ -325,7 +332,7 @@ class LocalAttachmentService {
     if (key == null) {
       throw StateError('مفتاح تشفير المرفقات غير متاح؛ أُوقف ترحيل المرفقات.');
     }
-    final root = await getApplicationSupportDirectory();
+    final root = await _supportDirectory();
     final db = await _database.database;
     final rows = await db.query(
       'attachments',
@@ -392,7 +399,7 @@ class LocalAttachmentService {
     required String actorUsername,
   }) async {
     await _requireOperator(actorId, actorUsername);
-    final root = await getApplicationSupportDirectory();
+    final root = await _supportDirectory();
     final db = await _database.database;
     final rows = await db.query('attachments', where: 'id = ?', whereArgs: [id], limit: 1);
     if (rows.isEmpty) return;
