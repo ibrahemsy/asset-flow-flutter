@@ -7,7 +7,7 @@ New-Item -ItemType Directory -Force -Path $data, $attachments | Out-Null
 # All durable service data remains inside this folder by default.
 $env:ASSETFLOW_DB_PATH = Join-Path $data "asset-flow.db"
 $env:ASSETFLOW_ATTACHMENTS_DIR = $attachments
-$env:ASPNETCORE_URLS = "http://0.0.0.0:5080"
+$env:ASPNETCORE_URLS = "http://127.0.0.1:5080"
 $env:ASPNETCORE_ENVIRONMENT = "Production"
 
 $webOrigin = Read-Host "Flutter Web origin (example: https://assets.example.org; leave blank if Web runs on the same origin)"
