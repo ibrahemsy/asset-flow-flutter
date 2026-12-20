@@ -95,7 +95,6 @@ class AssetFlowSyncService {
           await _replayCustodyOperations(
             api,
             db,
-            actorUsername: (await api.currentUser())['username']?.toString() ?? '',
             pushedCounter: (count) => pushed += count,
             failures: failures,
             warnings: warnings,
@@ -108,10 +107,8 @@ class AssetFlowSyncService {
             if (row['id'] != null) row['id'].toString(): row,
         };
 
-        // Local custody transactions are not replayed through generic CRUD:
-        // doing so could bypass the server's atomic validation. Until a
-        // dedicated idempotent outbox endpoint exists, surface local-only
-        // documents instead of silently presenting synchronization as complete.
+        // Custody records are never pushed through generic CRUD. Offline
+        // operations are replayed by their dedicated idempotent endpoint below.
         if (resource.table == 'custody_documents') {
           final queuedIds = (await db.query(
             'custody_operation_outbox',
@@ -296,7 +293,6 @@ class AssetFlowSyncService {
   Future<void> _replayCustodyOperations(
     AssetFlowApiClient api,
     Database db, {
-    required String actorUsername,
     required void Function(int count) pushedCounter,
     required List<String> failures,
     required List<String> warnings,
@@ -308,13 +304,28 @@ class AssetFlowSyncService {
     if (rows.isEmpty) return;
     final remoteUser = await api.currentUser();
     final remoteUsername = remoteUser['username']?.toString().trim() ?? '';
-    if (remoteUsername.isEmpty ||
-        remoteUsername.toLowerCase() != actorUsername.trim().toLowerCase()) {
-      warnings.add('تم إيقاف مزامنة محاضر العهدة: حساب الخادم لا يطابق المستخدم المحلي النشط.');
+    final localActors = await db.query(
+      'app_users',
+      columns: ['id', 'username'],
+      where: 'username = ? COLLATE NOCASE AND is_active = 1',
+      whereArgs: [remoteUsername],
+      limit: 1,
+    );
+    if (remoteUsername.isEmpty || localActors.isEmpty) {
+      warnings.add('تم إيقاف مزامنة محاضر العهدة: حساب الخادم لا يطابق مستخدماً محلياً نشطاً.');
       return;
     }
+    final localActorId = localActors.single['id']?.toString() ?? '';
+    final localActorUsername = localActors.single['username']?.toString() ?? '';
 
     for (final queued in rows) {
+      if (queued['actor_id']?.toString() != localActorId ||
+          queued['actor_username']?.toString().toLowerCase() != localActorUsername.toLowerCase()) {
+        failures.add(
+          'محضر العهدة ${queued['document_number']} أنشأه مستخدم محلي آخر؛ سجل الدخول بذلك المستخدم لمزامنته.',
+        );
+        continue;
+      }
       final operationId = queued['operation_id']?.toString() ?? '';
       final documentId = queued['document_id']?.toString() ?? '';
       final localDocumentNumber = queued['document_number']?.toString() ?? '';
