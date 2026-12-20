@@ -31,7 +31,7 @@ public static class InventoryEndpoints
             return Results.BadRequest(new { message = "ItemId and Reason are required." });
         if (kind == "receipt" && string.IsNullOrWhiteSpace(request.DestinationWarehouseId))
             return Results.BadRequest(new { message = "DestinationWarehouseId is required for receipt." });
-        if (kind is "issue" or "adjustment_in" or "adjustment_out" && string.IsNullOrWhiteSpace(request.SourceWarehouseId))
+        if ((kind is "issue" or "adjustment_in" or "adjustment_out") && string.IsNullOrWhiteSpace(request.SourceWarehouseId))
             return Results.BadRequest(new { message = "SourceWarehouseId is required." });
         if (kind == "transfer" &&
             (string.IsNullOrWhiteSpace(request.SourceWarehouseId) ||
@@ -78,10 +78,10 @@ public static class InventoryEndpoints
                 var destinationWarehouse = string.IsNullOrWhiteSpace(request.DestinationWarehouseId)
                     ? null : await ReadWarehouseAsync(connection, tx, request.DestinationWarehouseId, ct);
 
-                if (kind is "issue" or "transfer" or "adjustment_in" or "adjustment_out" &&
+                if ((kind is "issue" or "transfer" or "adjustment_in" or "adjustment_out") &&
                     (sourceWarehouse is null || !sourceWarehouse.IsActive))
                     return await Rollback(tx, Results.NotFound(new { message = "Active source warehouse not found." }));
-                if (kind is "receipt" or "transfer" &&
+                if ((kind is "receipt" or "transfer") &&
                     (destinationWarehouse is null || !destinationWarehouse.IsActive))
                     return await Rollback(tx, Results.NotFound(new { message = "Active destination warehouse not found." }));
 
