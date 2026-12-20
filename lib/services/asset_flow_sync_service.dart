@@ -96,27 +96,10 @@ class AssetFlowSyncService {
         // dedicated idempotent outbox endpoint exists, surface local-only
         // documents instead of silently presenting synchronization as complete.
         if (resource.table == 'custody_documents') {
-          final remoteDocumentNumbers = remoteRows
-              .map((row) => row['document_number']?.toString())
-              .whereType<String>()
-              .toSet();
-          final pendingDocuments = localRows.where((row) {
-            final id = row['id']?.toString() ?? '';
-            final number = row['document_number']?.toString() ?? '';
-            return id.isNotEmpty &&
-                !remoteById.containsKey(id) &&
-                (number.isEmpty || !remoteDocumentNumbers.contains(number));
-          }).toList(growable: false);
-          if (pendingDocuments.isNotEmpty) {
-            final examples = pendingDocuments
-                .take(5)
-                .map((row) => row['document_number']?.toString() ?? row['id'].toString())
-                .join(', ');
-            warnings.add(
-              'توجد ${pendingDocuments.length} محاضر عهدة محلية لم تُرسل إلى الخادم؛ '
-              'مزامنة CRUD لا تعيد تنفيذ معاملات العهدة بأمان. أمثلة: $examples',
-            );
-          }
+          warnings.addAll(localCustodyOutboxWarnings(
+            localRows: localRows,
+            remoteRows: remoteRows,
+          ));
         }
 
         final isSpecializedResource = resource.table == 'network_cables' ||
@@ -508,6 +491,40 @@ class AssetFlowSyncService {
       if (decoded is Map) return decoded['notes']?.toString();
     } catch (_) {}
     return null;
+  }
+
+  /// Reports local custody documents that have no corresponding central
+  /// record. These are not replayed because generic CRUD cannot preserve the
+  /// server's atomic validation and audit rules.
+  static List<String> localCustodyOutboxWarnings({
+    required List<Map<String, Object?>> localRows,
+    required List<Map<String, dynamic>> remoteRows,
+  }) {
+    final remoteIds = remoteRows
+        .map((row) => row['id']?.toString())
+        .whereType<String>()
+        .toSet();
+    final remoteDocumentNumbers = remoteRows
+        .map((row) => row['document_number']?.toString())
+        .whereType<String>()
+        .toSet();
+    final pendingDocuments = localRows.where((row) {
+      final id = row['id']?.toString() ?? '';
+      final number = row['document_number']?.toString() ?? '';
+      return id.isNotEmpty &&
+          !remoteIds.contains(id) &&
+          (number.isEmpty || !remoteDocumentNumbers.contains(number));
+    }).toList(growable: false);
+    if (pendingDocuments.isEmpty) return const [];
+
+    final examples = pendingDocuments
+        .take(5)
+        .map((row) => row['document_number']?.toString() ?? row['id'].toString())
+        .join(', ');
+    return [
+      'توجد ${pendingDocuments.length} محاضر عهدة محلية لم تُرسل إلى الخادم؛ '
+      'مزامنة CRUD لا تعيد تنفيذ معاملات العهدة بأمان. أمثلة: $examples',
+    ];
   }
 
   Future<List<Map<String, dynamic>>> _fetchAll(
