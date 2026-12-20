@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Text.Json;
+using System.Security.Cryptography;
 using AssetFlow.Api.Data;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -57,7 +58,13 @@ public static class CustodyEndpoints
             return Results.BadRequest(new { message = "Transfer requires different EmployeeFromId and EmployeeToId values." });
         if (operation is "replacement" && string.IsNullOrWhiteSpace(request.EmployeeToId))
             return Results.BadRequest(new { message = "EmployeeToId is required for replacement." });
+        if (request.OperationId is not null &&
+            (!Guid.TryParse(request.OperationId, out var parsedOperationId) ||
+             parsedOperationId.ToString("D") != request.OperationId.Trim().ToLowerInvariant()))
+            return Results.BadRequest(new { message = "OperationId must be a canonical UUID." });
 
+        var actorId = context.User.FindFirst("sub")?.Value;
+        var requestHash = ComputeRequestHash(operation, request);
         var connection = db.Database.GetDbConnection();
         var openedHere = connection.State != System.Data.ConnectionState.Open;
         if (openedHere) await connection.OpenAsync(ct);
@@ -69,6 +76,43 @@ public static class CustodyEndpoints
             await using var transaction = sqlite.BeginTransaction(deferred: false);
             try
             {
+                if (!string.IsNullOrWhiteSpace(request.OperationId))
+                {
+                    await using var receipt = connection.CreateCommand();
+                    receipt.Transaction = transaction;
+                    receipt.CommandText = """
+                        SELECT operation_type, actor_user_id, request_sha256, document_id, document_number
+                        FROM custody_operation_receipts WHERE operation_id=$operationId LIMIT 1;
+                        """;
+                    Add(receipt, "$operationId", request.OperationId);
+                    await using var existing = await receipt.ExecuteReaderAsync(ct);
+                    if (await existing.ReadAsync(ct))
+                    {
+                        var storedType = existing.GetString(0);
+                        var storedActor = ReadNullable(existing, 1);
+                        var storedHash = existing.GetString(2);
+                        var storedDocumentId = existing.GetString(3);
+                        var storedDocumentNumber = existing.GetString(4);
+                        await existing.DisposeAsync();
+                        if (storedType != operation ||
+                            !string.Equals(storedActor, actorId, StringComparison.Ordinal) ||
+                            !CryptographicOperations.FixedTimeEquals(
+                                Convert.FromHexString(storedHash),
+                                Convert.FromHexString(requestHash)))
+                            return await RollbackResult(transaction, Results.Conflict(new
+                            {
+                                message = "OperationId was already used for a different custody request or user."
+                            }));
+                        return await RollbackResult(transaction, Results.Ok(new
+                        {
+                            id = storedDocumentId,
+                            documentNumber = storedDocumentNumber,
+                            documentType = storedType,
+                            replayed = true
+                        }));
+                    }
+                }
+
                 var fromEmployee = string.IsNullOrWhiteSpace(request.EmployeeFromId)
                     ? null : await FindEmployeeAsync(connection, transaction, request.EmployeeFromId, ct);
                 var toEmployee = string.IsNullOrWhiteSpace(request.EmployeeToId)
@@ -127,7 +171,6 @@ public static class CustodyEndpoints
                 var now = DateTimeOffset.UtcNow;
                 var documentId = Guid.NewGuid().ToString("D");
                 var documentNumber = BuildDocumentNumber(operation, now);
-                var actorId = context.User.FindFirst("sub")?.Value;
                 var actorName = context.User.Identity?.Name ?? "unknown";
                 var employeeFrom = operation is "return" or "transfer" ? fromEmployee : null;
                 var employeeTo = operation is "handover" or "transfer" or "replacement" ? toEmployee : null;
@@ -206,8 +249,20 @@ public static class CustodyEndpoints
 
                 await InsertAuditAsync(connection, transaction, actorId, actorName,
                     "custody_" + operation, documentId,
-                    new { documentNumber, employeeFromId = employeeFrom?.Id, employeeToId = employeeTo?.Id, deviceIds = idsToProcess },
+                    new { documentNumber, employeeFromId = employeeFrom?.Id, employeeToId = employeeTo?.Id, deviceIds = idsToProcess, operationId = request.OperationId },
                     now, ct);
+                if (!string.IsNullOrWhiteSpace(request.OperationId))
+                {
+                    await ExecuteAsync(connection, transaction, """
+                        INSERT INTO custody_operation_receipts
+                        (operation_id, operation_type, actor_user_id, request_sha256, document_id, document_number, created_at)
+                        VALUES($operationId,$operationType,$actorId,$requestHash,$documentId,$documentNumber,$createdAt);
+                        """, ct,
+                        ("$operationId", request.OperationId), ("$operationType", operation),
+                        ("$actorId", actorId), ("$requestHash", requestHash),
+                        ("$documentId", documentId), ("$documentNumber", documentNumber),
+                        ("$createdAt", now.ToString("O")));
+                }
                 await transaction.CommitAsync(ct);
                 return Results.Created($"/api/v1/custody/{documentId}", new
                 {
@@ -237,6 +292,28 @@ public static class CustodyEndpoints
         {
             if (openedHere) await connection.CloseAsync();
         }
+    }
+
+    private static string ComputeRequestHash(string operation, CustodyRequest request)
+    {
+        var canonicalRequest = new
+        {
+            operation,
+            request.EmployeeFromId,
+            request.EmployeeToId,
+            DeviceIds = request.DeviceIds ?? [],
+            request.ConditionOnIssue,
+            request.ConditionOnReturn,
+            request.OldDeviceId,
+            request.NewDeviceId,
+            request.Notes,
+            request.Accessories,
+            request.AccessoriesByDevice,
+            request.OldAccessories,
+            request.NewAccessories
+        };
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(canonicalRequest);
+        return Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
     }
 
     private static async Task<IResult> RollbackResult(SqliteTransaction transaction, IResult result)
@@ -560,4 +637,5 @@ public sealed record CustodyRequest(
     string? Accessories = null,
     Dictionary<string, string>? AccessoriesByDevice = null,
     string? OldAccessories = null,
-    string? NewAccessories = null);
+    string? NewAccessories = null,
+    string? OperationId = null);
