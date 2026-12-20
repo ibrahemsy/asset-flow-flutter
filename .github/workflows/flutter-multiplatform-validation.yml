@@ -80,14 +80,18 @@ jobs:
         shell: bash
         run: |
           set +e
-          (cd android && ASSETFLOW_REQUIRE_RELEASE_SIGNING=true ./gradlew :app:tasks) > "$RUNNER_TEMP/asset-flow-signing-guard.log" 2>&1
+          (cd android && ASSETFLOW_REQUIRE_RELEASE_SIGNING=true ./gradlew :app:assembleRelease --stacktrace) > "$RUNNER_TEMP/asset-flow-signing-guard.log" 2>&1
           result=$?
           set -e
+          cat "$RUNNER_TEMP/asset-flow-signing-guard.log"
           if [ "$result" -eq 0 ]; then
-            echo "::error::Production signing guard accepted a build without an owner keystore."
+            echo "::error::Production signing guard accepted a release build without an owner keystore."
             exit 1
           fi
-          grep -q "Production Android release signing is required" "$RUNNER_TEMP/asset-flow-signing-guard.log"
+          if ! grep -Fq "Production Android release signing is required" "$RUNNER_TEMP/asset-flow-signing-guard.log"; then
+            echo "::error::The release build failed, but not because the owner-signing guard rejected missing credentials."
+            exit 1
+          fi
       - name: Build Android release APK
         run: flutter build apk --release --dart-define=ASSETFLOW_API_BASE_URL=${{ vars.ASSETFLOW_API_BASE_URL }}
       - uses: actions/upload-artifact@v4
