@@ -107,6 +107,7 @@ app.MapApprovalEndpoints();
 app.MapCustodyEndpoints();
 app.MapNetworkCableEndpoints();
 app.MapInventoryEndpoints();
+app.MapEmployeeEndpoints();
 
 app.Run();
 
