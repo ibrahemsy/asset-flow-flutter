@@ -528,6 +528,71 @@ class AssetFlowApiClient {
     'accessories': accessories,
   }));
 
+  Future<Map<String, dynamic>> replayCustodyOperation({
+    required String operationType,
+    required Map<String, dynamic> request,
+  }) async {
+    final operationId = request['operationId']?.toString();
+    if (operationId == null || operationId.isEmpty) {
+      throw const AssetFlowApiException('A stable custody operation ID is required.');
+    }
+    final deviceIds = (request['deviceIds'] as List? ?? const [])
+        .map((value) => value.toString())
+        .toList(growable: false);
+    final accessoryMap = request['accessoriesByDevice'];
+    final accessoriesByDevice = accessoryMap is Map
+        ? accessoryMap.map((key, value) => MapEntry(key.toString(), value.toString()))
+        : <String, String>{};
+    switch (operationType) {
+      case 'handover':
+        return handoverAssets(
+          employeeToId: request['employeeToId'].toString(),
+          deviceIds: deviceIds,
+          conditionOnIssue: request['conditionOnIssue']?.toString(),
+          notes: request['notes']?.toString(),
+          accessories: request['accessories']?.toString(),
+          accessoriesByDevice: accessoriesByDevice,
+          operationId: operationId,
+        );
+      case 'return':
+        return returnAssets(
+          employeeFromId: request['employeeFromId'].toString(),
+          deviceIds: deviceIds,
+          conditionOnReturn: request['conditionOnReturn']?.toString(),
+          notes: request['notes']?.toString(),
+          accessories: request['accessories']?.toString(),
+          accessoriesByDevice: accessoriesByDevice,
+          operationId: operationId,
+        );
+      case 'transfer':
+        return transferAssets(
+          employeeFromId: request['employeeFromId'].toString(),
+          employeeToId: request['employeeToId'].toString(),
+          deviceIds: deviceIds,
+          conditionOnIssue: request['conditionOnIssue']?.toString(),
+          notes: request['notes']?.toString(),
+          accessories: request['accessories']?.toString(),
+          accessoriesByDevice: accessoriesByDevice,
+          operationId: operationId,
+        );
+      case 'replacement':
+        return replaceAsset(
+          employeeToId: request['employeeToId'].toString(),
+          oldDeviceId: request['oldDeviceId'].toString(),
+          newDeviceId: request['newDeviceId'].toString(),
+          conditionOnIssue: request['conditionOnIssue']?.toString(),
+          conditionOnReturn: request['conditionOnReturn']?.toString(),
+          notes: request['notes']?.toString(),
+          oldAccessories: request['oldAccessories']?.toString(),
+          newAccessories: request['newAccessories']?.toString(),
+          accessories: request['accessories']?.toString(),
+          operationId: operationId,
+        );
+      default:
+        throw AssetFlowApiException('Unsupported custody operation: $operationType');
+    }
+  }
+
   Future<Map<String, dynamic>> setUserRole(String id, String role) async =>
       _asMap(await _send('PUT', '/api/v1/users/${Uri.encodeComponent(id)}/role', body: {'role': role}));
 
