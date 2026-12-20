@@ -607,9 +607,6 @@ ALTER TABLE custody_documents ADD COLUMN employee_from_id TEXT REFERENCES employ
 ALTER TABLE custody_documents ADD COLUMN employee_to_id TEXT REFERENCES employees(id) ON DELETE SET NULL;
 ALTER TABLE accessory_movements ADD COLUMN from_employee_id TEXT REFERENCES employees(id) ON DELETE SET NULL;
 ALTER TABLE accessory_movements ADD COLUMN to_employee_id TEXT REFERENCES employees(id) ON DELETE SET NULL;
-ALTER TABLE network_cable_route_segments ADD COLUMN stock_item_id TEXT REFERENCES stock_items(id) ON DELETE RESTRICT;
-ALTER TABLE network_cable_route_segments ADD COLUMN stock_warehouse_id TEXT REFERENCES warehouses(id) ON DELETE RESTRICT;
-ALTER TABLE network_cable_route_segments ADD COLUMN stock_movement_number TEXT;
 
 CREATE INDEX IF NOT EXISTS devices_assigned_employee_id_idx ON devices(assigned_employee_id);
 CREATE INDEX IF NOT EXISTS accessories_assigned_employee_id_idx ON asset_accessories(assigned_employee_id);
