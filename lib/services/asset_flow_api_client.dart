@@ -77,6 +77,9 @@ class AssetFlowApiClient {
     return result.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
+  Future<Map<String, dynamic>> schema(String resource) async =>
+      _asMap(await _send('GET', '/api/v1/meta/resources/${Uri.encodeComponent(resource)}/schema'));
+
   Future<List<Map<String, dynamic>>> list(
     String resource, {
     int limit = 100,
@@ -188,15 +191,14 @@ class AssetFlowApiClient {
 
     late http.Response response;
     final encodedBody = body == null ? null : jsonEncode(body);
-    switch (method) {
-      case 'GET':
-        response = await _http.get(uri, headers: headers).timeout(timeout);
-      case 'POST':
-        response = await _http.post(uri, headers: headers, body: encodedBody).timeout(timeout);
-      case 'PUT':
-        response = await _http.put(uri, headers: headers, body: encodedBody).timeout(timeout);
-      default:
-        throw AssetFlowApiException('Unsupported HTTP method: $method');
+    if (method == 'GET') {
+      response = await _http.get(uri, headers: headers).timeout(timeout);
+    } else if (method == 'POST') {
+      response = await _http.post(uri, headers: headers, body: encodedBody).timeout(timeout);
+    } else if (method == 'PUT') {
+      response = await _http.put(uri, headers: headers, body: encodedBody).timeout(timeout);
+    } else {
+      throw AssetFlowApiException('Unsupported HTTP method: $method');
     }
 
     dynamic payload;
