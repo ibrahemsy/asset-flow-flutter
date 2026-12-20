@@ -119,7 +119,7 @@ public static class AssetAccessoryEndpoints
                         null, request.Condition ?? current.Condition, now, ct);
                     await InsertMovementAsync(connection, tx, current.Id, "attach",
                         null, targetDevice.Id, current.AssignedEmployee, targetDevice.AssignedEmployeeName,
-                        null, targetDevice.AssignedEmployeeId, targetDevice.Id, null,
+                        null, targetDevice.AssignedEmployeeId, null, null,
                         request.Condition ?? current.Condition, request.Reason, actorId, actorName, now, ct);
                 }
                 else if (action == "detach")
