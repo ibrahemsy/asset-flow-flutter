@@ -70,7 +70,7 @@ void main() {
       expect(titles, isNot(contains('إدارة المستخدمين')));
       expect(titles, isNot(contains('المكونات الداخلية للأصول')));
       expect(titles, isNot(contains('المستودعات والمخزون')));
-      expect(titles, hasLength(14));
+      expect(titles, hasLength(15));
     });
   });
 

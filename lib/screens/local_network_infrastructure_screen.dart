@@ -34,8 +34,6 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
   String? _endpointAId, _endpointBId;
   String _lengthKind = 'estimated';
   bool _loading = true, _saving = false;
-  List<Map<String, Object?>> _lengthSummary = [];
-
   bool get _canWrite => widget.user.role == 'director' || widget.user.role == 'technician';
 
   static const _usageLabels = <String, String>{
