@@ -7,4 +7,6 @@ namespace AssetFlow.Api.Data;
 /// The SQL schema is versioned with embedded SQLite migrations so it stays
 /// compatible with the Flutter app's v20 local data model.
 /// </summary>
-public sealed class AssetFlowDbContext(DbContextOptions<AssetFlowDbContext> options) : DbContext(options);
+public sealed class AssetFlowDbContext(DbContextOptions<AssetFlowDbContext> options) : DbContext(options)
+{
+}
