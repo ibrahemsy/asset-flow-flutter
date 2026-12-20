@@ -170,6 +170,51 @@ class AssetFlowApiClient {
         body: {'decision': decision, 'reason': reason},
       ));
 
+  Future<List<Map<String, dynamic>>> accessories({
+    String? status,
+    String? deviceId,
+    String? employeeId,
+  }) async {
+    final query = <String, String>{};
+    if (status != null) query['status'] = status;
+    if (deviceId != null) query['deviceId'] = deviceId;
+    if (employeeId != null) query['employeeId'] = employeeId;
+    final suffix = query.isEmpty ? '' : '?${Uri(queryParameters: query).query}';
+    final result = await _send('GET', '/api/v1/accessories/$suffix');
+    if (result is! List) throw const AssetFlowApiException('Invalid accessory response.');
+    return result.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> accessoryHistory(String id) async {
+    final result = await _send('GET', '/api/v1/accessories/${Uri.encodeComponent(id)}/history');
+    if (result is! List) throw const AssetFlowApiException('Invalid accessory history response.');
+    return result.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<Map<String, dynamic>> accessoryAction(
+    String id, {
+    required String action,
+    required String reason,
+    String? deviceId,
+    String? employeeId,
+    String? warehouseId,
+    String? replacementAccessoryId,
+    String? condition,
+  }) async =>
+      _asMap(await _send(
+        'POST',
+        '/api/v1/accessories/${Uri.encodeComponent(id)}/actions',
+        body: {
+          'action': action,
+          'reason': reason,
+          'deviceId': deviceId,
+          'employeeId': employeeId,
+          'warehouseId': warehouseId,
+          'replacementAccessoryId': replacementAccessoryId,
+          'condition': condition,
+        },
+      ));
+
   Future<List<Map<String, dynamic>>> inventoryBalances({
     String? warehouseId,
     String? itemId,
