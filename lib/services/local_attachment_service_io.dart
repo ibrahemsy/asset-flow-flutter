@@ -324,6 +324,43 @@ class LocalAttachmentService {
     return items;
   }
 
+  Future<LocalAttachment?> byId({
+    required String id,
+    required String actorId,
+    required String actorUsername,
+  }) async {
+    await _requireActiveUser(actorId, actorUsername);
+    final db = await _database.database;
+    final rows = await db.query(
+      'attachments',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+
+    final row = rows.single;
+    final relative = (row['relative_path'] as String).replaceAll('\\', '/');
+    if (relative.isEmpty ||
+        relative.split('/').any((part) => part.isEmpty || part == '.' || part == '..')) {
+      throw const FormatException('مسار مرفق غير آمن في قاعدة البيانات.');
+    }
+    final root = await _supportDirectory();
+    final absolute = p.normalize(p.join(root.path, relative));
+    if (!p.isWithin(root.path, absolute)) {
+      throw const FormatException('مسار مرفق خارج مجلد البيانات المحلي.');
+    }
+    return LocalAttachment(
+      id: row['id'] as String,
+      entityType: row['entity_type'] as String,
+      entityId: row['entity_id'] as String,
+      originalName: row['original_name'] as String,
+      path: absolute,
+      sizeBytes: (row['size_bytes'] as num).toInt(),
+      sha256: row['sha256'] as String,
+    );
+  }
+
   /// Migrates all legacy plaintext attachment files before the workspace or
   /// a backup is allowed to use them on an encrypted Windows installation.
   Future<void> migrateLegacyAttachments() async {
