@@ -205,13 +205,15 @@ class _WebRootState extends State<WebRoot> {
       final fromId = values['employeeFromId'] as String?;
       final toId = values['employeeToId'] as String?;
       final notes = values['notes'] as String?;
+      final accessories = values['accessories'] as String?;
+      final accessoriesByDevice = Map<String, String>.from(values['accessoriesByDevice'] as Map? ?? const {});
       final ids = (values['deviceIds'] as List?)?.cast<String>() ?? const <String>[];
       if (operation == 'handover') {
-        await client.handoverAssets(employeeToId: toId!, deviceIds: ids, conditionOnIssue: values['condition'] as String?, notes: notes);
+        await client.handoverAssets(employeeToId: toId!, deviceIds: ids, conditionOnIssue: values['condition'] as String?, notes: notes, accessories: accessories, accessoriesByDevice: accessoriesByDevice);
       } else if (operation == 'return') {
-        await client.returnAssets(employeeFromId: fromId!, deviceIds: ids, conditionOnReturn: values['returnCondition'] as String?, notes: notes);
+        await client.returnAssets(employeeFromId: fromId!, deviceIds: ids, conditionOnReturn: values['returnCondition'] as String?, notes: notes, accessories: accessories, accessoriesByDevice: accessoriesByDevice);
       } else if (operation == 'transfer') {
-        await client.transferAssets(employeeFromId: fromId!, employeeToId: toId!, deviceIds: ids, conditionOnIssue: values['condition'] as String?, notes: notes);
+        await client.transferAssets(employeeFromId: fromId!, employeeToId: toId!, deviceIds: ids, conditionOnIssue: values['condition'] as String?, notes: notes, accessories: accessories, accessoriesByDevice: accessoriesByDevice);
       } else {
         await client.replaceAsset(
           employeeToId: toId!,
@@ -220,6 +222,8 @@ class _WebRootState extends State<WebRoot> {
           conditionOnIssue: values['condition'] as String?,
           conditionOnReturn: values['returnCondition'] as String?,
           notes: notes,
+          oldAccessories: values['oldAccessories'] as String?,
+          newAccessories: values['newAccessories'] as String?,
         );
       }
       if (!mounted) return;
