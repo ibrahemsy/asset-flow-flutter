@@ -205,8 +205,13 @@ public static class AssetAccessoryEndpoints
             catch (SqliteException error)
             {
                 await tx.RollbackAsync(ct);
+                var includeDiagnostic = context.RequestServices.GetRequiredService<IHostEnvironment>().IsDevelopment();
                 return error.SqliteErrorCode == 19
-                    ? Results.Conflict(new { message = "The accessory action violates a data integrity rule." })
+                    ? Results.Conflict(new
+                    {
+                        message = "The accessory action violates a data integrity rule.",
+                        diagnostic = includeDiagnostic ? error.Message : null
+                    })
                     : Results.Problem(title: "Accessory transaction failed.", statusCode: 500);
             }
             catch
