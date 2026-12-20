@@ -449,14 +449,46 @@ class LocalAttachmentService {
     await _requireOperator(actorId, actorUsername);
     final root = await _supportDirectory();
     final db = await _database.database;
-    final rows = await db.query('attachments', where: 'id = ?', whereArgs: [id], limit: 1);
-    if (rows.isEmpty) return;
-    final relative = rows.first['relative_path'] as String;
-    final absolute = p.normalize(p.join(root.path, relative));
-    if (!p.isWithin(root.path, absolute)) {
-      throw const FormatException('مسار مرفق غير آمن في قاعدة البيانات.');
-    }
-    await db.delete('attachments', where: 'id = ?', whereArgs: [id]);
+    String? absolute;
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'attachments',
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (rows.isEmpty) return;
+      final row = rows.single;
+      final relative = (row['relative_path'] as String).replaceAll('\\', '/');
+      if (relative.isEmpty ||
+          relative.split('/').any((part) => part.isEmpty || part == '.' || part == '..')) {
+        throw const FormatException('مسار مرفق غير آمن في قاعدة البيانات.');
+      }
+      final resolved = p.normalize(p.join(root.path, relative));
+      if (!p.isWithin(root.path, resolved)) {
+        throw const FormatException('مسار مرفق خارج مجلد البيانات المحلي.');
+      }
+      await txn.insert(
+        'attachment_deletion_outbox',
+        {
+          'id': _uuid.v4(),
+          'attachment_id': id,
+          'entity_type': row['entity_type'],
+          'entity_id': row['entity_id'],
+          'original_name': row['original_name'],
+          'sha256': row['sha256'],
+          'deleted_at': DateTime.now().toUtc().toIso8601String(),
+          'actor_id': actorId,
+          'actor_username': actorUsername,
+          'attempts': 0,
+          'last_error': null,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      await txn.delete('attachments', where: 'id = ?', whereArgs: [id]);
+      absolute = resolved;
+    });
+    if (absolute == null) return;
     final file = File(absolute);
     if (await file.exists()) await file.delete();
     for (final suffix in ['.encrypted-staging', '.plaintext-recovery']) {
