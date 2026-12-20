@@ -419,10 +419,10 @@ class LocalDatabase {
           'computer_to_outlet','outlet_to_switch','switch_to_switch',
           'switch_to_hub','hub_to_switch','hub_to_hub','device_to_device','other'
         )),
-        endpoint_a_type TEXT NOT NULL CHECK(endpoint_a_type IN ('device','outlet_jack','switch_port')),
+        endpoint_a_type TEXT NOT NULL CHECK(endpoint_a_type IN ('device','outlet_jack','outlet_back','switch_port')),
         endpoint_a_id TEXT NOT NULL,
         endpoint_a_port TEXT,
-        endpoint_b_type TEXT NOT NULL CHECK(endpoint_b_type IN ('device','outlet_jack','switch_port')),
+        endpoint_b_type TEXT NOT NULL CHECK(endpoint_b_type IN ('device','outlet_jack','outlet_back','switch_port')),
         endpoint_b_id TEXT NOT NULL,
         endpoint_b_port TEXT,
         cable_type TEXT NOT NULL DEFAULT 'Cat6',
