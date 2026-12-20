@@ -10,6 +10,20 @@ $env:ASSETFLOW_ATTACHMENTS_DIR = $attachments
 $env:ASPNETCORE_URLS = "http://0.0.0.0:5080"
 $env:ASPNETCORE_ENVIRONMENT = "Production"
 
+$webOrigin = Read-Host "Flutter Web origin (example: https://assets.example.org; leave blank if Web runs on the same origin)"
+if (![string]::IsNullOrWhiteSpace($webOrigin)) {
+    $parsedOrigin = [Uri]::new($webOrigin.Trim())
+    if ($parsedOrigin.Scheme -ne "https" -and $parsedOrigin.Scheme -ne "http") {
+        throw "The Web origin must use HTTP or HTTPS."
+    }
+    if ($parsedOrigin.AbsolutePath -ne "/" -or $parsedOrigin.Query -or $parsedOrigin.Fragment) {
+        throw "Enter only the origin, without a path, query or fragment."
+    }
+    $env:Cors__AllowedOrigins__0 = $parsedOrigin.GetLeftPart([System.UriPartial]::Authority)
+} else {
+    Remove-Item Env:Cors__AllowedOrigins__0 -ErrorAction SilentlyContinue
+}
+
 Write-Host "Asset Flow API will listen on http://localhost:5080"
 Write-Host "SQLite database: $env:ASSETFLOW_DB_PATH"
 Write-Host "Encrypted attachments: $env:ASSETFLOW_ATTACHMENTS_DIR"
