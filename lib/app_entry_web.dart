@@ -566,6 +566,10 @@ class CustodyEditor extends StatefulWidget {
 class _CustodyEditorState extends State<CustodyEditor> {
   final _formKey = GlobalKey<FormState>();
   final _notes = TextEditingController();
+  final _accessories = TextEditingController();
+  final _oldAccessories = TextEditingController();
+  final _newAccessories = TextEditingController();
+  final Map<String, TextEditingController> _accessoriesByDevice = {};
   String _operation = 'handover';
   String? _fromId;
   String? _toId;
@@ -576,7 +580,16 @@ class _CustodyEditorState extends State<CustodyEditor> {
   final Set<String> _selectedDevices = {};
 
   @override
-  void dispose() { _notes.dispose(); super.dispose(); }
+  void dispose() {
+    _notes.dispose();
+    _accessories.dispose();
+    _oldAccessories.dispose();
+    _newAccessories.dispose();
+    for (final controller in _accessoriesByDevice.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
 
   String _employeeName(Map<String, dynamic> e) =>
       (e['full_name'] ?? e['employee_number'] ?? e['id']).toString();
@@ -600,6 +613,14 @@ class _CustodyEditorState extends State<CustodyEditor> {
       'condition': _condition,
       'returnCondition': _returnCondition,
       'notes': _notes.text.trim(),
+      'accessories': _accessories.text.trim(),
+      'accessoriesByDevice': {
+        for (final id in _selectedDevices)
+          if ((_accessoriesByDevice[id]?.text.trim() ?? '').isNotEmpty)
+            id: _accessoriesByDevice[id]!.text.trim(),
+      },
+      'oldAccessories': _oldAccessories.text.trim(),
+      'newAccessories': _newAccessories.text.trim(),
     });
   }
 
@@ -658,14 +679,37 @@ class _CustodyEditorState extends State<CustodyEditor> {
                       children: widget.devices.map((d) {
                         final id = d['id'].toString();
                         final selected = _selectedDevices.contains(id);
-                        return CheckboxListTile(
-                          dense: true,
-                          value: selected,
-                          title: Text(_deviceName(d)),
-                          subtitle: Text((d['status'] ?? '').toString()),
-                          onChanged: (v) => setState(() {
-                            if (v == true) { _selectedDevices.add(id); } else { _selectedDevices.remove(id); }
-                          }),
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            CheckboxListTile(
+                              dense: true,
+                              value: selected,
+                              title: Text(_deviceName(d)),
+                              subtitle: Text((d['status'] ?? '').toString()),
+                              onChanged: (v) => setState(() {
+                                if (v == true) {
+                                  _selectedDevices.add(id);
+                                  _accessoriesByDevice.putIfAbsent(id, TextEditingController.new);
+                                } else {
+                                  _selectedDevices.remove(id);
+                                  _accessoriesByDevice.remove(id)?.dispose();
+                                }
+                              }),
+                            ),
+                            if (selected)
+                              Padding(
+                                padding: const EdgeInsetsDirectional.only(start: 48, end: 12, bottom: 8),
+                                child: TextField(
+                                  controller: _accessoriesByDevice.putIfAbsent(id, TextEditingController.new),
+                                  decoration: const InputDecoration(
+                                    labelText: 'ملحقات هذا الجهاز تحديداً',
+                                    hintText: 'مثال: شاحن، حقيبة، فأرة',
+                                    isDense: true,
+                                  ),
+                                ),
+                              ),
+                          ],
                         );
                       }).toList(),
                     ),
@@ -686,6 +730,10 @@ class _CustodyEditorState extends State<CustodyEditor> {
                     onChanged: (v) => setState(() => _newDeviceId = v),
                     validator: (v) => v == null ? 'اختر الجهاز البديل' : null,
                   ),
+                  const SizedBox(height: 10),
+                  TextField(controller: _oldAccessories, decoration: const InputDecoration(labelText: 'ملحقات الجهاز القديم المُعادة')),
+                  const SizedBox(height: 10),
+                  TextField(controller: _newAccessories, decoration: const InputDecoration(labelText: 'ملحقات الجهاز البديل المُسلّمة')),
                 ],
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
@@ -710,6 +758,11 @@ class _CustodyEditorState extends State<CustodyEditor> {
                     ],
                     onChanged: (v) => setState(() => _returnCondition = v ?? 'good'),
                   ),
+                ],
+                if (normalAction) ...[
+                  const SizedBox(height: 12),
+                  TextField(controller: _accessories, minLines: 1, maxLines: 2,
+                    decoration: const InputDecoration(labelText: 'ملحقات عامة للمحضر (اختياري)')),
                 ],
                 const SizedBox(height: 12),
                 TextField(controller: _notes, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'ملاحظات')),
