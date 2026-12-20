@@ -1,16 +1,20 @@
-name: .NET backend validation
+name: .NET SQLite backend validation
+
 on:
   push:
-    branches: [feature/platform-dotnet-postgres-foundation]
+    branches: [feature/platform-dotnet-sqlite-foundation]
     paths: ['backend/**', '.github/workflows/dotnet-backend.yml']
   pull_request:
     paths: ['backend/**', '.github/workflows/dotnet-backend.yml']
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
