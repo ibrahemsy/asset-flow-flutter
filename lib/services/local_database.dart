@@ -460,6 +460,7 @@ class LocalDatabase {
     await db.execute('CREATE INDEX IF NOT EXISTS network_outlets_room_idx ON network_outlets(room_id)');
     await db.execute('CREATE INDEX IF NOT EXISTS network_jacks_outlet_idx ON network_outlet_jacks(outlet_id)');
     await db.execute('CREATE INDEX IF NOT EXISTS network_jacks_switch_idx ON network_outlet_jacks(switch_id, switch_port_number)');
+    await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS network_jacks_switch_port_unique ON network_outlet_jacks(switch_id, switch_port_number) WHERE switch_id IS NOT NULL AND switch_port_number IS NOT NULL');
     await db.execute('CREATE INDEX IF NOT EXISTS network_cables_endpoint_a_idx ON network_cables(endpoint_a_type, endpoint_a_id, endpoint_a_port)');
     await db.execute('CREATE INDEX IF NOT EXISTS network_cables_endpoint_b_idx ON network_cables(endpoint_b_type, endpoint_b_id, endpoint_b_port)');
     await db.execute('CREATE INDEX IF NOT EXISTS network_cables_status_idx ON network_cables(status, usage_type)');
