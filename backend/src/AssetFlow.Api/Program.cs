@@ -104,6 +104,7 @@ app.MapAuthEndpoints();
 app.MapUserEndpoints();
 app.MapDataEndpoints();
 app.MapApprovalEndpoints();
+app.MapCustodyEndpoints();
 
 app.Run();
 
