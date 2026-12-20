@@ -9,7 +9,7 @@ Start:
 1. Extract this package to a permanent folder, for example C:\AssetFlow\Server.
 2. Run Start-AssetFlow.ps1 from PowerShell.
 3. Keep the PowerShell window open while the API is running.
-4. The API listens on http://localhost:5080.
+4. The API listens only on http://127.0.0.1:5080 (loopback; not directly reachable from other devices).
 5. The first administrator is created once through POST /api/v1/auth/bootstrap or the Flutter central-server setup workflow.
 
 Data:
