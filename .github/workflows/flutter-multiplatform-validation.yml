@@ -35,8 +35,18 @@ jobs:
         run: dart run sqflite_common_ffi_web:setup
       - name: Static analysis
         run: flutter analyze --no-fatal-infos
-      - name: Flutter tests
-        run: flutter test --reporter expanded --concurrency 2
+      - name: Flutter Web-compatible tests (without native encrypted SQLite)
+        run: |
+          flutter test --reporter expanded --concurrency 2 \
+            test/app_theme_input_test.dart \
+            test/device_lookup_test.dart \
+            test/first_admin_keyboard_test.dart \
+            test/local_asset_type_fields_test.dart \
+            test/local_custody_document_html_test.dart \
+            test/local_workspace_navigation_test.dart \
+            test/safe_csv_test.dart \
+            test/welcome_screen_test.dart \
+            test/widget_test.dart
       - name: Build Web release
         run: flutter build web --release --dart-define=ASSETFLOW_API_BASE_URL=${{ vars.ASSETFLOW_API_BASE_URL }}
       - uses: actions/upload-artifact@v4
@@ -83,6 +93,8 @@ jobs:
         run: flutter create --platforms=windows --org com.ibrahemsy --project-name asset_flow_flutter --no-pub .
       - name: Resolve packages
         run: flutter pub get
+      - name: Full Flutter test suite with Windows SQLite3MC driver
+        run: flutter test --reporter expanded --concurrency 2
       - name: Build Windows release
         run: flutter build windows --release
       - name: Package Windows desktop
