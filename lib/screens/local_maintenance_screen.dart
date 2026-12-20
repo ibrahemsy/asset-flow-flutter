@@ -5,13 +5,16 @@ import 'package:uuid/uuid.dart';
 
 import '../services/local_auth_service.dart';
 import '../services/local_repository.dart';
+import '../services/asset_flow_api_client.dart';
+import '../services/asset_flow_sync_service.dart';
 
 /// Complete local maintenance workflow. Technical details are stored in the
 /// existing data_json column so the database schema and older records remain
 /// compatible.
 class LocalMaintenanceScreen extends StatefulWidget {
-  const LocalMaintenanceScreen({super.key, required this.user});
+  const LocalMaintenanceScreen({super.key, required this.user, this.centralApi});
   final LocalUser user;
+  final AssetFlowApiClient? centralApi;
 
   @override
   State<LocalMaintenanceScreen> createState() => _LocalMaintenanceScreenState();
@@ -107,6 +110,12 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
   Future<void> _load() async {
     if (mounted) setState(() => _loading = true);
     try {
+      if (widget.centralApi != null) {
+        final sync = await AssetFlowSyncService().synchronize(widget.centralApi!);
+        if (sync.hasFailures && mounted) {
+          _message('تم تحميل الصيانة محلياً، مع تعذر مزامنة بعض السجلات: ${sync.failures.take(3).join(' | ')}');
+        }
+      }
       final values = await Future.wait([
         _repo.all('maintenance_tickets', actorId: widget.user.id, actorUsername: widget.user.username),
         _repo.all('devices', actorId: widget.user.id, actorUsername: widget.user.username),
@@ -275,7 +284,16 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
             'data_json': jsonEncode(meta),
           },
         );
-        _message('تم حفظ طلب الصيانة محلياً.');
+        if (widget.centralApi != null) {
+          final sync = await AssetFlowSyncService().synchronize(widget.centralApi!);
+          if (sync.hasFailures) {
+            _message('حُفظ طلب الصيانة محلياً، لكن مزامنته لم تكتمل: ${sync.failures.take(2).join(' | ')}');
+          } else {
+            _message('تم حفظ طلب الصيانة ومزامنته مع الخادم المركزي.');
+          }
+        } else {
+          _message('تم حفظ طلب الصيانة محلياً.');
+        }
         await _load();
       } catch (error) {
         _message('تعذر حفظ طلب الصيانة: $error');
