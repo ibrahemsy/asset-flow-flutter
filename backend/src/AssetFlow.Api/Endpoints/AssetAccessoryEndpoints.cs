@@ -103,8 +103,13 @@ public static class AssetAccessoryEndpoints
                         return await Rollback(tx, Results.BadRequest(new { message = "Condition is required for this action." }));
                     if (action == "maintenance" && request.Condition != "maintenance")
                         return await Rollback(tx, Results.BadRequest(new { message = "Maintenance action must set condition to maintenance." }));
-                    if (current.Status == "attached" && action == "maintenance")
-                        return await Rollback(tx, Results.Conflict(new { message = "Detach the accessory before sending it to maintenance." }));
+                    if (current.Status == "attached" &&
+                        (action == "maintenance" || request.Condition is "maintenance" or "damaged"))
+                        return await Rollback(tx, Results.Conflict(new { message = "Detach the accessory before marking it damaged or sending it to maintenance." }));
+                }
+                else if (action == "retire" && current.Status == "attached")
+                {
+                    return await Rollback(tx, Results.Conflict(new { message = "Detach the accessory before retiring it." }));
                 }
 
                 if (action == "attach")
