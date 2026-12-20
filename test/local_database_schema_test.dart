@@ -28,7 +28,7 @@ void main() {
       () async {
     final db = await database.database;
     final version = await db.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 19);
+    expect(version.single.values.single, 20);
 
     final tableRows = await db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table'",
@@ -50,6 +50,8 @@ void main() {
     final segmentColumns = await db.rawQuery('PRAGMA table_info(network_cable_route_segments)');
     expect(segmentColumns.map((row) => row['name']), containsAll(['route_id','sequence_number','from_type','to_type','length_m']));
     expect(segmentColumns.map((row) => row['name']), containsAll(['stock_item_id','stock_warehouse_id','stock_movement_number']));
+    final historyTables = await db.rawQuery("SELECT name FROM sqlite_master WHERE type='table'");
+    expect(historyTables.map((row)=>row['name']), contains('network_cable_route_segment_history'));
     final cableColumns = await db.rawQuery('PRAGMA table_info(network_cables)');
     expect(cableColumns.map((row) => row['name']),
       containsAll(['stock_item_id', 'stock_warehouse_id', 'stock_movement_number']));

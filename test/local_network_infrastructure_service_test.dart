@@ -360,6 +360,30 @@ void main() {
     expect(route['issued_segment_count'],1);
   });
 
+  test('removes a route segment, records recovered cable receipt, and prevents duplicate recovery', () async {
+    final location = await createLocation();
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('warehouses', {'id':'route-remove-wh','code':'WH-REMOVE','name':'Recovered cable','warehouse_type':'main','is_active':1,'data_json':'{}','created_at':now,'updated_at':now});
+    await db.insert('stock_items', {'id':'route-remove-cat6','item_code':'REMOVE-CAT6','name':'Cat6 cable','category':'كابلات شبكات','unit':'متر','track_serial':0,'minimum_quantity':0,'compatibility_json':'[]','data_json':'{}','is_active':1,'created_at':now,'updated_at':now});
+    await db.insert('stock_balances', {'id':'route-remove-balance','warehouse_id':'route-remove-wh','item_id':'route-remove-cat6','quantity':100,'reserved_quantity':0,'updated_at':now});
+    final routeId = await infrastructure.createCableRoute(code:'ROUTE-REMOVE-01',name:'Removal route',actorId:admin.id,username:admin.username);
+    final segmentId = await infrastructure.addCableRouteSegment(routeId:routeId,sequenceNumber:1,cableNumber:'ROUTE-CAB-REMOVE-01',fromType:'device',fromId:'computer-1',fromPort:'NIC-REMOVE',toType:'outlet_jack',toId:location['jack']!,cableType:'Cat6',lengthMeters:12.5,lengthKind:'actual',stockItemId:'route-remove-cat6',stockWarehouseId:'route-remove-wh',actorId:admin.id,username:admin.username);
+    await infrastructure.removeCableRouteSegment(segmentId:segmentId,reason:'إعادة تمديد المكتب',recoveredLengthMeters:7.5,recoveredStockItemId:'route-remove-cat6',recoveryWarehouseId:'route-remove-wh',actorId:admin.id,username:admin.username);
+    final segment = (await infrastructure.cableRouteSegments(routeId:routeId,actorId:admin.id,username:admin.username)).single;
+    expect(segment['status'],'removed');
+    final balance = (await db.query('stock_balances',where:'id=?',whereArgs:['route-remove-balance'])).single;
+    expect(balance['quantity'],95.0);
+    final receipts = await db.query('stock_movements',where:"reference_number=? AND movement_type='receipt'",whereArgs:['ROUTE-CAB-REMOVE-01']);
+    expect(receipts.length,1);
+    expect(receipts.single['quantity'],7.5);
+    final history = await db.query('network_cable_route_segment_history',where:'segment_id=?',whereArgs:[segmentId]);
+    expect(history.length,1);
+    expect(history.single['stock_movement_number'],receipts.single['movement_number']);
+    await expectLater(infrastructure.removeCableRouteSegment(segmentId:segmentId,reason:'محاولة استرجاع مكرر',recoveredLengthMeters:7.5,recoveredStockItemId:'route-remove-cat6',recoveryWarehouseId:'route-remove-wh',actorId:admin.id,username:admin.username),throwsA(isA<StateError>()));
+    expect((await db.query('stock_movements',where:"reference_number=? AND movement_type='receipt'",whereArgs:['ROUTE-CAB-REMOVE-01'])).length,1);
+  });
+
   test('rolls back route segment and stock issue when cable stock is insufficient', () async {
     final location = await createLocation();
     final db = await database.database;
