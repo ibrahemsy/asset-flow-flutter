@@ -111,7 +111,67 @@ jobs:
           assert status == 200 and updated["updated"]
           status, users = call("GET", "/api/v1/users/", token=token)
           assert status == 200 and len(users) == 1 and users[0]["role"] == "director"
-          print("Verified bootstrap/login token, authenticated reads, admin endpoint and audited employee create/update.")
+
+          # Cable types/endpoints are validated; duplicate use of an installed endpoint is rejected.
+          _, device_a = call("POST", "/api/v1/data/devices", {"name": "CI Workstation A"}, token)
+          _, device_b = call("POST", "/api/v1/data/devices", {"name": "CI Workstation B"}, token)
+          cable_request = {
+              "connectionType": "device_to_device",
+              "endpointAType": "device", "endpointAId": device_a["id"],
+              "endpointBType": "device", "endpointBId": device_b["id"],
+              "cableType": "Cat6", "lengthMeters": 12.5,
+              "lengthKind": "actual", "usageType": "lan", "status": "installed"
+          }
+          status, cable = call("POST", "/api/v1/network/cables", cable_request, token)
+          assert status == 201 and cable["cableNumber"].startswith("CBL-")
+          status, stored_cable = call("GET", "/api/v1/network/cables/" + cable["id"], token=token)
+          assert status == 200 and len(stored_cable["history"]) == 1
+          try:
+              call("POST", "/api/v1/network/cables", cable_request, token)
+              raise AssertionError("duplicate installed cable endpoint was accepted")
+          except urllib.error.HTTPError as error:
+              assert error.code == 409, f"expected cable endpoint conflict, got HTTP {error.code}"
+
+          # Multi-device issue, transfer, return, and single-device replacement are atomic workflows.
+          _, employee2 = call("POST", "/api/v1/data/employees", {
+              "employee_number": "CI-101", "full_name": "CI Destination Employee"
+          }, token)
+          _, device_c = call("POST", "/api/v1/data/devices", {"name": "CI Custody Device C"}, token)
+          _, device_d = call("POST", "/api/v1/data/devices", {"name": "CI Custody Device D"}, token)
+          _, device_e = call("POST", "/api/v1/data/devices", {"name": "CI Replacement Device E"}, token)
+          _, device_f = call("POST", "/api/v1/data/devices", {"name": "CI Replacement Device F"}, token)
+          status, handover = call("POST", "/api/v1/custody/handover", {
+              "employeeToId": employee["id"],
+              "deviceIds": [device_c["id"], device_d["id"]],
+              "conditionOnIssue": "good"
+          }, token)
+          assert status == 201 and len(handover["items"]) == 2
+          status, transfer = call("POST", "/api/v1/custody/transfer", {
+              "employeeFromId": employee["id"],
+              "employeeToId": employee2["id"],
+              "deviceIds": [device_c["id"], device_d["id"]]
+          }, token)
+          assert status == 201 and len(transfer["items"]) == 2
+          status, returned = call("POST", "/api/v1/custody/return", {
+              "employeeFromId": employee2["id"],
+              "deviceIds": [device_c["id"], device_d["id"]],
+              "conditionOnReturn": "good"
+          }, token)
+          assert status == 201 and len(returned["items"]) == 2
+          call("POST", "/api/v1/custody/handover", {
+              "employeeToId": employee2["id"], "deviceIds": [device_e["id"]]
+          }, token)
+          status, replacement = call("POST", "/api/v1/custody/replacement", {
+              "employeeToId": employee2["id"],
+              "oldDeviceId": device_e["id"],
+              "newDeviceId": device_f["id"],
+              "conditionOnIssue": "good",
+              "conditionOnReturn": "good"
+          }, token)
+          assert status == 201 and len(replacement["items"]) == 2
+          status, replacement_document = call("GET", "/api/v1/custody/" + replacement["id"], token=token)
+          assert status == 200 and len(replacement_document["items"]) == 2
+          print("Verified API auth, SQLite schema, employee CRUD, cable endpoint/history rules, multi-device custody, transfer, return and replacement.")
           PY
       - name: Print API logs on failure
         if: failure()
