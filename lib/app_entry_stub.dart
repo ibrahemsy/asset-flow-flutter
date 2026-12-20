@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' as flutter;
 
 Future<void> runApp(List<String> args) async {
-  WidgetsFlutterBinding.ensureInitialized();
-  runApp(const MaterialApp(
-    home: Scaffold(body: Center(child: Text('This platform is not supported by Asset Flow.'))),
+  flutter.WidgetsFlutterBinding.ensureInitialized();
+  flutter.runApp(const flutter.MaterialApp(
+    home: flutter.Scaffold(body: flutter.Center(child: flutter.Text('This platform is not supported by Asset Flow.'))),
   ));
 }
