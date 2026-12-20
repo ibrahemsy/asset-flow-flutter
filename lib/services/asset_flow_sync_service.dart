@@ -79,12 +79,28 @@ class AssetFlowSyncService {
     final selectedResources = _resources
         .where((resource) => onlyResources == null || onlyResources.contains(resource.apiName))
         .toList(growable: false);
+    final replayCustodyOutbox =
+        onlyResources == null || onlyResources.contains('custody-documents');
+    final initialCustodyOutbox = replayCustodyOutbox
+        ? await db.query('custody_operation_outbox', orderBy: 'created_at')
+        : <Map<String, Object?>>[];
+    final hasPendingCustodyOperations = initialCustodyOutbox.isNotEmpty;
 
     for (var index = 0; index < selectedResources.length; index++) {
       final resource = selectedResources[index];
       onProgress?.call(resource.apiName, index + 1, selectedResources.length);
 
       try {
+        if (resource.table == 'custody_documents' && replayCustodyOutbox) {
+          await _replayCustodyOperations(
+            api,
+            db,
+            actorUsername: (await api.currentUser())['username']?.toString() ?? '',
+            pushedCounter: (count) => pushed += count,
+            failures: failures,
+            warnings: warnings,
+          );
+        }
         final localRows = await db.query(resource.table);
         var remoteRows = await _fetchAll(api, resource.apiName);
         final remoteById = <String, Map<String, dynamic>>{
@@ -97,8 +113,15 @@ class AssetFlowSyncService {
         // dedicated idempotent outbox endpoint exists, surface local-only
         // documents instead of silently presenting synchronization as complete.
         if (resource.table == 'custody_documents') {
+          final queuedIds = (await db.query(
+            'custody_operation_outbox',
+            columns: ['document_id'],
+          )).map((row) => row['document_id']?.toString()).whereType<String>().toSet();
+          final pendingLocalRows = localRows
+              .where((row) => !queuedIds.contains(row['id']?.toString()))
+              .toList(growable: false);
           warnings.addAll(localCustodyOutboxWarnings(
-            localRows: localRows,
+            localRows: pendingLocalRows,
             remoteRows: remoteRows,
           ));
         }
@@ -115,12 +138,39 @@ class AssetFlowSyncService {
               skipped++;
               continue;
             }
+            final remote = remoteById[id];
+            if (hasPendingCustodyOperations && resource.table == 'devices') {
+              if (remote == null) {
+                // Publish a new device's neutral inventory identity first.
+                // Custody assignment itself is applied later by its atomic endpoint.
+                final payload = _pushPayload(resource.table, local, creating: true)
+                  ..remove('assigned_employee')
+                  ..remove('assigned_employee_id')
+                  ..['status'] = 'available';
+                await api.create(resource.apiName, payload);
+                pushed++;
+              } else {
+                skipped++;
+              }
+              continue;
+            }
+            if (hasPendingCustodyOperations && resource.table == 'asset_accessories') {
+              if (remote == null) {
+                // Create and attach newly registered accessories before the
+                // atomic custody transaction; existing accessory ownership is
+                // left untouched until that transaction executes.
+                await _createAccessory(api, local);
+                pushed++;
+              } else {
+                skipped++;
+              }
+              continue;
+            }
             if (!_mayPush(resource.table, local, remoteById[id])) {
               skipped++;
               continue;
             }
 
-            final remote = remoteById[id];
             if (remote == null) {
               if (resource.table == 'network_cables') {
                 await api.createNetworkCable(_cablePayload(local));
@@ -241,6 +291,100 @@ class AssetFlowSyncService {
       warnings: warnings,
       resourcesProcessed: selectedResources.length,
     );
+  }
+
+  Future<void> _replayCustodyOperations(
+    AssetFlowApiClient api,
+    Database db, {
+    required String actorUsername,
+    required void Function(int count) pushedCounter,
+    required List<String> failures,
+    required List<String> warnings,
+  }) async {
+    final rows = await db.query(
+      'custody_operation_outbox',
+      orderBy: 'created_at',
+    );
+    if (rows.isEmpty) return;
+    final remoteUser = await api.currentUser();
+    final remoteUsername = remoteUser['username']?.toString().trim() ?? '';
+    if (remoteUsername.isEmpty ||
+        remoteUsername.toLowerCase() != actorUsername.trim().toLowerCase()) {
+      warnings.add('تم إيقاف مزامنة محاضر العهدة: حساب الخادم لا يطابق المستخدم المحلي النشط.');
+      return;
+    }
+
+    for (final queued in rows) {
+      final operationId = queued['operation_id']?.toString() ?? '';
+      final documentId = queued['document_id']?.toString() ?? '';
+      final localDocumentNumber = queued['document_number']?.toString() ?? '';
+      final operationType = queued['document_type']?.toString() ?? '';
+      try {
+        final decoded = jsonDecode(queued['request_json']?.toString() ?? '{}');
+        if (decoded is! Map) {
+          throw const FormatException('بيانات محضر العهدة المحفوظة غير صالحة.');
+        }
+        final request = Map<String, dynamic>.from(decoded);
+        if (request['operationId']?.toString() != operationId ||
+            operationId != documentId) {
+          throw const FormatException('معرّف عملية العهدة لا يطابق المحضر المحلي.');
+        }
+        final remote = await api.replayCustodyOperation(
+          operationType: operationType,
+          request: request,
+        );
+        final serverDocumentId = remote['id']?.toString() ?? '';
+        final serverDocumentNumber = remote['documentNumber']?.toString() ?? '';
+        if (serverDocumentId != operationId || serverDocumentNumber.isEmpty) {
+          throw const FormatException('استجابة الخادم لا تطابق معرّف عملية العهدة.');
+        }
+
+        await db.transaction((txn) async {
+          await txn.update(
+            'custody_documents',
+            {'document_number': serverDocumentNumber},
+            where: 'id = ?',
+            whereArgs: [documentId],
+          );
+          // Server-generated movement/item IDs replace the local optimistic
+          // rows. The document itself keeps the stable operation UUID, so the
+          // normal pull phase can rebuild its authoritative child items.
+          await txn.delete(
+            'custody_document_items',
+            where: 'document_id = ?',
+            whereArgs: [documentId],
+          );
+          await txn.delete(
+            'movements',
+            where: 'reference_number = ?',
+            whereArgs: [localDocumentNumber],
+          );
+          await txn.delete(
+            'accessory_movements',
+            where: 'custody_document_id = ?',
+            whereArgs: [documentId],
+          );
+          await txn.delete(
+            'custody_operation_outbox',
+            where: 'operation_id = ?',
+            whereArgs: [operationId],
+          );
+        });
+        pushedCounter(1);
+        warnings.add(
+          'تمت مزامنة محضر العهدة $localDocumentNumber إلى المحضر المركزي $serverDocumentNumber.',
+        );
+      } catch (error) {
+        final attempts = (queued['attempts'] as num?)?.toInt() ?? 0;
+        await db.update(
+          'custody_operation_outbox',
+          {'attempts': attempts + 1, 'last_error': error.toString()},
+          where: 'operation_id = ?',
+          whereArgs: [operationId],
+        );
+        failures.add('تعذرت مزامنة محضر العهدة $localDocumentNumber: $error');
+      }
+    }
   }
 
   Future<_AttachmentSyncResult> _synchronizeAttachments(
