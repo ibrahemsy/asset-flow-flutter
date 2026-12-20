@@ -1838,7 +1838,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_tab==12)return LocalNetworkInfrastructureScreen(user:widget.user, centralApi:_centralApi);
     if(_admin&&_tab==13)return _list('سجل التدقيق',_auditLogs,table:'audit_logs');
     if(_admin&&_tab==14)return _list('طلبات الموافقة',_requests,table:'pending_requests');
-    if(_admin&&_tab==15)return LocalUserAdministrationScreen(administrator:widget.user);
+    if(_admin&&_tab==15)return LocalUserAdministrationScreen(administrator:widget.user, centralApi:_centralApi);
     if(_canWrite&&_tab==(_admin?16:13))return LocalAssetComponentsScreen(user:widget.user, centralApi:_centralApi);
     if(_canWrite&&_tab==(_admin?17:14))return LocalInventoryScreen(user:widget.user, centralApi:_centralApi);
     if(_tab==tabCount-2)return _list('دليل الموظفين',_employees,table:'employees',editable:true);
