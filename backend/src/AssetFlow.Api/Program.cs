@@ -109,6 +109,7 @@ app.MapNetworkCableEndpoints();
 app.MapInventoryEndpoints();
 app.MapEmployeeEndpoints();
 app.MapAssetAccessoryEndpoints();
+app.MapDeviceComponentEndpoints();
 
 app.Run();
 
