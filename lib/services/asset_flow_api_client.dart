@@ -553,6 +553,23 @@ class AssetFlowApiClient {
     return token;
   }
 
+  Future<List<Map<String, dynamic>>> allAttachments({
+    int limit = 500,
+    int offset = 0,
+  }) async {
+    final result = await _send(
+      'GET',
+      '/api/v1/attachments/all?limit=$limit&offset=$offset',
+    );
+    if (result is! List) {
+      throw const AssetFlowApiException('Invalid attachment metadata response.');
+    }
+    return result
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+  }
+
   Future<List<Map<String, dynamic>>> listAttachments({
     required String entityType,
     required String entityId,
