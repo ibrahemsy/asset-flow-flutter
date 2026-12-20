@@ -39,7 +39,20 @@ jobs:
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:5080/health/ready; then
               echo
-              test -s "$ASSETFLOW_DB_PATH"
+              python3 - "$ASSETFLOW_DB_PATH" <<'PY'
+          import sqlite3
+          import sys
+
+          path = sys.argv[1]
+          with sqlite3.connect(path) as db:
+              applied = {row[0] for row in db.execute("SELECT migration_id FROM schema_migrations")}
+              expected_tables = {"employees", "assets", "asset_assignments", "network_rooms", "network_outlets", "network_devices", "network_cables", "audit_events"}
+              actual_tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+              assert "001_initial_foundation" in applied, f"missing migration record: {applied}"
+              missing = expected_tables - actual_tables
+              assert not missing, f"missing migrated tables: {sorted(missing)}"
+              print(f"SQLite migration verified: {len(expected_tables)} domain tables; migration history={sorted(applied)}")
+          PY
               exit 0
             fi
             if ! kill -0 "$api_pid" 2>/dev/null; then
