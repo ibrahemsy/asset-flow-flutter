@@ -2,6 +2,8 @@ using System.Data.Common;
 using System.Text.Json;
 using AssetFlow.Api.Data;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace AssetFlow.Api.Endpoints;
 
 public static class ApprovalEndpoints
