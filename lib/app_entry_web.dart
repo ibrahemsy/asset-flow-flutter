@@ -3,7 +3,7 @@ import 'services/asset_flow_api_client.dart';
 
 const apiUrl = String.fromEnvironment('ASSETFLOW_API_BASE_URL');
 
-Future<void> runApp(List<String> args) async {
+Future<void> start(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const AssetFlowWebApp());
 }
