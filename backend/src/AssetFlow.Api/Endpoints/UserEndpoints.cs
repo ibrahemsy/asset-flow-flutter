@@ -4,6 +4,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using AssetFlow.Api.Data;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace AssetFlow.Api.Endpoints;
 
 public static class UserEndpoints
