@@ -66,8 +66,8 @@ extensions.configure<ApplicationExtension> {
 
     buildTypes {
         release {
-            // Owner-managed signing is used when android/key.properties and its
-            // keystore are present; debug signing remains CI-only fallback.
+            // Owner-managed signing is used when a keystore is present. Debug signing
+            // is only a validation fallback; production release workflow fails closed.
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
