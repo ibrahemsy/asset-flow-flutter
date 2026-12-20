@@ -1,0 +1,321 @@
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'asset_flow_api_client.dart';
+import 'local_database.dart';
+
+typedef SyncProgress = void Function(String resource, int completed, int total);
+
+/// Explicit, user-triggered synchronization between the installed Flutter
+/// SQLite database and the shared ASP.NET Core SQLite database.
+///
+/// The server is authoritative for custody events, cable topology history,
+/// workflow history and stock balances. Those are pulled, never overwritten
+/// through generic table CRUD. Binary attachments are not copied by this
+/// metadata synchronizer.
+class AssetFlowSyncService {
+  static const int _pageSize = 500;
+
+  static const List<_SyncResource> _resources = [
+    _SyncResource('departments', 'departments'),
+    _SyncResource('employees', 'employees'),
+    _SyncResource('devices', 'devices'),
+    _SyncResource('custody-cards', 'custody_cards', push: false),
+    _SyncResource('movements', 'movements', push: false),
+    _SyncResource('maintenance-tickets', 'maintenance_tickets'),
+    _SyncResource('phone-directory', 'phone_directory'),
+    _SyncResource('telecom-networks', 'telecom_networks'),
+    _SyncResource('network-switches', 'network_switches'),
+    _SyncResource('network-switch-ports', 'network_switch_ports'),
+    _SyncResource('network-buildings', 'network_buildings'),
+    _SyncResource('network-floors', 'network_floors'),
+    _SyncResource('network-rooms', 'network_rooms'),
+    _SyncResource('network-outlets', 'network_outlets'),
+    _SyncResource('network-outlet-jacks', 'network_outlet_jacks'),
+    _SyncResource('network-cables', 'network_cables', push: false),
+    _SyncResource('network-cable-history', 'network_cable_history', push: false),
+    _SyncResource('network-racks', 'network_racks'),
+    _SyncResource('network-patch-panels', 'network_patch_panels'),
+    _SyncResource('network-patch-panel-ports', 'network_patch_panel_ports'),
+    _SyncResource('network-cable-routes', 'network_cable_routes'),
+    _SyncResource('network-cable-route-segments', 'network_cable_route_segments', push: false),
+    _SyncResource('network-cable-route-segment-history', 'network_cable_route_segment_history', push: false),
+    _SyncResource('employee-department-movements', 'employee_department_movements', push: false),
+    _SyncResource('pending-requests', 'pending_requests', push: false),
+    _SyncResource('audit-logs', 'audit_logs', push: false),
+    _SyncResource('device-components', 'device_components', push: false),
+    _SyncResource('device-component-movements', 'device_component_movements', push: false),
+    _SyncResource('asset-accessories', 'asset_accessories', push: false),
+    _SyncResource('accessory-movements', 'accessory_movements', push: false),
+    _SyncResource('asset-type-definitions', 'asset_type_definitions'),
+    _SyncResource('warehouses', 'warehouses'),
+    _SyncResource('stock-items', 'stock_items'),
+    _SyncResource('stock-balances', 'stock_balances', push: false),
+    _SyncResource('stock-movements', 'stock_movements', push: false),
+    _SyncResource('stock-item-compatibility', 'stock_item_compatibility'),
+    _SyncResource('stock-item-serials', 'stock_item_serials', push: false),
+    _SyncResource('custody-documents', 'custody_documents', push: false),
+    _SyncResource('custody-document-items', 'custody_document_items', push: false),
+  ];
+
+  Future<AssetFlowSyncSummary> synchronize(
+    AssetFlowApiClient api, {
+    SyncProgress? onProgress,
+  }) async {
+    final db = await LocalDatabase.instance.database;
+    var pushed = 0;
+    var pulled = 0;
+    var unchanged = 0;
+    var skipped = 0;
+    final failures = <String>[];
+
+    final writableResources = (await api.resources())
+        .where((resource) => resource['writable'] == true)
+        .map((resource) => resource['name'].toString())
+        .toSet();
+
+    for (var index = 0; index < _resources.length; index++) {
+      final resource = _resources[index];
+      onProgress?.call(resource.apiName, index + 1, _resources.length);
+
+      try {
+        final localRows = await db.query(resource.table);
+        var remoteRows = await _fetchAll(api, resource.apiName);
+        final remoteById = <String, Map<String, dynamic>>{
+          for (final row in remoteRows)
+            if (row['id'] != null) row['id'].toString(): row,
+        };
+
+        if (resource.push &&
+            writableResources.contains(resource.apiName)) {
+          for (final localRow in localRows) {
+            final local = Map<String, Object?>.from(localRow);
+            final id = local['id']?.toString();
+            if (id == null || id.isEmpty) {
+              skipped++;
+              continue;
+            }
+            if (!_mayPush(resource.table, local, remoteById[id])) {
+              skipped++;
+              continue;
+            }
+
+            final remote = remoteById[id];
+            if (remote == null) {
+              final payload = _pushPayload(resource.table, local, creating: true);
+              if (payload.isEmpty) {
+                skipped++;
+                continue;
+              }
+              await api.create(resource.apiName, payload);
+              pushed++;
+            } else if (_isNewer(local, remote)) {
+              final payload = _pushPayload(resource.table, local, creating: false);
+              if (payload.isEmpty) {
+                skipped++;
+                continue;
+              }
+              await api.update(resource.apiName, id, payload);
+              pushed++;
+            } else {
+              unchanged++;
+            }
+          }
+          // Re-read after writes so the merge sees server timestamps and
+          // values generated by backend constraints.
+          remoteRows = await _fetchAll(api, resource.apiName);
+        }
+
+        final localById = <String, Map<String, Object?>>{
+          for (final row in localRows)
+            if (row['id'] != null) row['id'].toString(): Map<String, Object?>.from(row),
+        };
+        final localColumns = await _tableColumns(db, resource.table);
+        final incoming = <Map<String, Object?>>[];
+
+        for (final remote in remoteRows) {
+          final id = remote['id']?.toString();
+          if (id == null || id.isEmpty) continue;
+          final local = localById[id];
+          if (local == null || _isNewer(remote, local)) {
+            final sanitized = _pullPayload(resource.table, remote, localColumns);
+            if (sanitized.isNotEmpty) incoming.add(sanitized);
+          } else {
+            unchanged++;
+          }
+        }
+
+        if (incoming.isNotEmpty) {
+          await db.transaction((txn) async {
+            for (final row in incoming) {
+              await _upsert(txn, resource.table, row);
+              pulled++;
+            }
+          });
+        }
+      } catch (error) {
+        failures.add('${resource.apiName}: $error');
+      }
+    }
+
+    return AssetFlowSyncSummary(
+      pushed: pushed,
+      pulled: pulled,
+      unchanged: unchanged,
+      skipped: skipped,
+      failures: failures,
+      resourcesProcessed: _resources.length,
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchAll(
+    AssetFlowApiClient api,
+    String resource,
+  ) async {
+    final rows = <Map<String, dynamic>>[];
+    var offset = 0;
+    while (true) {
+      final page = await api.list(resource, limit: _pageSize, offset: offset);
+      rows.addAll(page);
+      if (page.length < _pageSize) break;
+      offset += page.length;
+    }
+    return rows;
+  }
+
+  bool _mayPush(
+    String table,
+    Map<String, Object?> local,
+    Map<String, dynamic>? remote,
+  ) {
+    if (table == 'devices') {
+      final employeeId = local['assigned_employee_id']?.toString().trim() ?? '';
+      final employeeName = local['assigned_employee']?.toString().trim() ?? '';
+      final status = local['status']?.toString().trim() ?? '';
+      if (employeeId.isNotEmpty || employeeName.isNotEmpty) return false;
+      if (status.isNotEmpty && status != 'متاح' && status != 'available') {
+        return false;
+      }
+    }
+    if (table == 'employees' && remote == null) {
+      final departmentId = local['department_id']?.toString().trim() ?? '';
+      final departmentName = local['department']?.toString().trim() ?? '';
+      if (departmentName.isNotEmpty && departmentId.isEmpty) return false;
+    }
+    return true;
+  }
+
+  Map<String, Object?> _pushPayload(
+    String table,
+    Map<String, Object?> source, {
+    required bool creating,
+  }) {
+    final payload = Map<String, Object?>.from(source)..remove('rowid');
+    if (!creating) {
+      payload.remove('id');
+      payload.remove('created_at');
+    }
+
+    // These properties can only change through dedicated, audited business
+    // operations on the server.
+    if (table == 'devices' && !creating) {
+      payload.remove('assigned_employee');
+      payload.remove('assigned_employee_id');
+      payload.remove('status');
+    }
+    if (table == 'employees' && !creating) {
+      payload.remove('department');
+      payload.remove('department_id');
+    }
+    return payload;
+  }
+
+  Map<String, Object?> _pullPayload(
+    String table,
+    Map<String, dynamic> source,
+    Set<String> localColumns,
+  ) {
+    final row = <String, Object?>{};
+    for (final entry in source.entries) {
+      if (localColumns.contains(entry.key)) row[entry.key] = entry.value;
+    }
+
+    // Account identifiers are installation-specific and are never copied
+    // between the local user store and the central authentication store.
+    for (final key in const ['actor_id', 'actor_user_id', 'user_id']) {
+      if (row.containsKey(key)) row[key] = null;
+    }
+    return row;
+  }
+
+  bool _isNewer(Map<String, Object?> local, Map<String, dynamic> remote) {
+    final localStamp = _timestamp(local['updated_at'] ?? local['created_at']);
+    final remoteStamp = _timestamp(remote['updated_at'] ?? remote['created_at']);
+    if (localStamp == null) return false;
+    if (remoteStamp == null) return true;
+    return localStamp.isAfter(remoteStamp);
+  }
+
+  DateTime? _timestamp(Object? value) {
+    if (value == null) return null;
+    return DateTime.tryParse(value.toString())?.toUtc();
+  }
+
+  Future<Set<String>> _tableColumns(Database db, String table) async {
+    final rows = await db.rawQuery('PRAGMA table_info("$table");');
+    return rows.map((row) => row['name'].toString()).toSet();
+  }
+
+  Future<void> _upsert(
+    TransactionExecutor executor,
+    String table,
+    Map<String, Object?> row,
+  ) async {
+    final names = row.keys.toList();
+    if (!names.contains('id')) return;
+    final quotedTable = _quote(table);
+    final columns = names.map(_quote).join(', ');
+    final placeholders = List.filled(names.length, '?').join(', ');
+    final updates = names
+        .where((name) => name != 'id')
+        .map((name) => '${_quote(name)} = excluded.${_quote(name)}')
+        .join(', ');
+    final conflictAction = updates.isEmpty
+        ? 'DO NOTHING'
+        : 'DO UPDATE SET $updates';
+    await executor.rawInsert(
+      'INSERT INTO $quotedTable ($columns) VALUES ($placeholders) '
+      'ON CONFLICT("id") $conflictAction;',
+      names.map((name) => row[name]).toList(),
+    );
+  }
+
+  String _quote(String identifier) =>
+      '"${identifier.replaceAll('"', '""')}"';
+}
+
+class _SyncResource {
+  const _SyncResource(this.apiName, this.table, {this.push = true});
+  final String apiName;
+  final String table;
+  final bool push;
+}
+
+class AssetFlowSyncSummary {
+  const AssetFlowSyncSummary({
+    required this.pushed,
+    required this.pulled,
+    required this.unchanged,
+    required this.skipped,
+    required this.failures,
+    required this.resourcesProcessed,
+  });
+
+  final int pushed;
+  final int pulled;
+  final int unchanged;
+  final int skipped;
+  final List<String> failures;
+  final int resourcesProcessed;
+
+  bool get hasFailures => failures.isNotEmpty;
+}
