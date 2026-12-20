@@ -127,7 +127,7 @@ public static class NetworkCableEndpoints
             return Results.BadRequest(new { message = "LengthMeters must be greater than zero." });
         if (request.LengthKind is not null and not ("actual" or "estimated"))
             return Results.BadRequest(new { message = "LengthKind must be actual or estimated." });
-        if (request.Status is not null and not ("installed" or "spare" or "faulty" or "disconnected" or "removed"))
+        if (request.Status is not null and not ("installed" or "spare" or "faulty" or "disconnected"))
             return Results.BadRequest(new { message = "Invalid cable status." });
 
         var connection = db.Database.GetDbConnection();
@@ -153,8 +153,8 @@ public static class NetworkCableEndpoints
                 var newNotes = request.Notes ?? old.Notes;
                 string? movementNumber = old.StockMovementNumber;
 
-                if (old.Status == "installed" && old.StockItemId is not null && old.StockWarehouseId is not null &&
-                    (newStatus != "installed" || newLength != old.LengthMeters))
+                if (old.Status == "installed" && newStatus == "installed" && old.StockItemId is not null && old.StockWarehouseId is not null &&
+                    newLength != old.LengthMeters)
                 {
                     await ReturnStockAsync(connection, tx, old.StockItemId, old.StockWarehouseId,
                         old.LengthMeters, old.CableNumber, context, DateTimeOffset.UtcNow, ct);
@@ -231,6 +231,8 @@ public static class NetworkCableEndpoints
                     movementNumber = await ReturnStockAsync(connection, tx,
                         old.StockItemId, old.StockWarehouseId, old.LengthMeters,
                         old.CableNumber, context, now, ct);
+                    if (movementNumber is null)
+                        return await Rollback(tx, Results.Conflict(new { message = "The linked stock balance could not be restored." }));
                 }
 
                 var newSnapshot = BuildSnapshot(old.CableNumber, old.ConnectionType,
@@ -545,6 +547,24 @@ public static class NetworkCableEndpoints
 
     private static string BuildCableNumber(DateTimeOffset now) =>
         "CBL-" + now.ToString("yyyyMMdd") + "-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+
+    private static string BuildSnapshot(
+        string number, string connectionType, string aType, string aId, string? aPort,
+        string bType, string bId, string? bPort, string cableType, decimal length,
+        string lengthKind, string usage, string status, string? stockItem, string? warehouse,
+        string? movement, string? notes = null)
+    {
+        var data = new Dictionary<string, object?>
+        {
+            ["cable_number"] = number, ["connection_type"] = connectionType,
+            ["endpoint_a_type"] = aType, ["endpoint_a_id"] = aId, ["endpoint_a_port"] = aPort,
+            ["endpoint_b_type"] = bType, ["endpoint_b_id"] = bId, ["endpoint_b_port"] = bPort,
+            ["cable_type"] = cableType, ["length_m"] = length, ["length_kind"] = lengthKind,
+            ["usage_type"] = usage, ["status"] = status, ["stock_item_id"] = stockItem,
+            ["stock_warehouse_id"] = warehouse, ["stock_movement_number"] = movement, ["notes"] = notes
+        };
+        return JsonSerializer.Serialize(data);
+    }
 
     private static async Task<List<Dictionary<string, object?>>> ReadRowsAsync(DbCommand command, CancellationToken ct)
     {
