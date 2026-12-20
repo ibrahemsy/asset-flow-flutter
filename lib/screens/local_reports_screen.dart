@@ -121,9 +121,18 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
   }
   Future<void> _exportPrintable() async {
     String esc(String value)=>const HtmlEscape().convert(value);
+    final orgName = _organizationSettings['organization_name']?.trim().isNotEmpty == true
+        ? _organizationSettings['organization_name']!.trim()
+        : 'إدارة الأصول والعهدة';
+    final orgCode = _organizationSettings['organization_code']?.trim() ?? '';
+    final orgAddress = _organizationSettings['organization_address']?.trim() ?? '';
+    final orgPhone = _organizationSettings['organization_phone']?.trim() ?? '';
+    final footer = _organizationSettings['document_footer']?.trim() ?? '';
+    final orgDetails = [orgCode, orgAddress, orgPhone]
+        .where((value) => value.isNotEmpty).join(' | ');
     final headers=_headers.map((h)=>'<th>'+esc(h)+'</th>').join();
     final body=_rows.map((row)=>'<tr>'+row.map((v)=>'<td>'+esc(v)+'</td>').join()+'</tr>').join();
-    final html='<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>تقرير Asset Flow</title><style>body{font-family:Tahoma,Arial;margin:24px;color:#172033}h1{text-align:center}p{color:#444}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #667085;padding:7px;text-align:right}th{background:#e9eef5}@media print{button{display:none}body{margin:12mm}}</style><body><button onclick="window.print()">طباعة</button><h1>تقرير إدارة الأصول والعهدة</h1><p>نوع التقرير: '+esc(_type)+' | تاريخ الإنشاء: '+esc(DateTime.now().toLocal().toString())+'</p><p>عدد السجلات المعروضة: '+_rows.length.toString()+'</p><table><thead><tr>'+headers+'</tr></thead><tbody>'+body+'</tbody></table></body></html>';
+    final html='<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>تقرير Asset Flow</title><style>body{font-family:Tahoma,Arial;margin:24px;color:#172033}h1,h2{text-align:center}p{color:#444}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #667085;padding:7px;text-align:right}th{background:#e9eef5}@media print{button{display:none}body{margin:12mm}}</style><body><button onclick="window.print()">طباعة</button><h1>'+esc(orgName)+'</h1><p>'+esc(orgDetails)+'</p><h2>تقرير إدارة الأصول والعهدة</h2><p>نوع التقرير: '+esc(_type)+' | تاريخ الإنشاء: '+esc(DateTime.now().toLocal().toString())+'</p><p>عدد السجلات المعروضة: '+_rows.length.toString()+'</p><table><thead><tr>'+headers+'</tr></thead><tbody>'+body+'</tbody></table><p>'+esc(footer)+'</p></body></html>';
     try {
       final path=await FilePicker.saveFile(
         dialogTitle:'حفظ التقرير للطباعة',
