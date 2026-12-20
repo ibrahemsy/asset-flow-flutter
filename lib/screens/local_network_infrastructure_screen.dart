@@ -876,7 +876,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
                     ..._routes.map((route) => Card(child: ListTile(
                       leading: const Icon(Icons.route_outlined),
                       title: Text('${route['route_code']} — ${route['name']}'),
-                      subtitle: Text('المقاطع النشطة: ${route['active_segment_count']} | فعلي: ${route['actual_meters']} م | تقديري: ${route['estimated_meters']} م | أزيل: ${route['removed_segment_count']} مقطع / ${route['removed_meters']} م | مصروف مخزنياً: ${route['issued_meters']} م | ${_usageLabels[route['usage_type']] ?? route['usage_type']}'),
+                      subtitle: Text('المقاطع المركّبة: ${route['active_segment_count']} | احتياطية: ${route['spare_segment_count']} | معطوبة: ${route['faulty_segment_count']} | مفصولة: ${route['disconnected_segment_count']} | فعلي: ${route['actual_meters']} م | تقديري: ${route['estimated_meters']} م | أزيل: ${route['removed_segment_count']} مقطع / ${route['removed_meters']} م | مصروف مخزنياً: ${route['issued_meters']} م | ${_usageLabels[route['usage_type']] ?? route['usage_type']}'),
                       trailing: TextButton(onPressed: () => _manageRoute(route), child: const Text('إدارة المقاطع')),
                     ))),
                     if (_routes.isEmpty) const ListTile(title: Text('لا توجد مسارات تمديد مسجلة.')),

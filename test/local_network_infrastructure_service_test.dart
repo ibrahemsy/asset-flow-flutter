@@ -154,7 +154,7 @@ void main() {
         cableType: 'Cat6', lengthMeters: 3, lengthKind: 'actual',
         usageType: 'internet', actorId: admin.id, username: admin.username,
       ),
-      throwsA(isA<DatabaseException>()),
+      throwsA(isA<StateError>()),
     );
   });
 
@@ -188,7 +188,7 @@ void main() {
         cableType: 'Cat6', lengthMeters: 4, lengthKind: 'estimated',
         usageType: 'internet', actorId: admin.id, username: admin.username,
       ),
-      throwsA(isA<DatabaseException>()),
+      throwsA(isA<StateError>()),
     );
     await infrastructure.updateCableStatus(
       cableId: cableId, status: 'disconnected', reason: 'فصل الكابل التالف واستبداله',
@@ -297,8 +297,8 @@ void main() {
       actorId: admin.id, username: admin.username);
     final deviceId = (await infrastructure.devices(actorId: admin.id, username: admin.username)).first['id'].toString();
     await infrastructure.addCableRouteSegment(routeId: routeId, sequenceNumber: 1,
-      cableNumber: 'SEG-01', fromType: 'device', fromId: deviceId,
-      toType: 'patch_panel_port', toId: ports.first['id'].toString(),
+      cableNumber: 'SEG-01', fromType: 'device', fromId: deviceId, fromPort: 'NIC1',
+      toType: 'patch_panel_port', toId: ports.first['id'].toString(), toPort: 'rear',
       cableType: 'Cat6', lengthMeters: 18, lengthKind: 'actual',
       actorId: admin.id, username: admin.username);
     final rows = await infrastructure.cableRoutes(actorId: admin.id, username: admin.username);
@@ -320,6 +320,35 @@ void main() {
       toType: 'patch_panel_port', toId: 'missing-port', cableType: 'Cat6',
       lengthMeters: 5, lengthKind: 'estimated', actorId: admin.id, username: admin.username),
       throwsA(isA<StateError>()));
+  });
+
+
+  test('summarizes installed, spare, faulty and disconnected route segments separately', () async {
+    final rackId = await infrastructure.createRack(code: 'RACK-STATUS', name: 'Status rack',
+      actorId: admin.id, username: admin.username);
+    final panelId = await infrastructure.createPatchPanel(code: 'PP-STATUS', name: 'Status panel',
+      rackId: rackId, portsCount: 8, actorId: admin.id, username: admin.username);
+    final ports = await infrastructure.patchPanelPorts(panelId: panelId,
+      actorId: admin.id, username: admin.username);
+    final routeId = await infrastructure.createCableRoute(code: 'ROUTE-STATUS', name: 'Status route',
+      actorId: admin.id, username: admin.username);
+    const statuses = ['installed', 'spare', 'faulty', 'disconnected'];
+    for (var i = 0; i < statuses.length; i++) {
+      await infrastructure.addCableRouteSegment(
+        routeId: routeId, sequenceNumber: i + 1, cableNumber: 'STATUS-SEG-${i + 1}',
+        fromType: 'patch_panel_port', fromId: ports[i * 2]['id'].toString(), fromPort: 'front',
+        toType: 'patch_panel_port', toId: ports[i * 2 + 1]['id'].toString(), toPort: 'rear',
+        cableType: 'Cat6', lengthMeters: 10 + i.toDouble(), lengthKind: 'actual',
+        status: statuses[i], actorId: admin.id, username: admin.username,
+      );
+    }
+    final summary = (await infrastructure.cableRoutes(actorId: admin.id, username: admin.username)).single;
+    expect(summary['segment_count'], 4);
+    expect(summary['active_segment_count'], 1);
+    expect(summary['spare_segment_count'], 1);
+    expect(summary['faulty_segment_count'], 1);
+    expect(summary['disconnected_segment_count'], 1);
+    expect(summary['actual_meters'], 46);
   });
 
   test('issues exact measured stock length for an individual route segment atomically', () async {
