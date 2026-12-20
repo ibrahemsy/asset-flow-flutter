@@ -271,6 +271,44 @@ class AssetFlowSyncService {
     final actorUsername = localUsers.single['username'].toString();
     final localService = LocalAttachmentService();
 
+    // Replay deletions before listing or pulling remote metadata. A failed
+    // deletion remains durable locally and is excluded from downloads until
+    // the central server confirms deletion (or reports that it is already gone).
+    final pendingDeleteRows = await db.query(
+      'attachment_deletion_outbox',
+      orderBy: 'deleted_at',
+    );
+    final pendingDeleteIds = <String>{};
+    for (final tombstone in pendingDeleteRows) {
+      final attachmentId = tombstone['attachment_id']?.toString() ?? '';
+      if (attachmentId.isEmpty) continue;
+      try {
+        try {
+          await api.deleteAttachment(attachmentId);
+        } on AssetFlowApiException catch (error) {
+          if (error.statusCode != 404) rethrow;
+        }
+        await db.delete(
+          'attachment_deletion_outbox',
+          where: 'attachment_id = ?',
+          whereArgs: [attachmentId],
+        );
+        pushed++;
+      } catch (error) {
+        pendingDeleteIds.add(attachmentId);
+        final attempts = (tombstone['attempts'] as num?)?.toInt() ?? 0;
+        await db.update(
+          'attachment_deletion_outbox',
+          {'attempts': attempts + 1, 'last_error': error.toString()},
+          where: 'attachment_id = ?',
+          whereArgs: [attachmentId],
+        );
+        failures.add(
+          'حذف المرفق ${tombstone['original_name'] ?? attachmentId} ما زال في قائمة الانتظار: $error',
+        );
+      }
+    }
+
     final localRows = await db.query('attachments', orderBy: 'created_at');
     final localById = <String, Map<String, Object?>>{
       for (final row in localRows)
@@ -407,7 +445,7 @@ class AssetFlowSyncService {
 
     for (final remote in remoteRows) {
       final id = remote['id']?.toString() ?? '';
-      if (id.isEmpty || localById.containsKey(id)) continue;
+      if (id.isEmpty || localById.containsKey(id) || pendingDeleteIds.contains(id)) continue;
       final entityType = remote['entity_type']?.toString().toLowerCase() ?? '';
       final entityId = remote['entity_id']?.toString() ?? '';
       final table = _attachmentEntityTables[entityType];
