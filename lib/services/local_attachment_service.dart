@@ -114,6 +114,83 @@ class LocalAttachmentService {
     return saved;
   }
 
+  /// Imports a verified server attachment into the local attachment vault.
+  /// The same attachment UUID is retained across devices; local encryption and
+  /// integrity metadata are applied before the local DB row is committed.
+  Future<LocalAttachment> importBytes({
+    required String id,
+    required String entityType,
+    required String entityId,
+    required String originalName,
+    required String mimeType,
+    required List<int> bytes,
+    required String expectedSha256,
+    required String actorId,
+    required String actorUsername,
+  }) async {
+    await _requireActiveUser(actorId, actorUsername);
+    if (id.trim().isEmpty || entityType.trim().isEmpty || entityId.trim().isEmpty) {
+      throw ArgumentError('Attachment ID and entity reference are required.');
+    }
+    if (bytes.isEmpty || sha256.convert(bytes).toString() != expectedSha256.toLowerCase()) {
+      throw const FormatException('The downloaded attachment failed its SHA-256 verification.');
+    }
+
+    final safeType = _safeSegment(entityType);
+    final safeId = _safeSegment(entityId);
+    final safeName = _safeFileName(originalName);
+    final root = await getApplicationSupportDirectory();
+    final folder = Directory(p.join(root.path, 'attachments', safeType, safeId));
+    await folder.create(recursive: true);
+    final destination = File(p.join(folder.path, '${id}_$safeName'));
+    final relative = p.relative(destination.path, from: root.path);
+    final digest = sha256.convert(bytes).toString();
+    final db = await _database.database;
+
+    final existing = await db.query('attachments', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (existing.isNotEmpty) {
+      final rows = await list(
+        entityType: safeType,
+        entityId: safeId,
+        actorId: actorId,
+        actorUsername: actorUsername,
+      );
+      return rows.firstWhere((item) => item.id == id);
+    }
+
+    final key = await _readEncryptionKeyIfEnabled();
+    final storedBytes = key == null
+        ? Uint8List.fromList(bytes)
+        : await LocalAttachmentCrypto.encrypt(bytes, databaseKey: key);
+    await destination.writeAsBytes(storedBytes, flush: true);
+    try {
+      await db.insert('attachments', {
+        'id': id,
+        'entity_type': safeType,
+        'entity_id': safeId,
+        'original_name': originalName,
+        'relative_path': relative,
+        'mime_type': mimeType,
+        'size_bytes': bytes.length,
+        'sha256': digest,
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      }, conflictAlgorithm: ConflictAlgorithm.abort);
+    } catch (_) {
+      if (await destination.exists()) await destination.delete();
+      rethrow;
+    }
+
+    return LocalAttachment(
+      id: id,
+      entityType: safeType,
+      entityId: safeId,
+      originalName: originalName,
+      path: destination.path,
+      sizeBytes: bytes.length,
+      sha256: digest,
+    );
+  }
+
   Future<List<LocalAttachment>> list({
     required String entityType,
     required String entityId,
