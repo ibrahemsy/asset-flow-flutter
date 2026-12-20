@@ -40,6 +40,7 @@ public sealed class AssetFlowDbContext(DbContextOptions<AssetFlowDbContext> opti
             e.HasOne(x => x.Asset).WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.AssetId, x.ReturnedAt });
+            e.HasIndex(x => x.AssetId).IsUnique().HasFilter("\"ReturnedAt\" IS NULL");
         });
         model.Entity<NetworkRoom>(e =>
         {
