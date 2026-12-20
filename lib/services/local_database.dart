@@ -6,7 +6,8 @@ import 'local_database_platform_stub.dart'
     if (dart.library.io) 'local_database_platform_io.dart'
     if (dart.library.js_interop) 'local_database_platform_web.dart' as platform;
 
-import 'local_database_encryption_coordinator.dart';
+import 'local_database_encryption_coordinator_stub.dart'
+    if (dart.library.io) 'local_database_encryption_coordinator.dart';
 import 'local_database_key_store.dart';
 
 /// Local SQLite database for the Windows desktop edition.
