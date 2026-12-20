@@ -1808,11 +1808,24 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     for(final controller in fields.values){controller.dispose();}
   }
   Future<void> _deleteGeneric(String table, Map<String,Object?> row) async {
-    if (_centralApi != null) {
-      _msg('الحذف غير متاح أثناء الاتصال المركزي حتى لا تختلف البيانات بين الأجهزة؛ استخدم الأرشفة أو حالة الإيقاف المخصصة.');
+    if (table == 'movements') { _msg('لا يمكن حذف سجل حركة مرتبط بتاريخ العهدة.'); return; }
+    final central = _centralApi;
+    if (central != null) {
+      if (!_canWrite) { _msg('لا تملك صلاحية طلب حذف السجلات.'); return; }
+      try {
+        await _submitApprovalRequest(
+          table: table,
+          action: 'delete',
+          entityId: row['id'].toString(),
+          details: 'طلب حذف سجل من نوع ' + table,
+        );
+        await _reload();
+        _msg('أُرسل طلب الحذف إلى قائمة الموافقات؛ لن يُحذف السجل قبل اعتماده.');
+      } catch (error) {
+        _msg('تعذر إرسال طلب الحذف: $error');
+      }
       return;
     }
-    if (table == 'movements') { _msg('لا يمكن حذف سجل حركة مرتبط بتاريخ العهدة.'); return; }
     if (!_canWrite) { _msg('لا تملك صلاحية حذف السجلات.'); return; }
     final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:const Text('تأكيد الحذف'),content:Text(table == 'network_switches' ? 'سيُحذف السويتش وسجل منافذه الفارغة. يجب إلغاء ربط جميع الأجهزة أولاً.' : 'هل تريد حذف هذا السجل؟'),
@@ -1831,8 +1844,21 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   }
 
   Future<void> _deleteDevice(Map<String,Object?> row) async {
-    if (_centralApi != null) {
-      _msg('لا يمكن حذف أصل أثناء الاتصال المركزي؛ استخدم تسوية العهدة أو حالة إخراج الأصل من الخدمة.');
+    final central = _centralApi;
+    if (central != null) {
+      if (!_canWrite) { _msg('لا تملك صلاحية طلب حذف الأصول.'); return; }
+      try {
+        await _submitApprovalRequest(
+          table: 'devices',
+          action: 'delete',
+          entityId: row['id'].toString(),
+          details: 'طلب إخراج أصل من السجل',
+        );
+        await _reload();
+        _msg('أُرسل طلب حذف الأصل إلى قائمة الموافقات؛ سيتحقق الخادم من العهدة والروابط قبل التنفيذ.');
+      } catch (error) {
+        _msg('تعذر إرسال طلب حذف الأصل: $error');
+      }
       return;
     }
     if (!_canWrite) { _msg('لا تملك صلاحية حذف الأصول.'); return; }
