@@ -25,6 +25,7 @@ import 'local_network_map_screen.dart';
 import 'local_network_infrastructure_screen.dart';
 import 'local_asset_components_screen.dart';
 import 'local_inventory_screen.dart';
+import 'local_settings_screen.dart';
 
 /// Return only devices whose stable foreign key points to this employee.
 /// Display names are deliberately not used as an identity fallback because
@@ -87,6 +88,7 @@ List<({String title, IconData icon})> localWorkspaceTabsForRole(String role) {
     if(isDirector)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
     if(canWrite)(title:'المكونات الداخلية للأصول',icon:Icons.memory_outlined),
     if(canWrite)(title:'المستودعات والمخزون',icon:Icons.warehouse_outlined),
+    if(isDirector)(title:'إعدادات النظام',icon:Icons.settings_outlined),
     (title:'دليل الموظفين',icon:Icons.badge_outlined),
     (title:'المساعدة',icon:Icons.help_outline),
   ];
@@ -2103,6 +2105,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_admin&&_tab==15)return LocalUserAdministrationScreen(administrator:widget.user, centralApi:_centralApi);
     if(_canWrite&&_tab==(_admin?16:13))return LocalAssetComponentsScreen(user:widget.user, centralApi:_centralApi);
     if(_canWrite&&_tab==(_admin?17:14))return LocalInventoryScreen(user:widget.user, centralApi:_centralApi);
+    if(_admin&&_tab==18)return LocalSettingsScreen(user:widget.user);
     if(_tab==tabCount-2)return _list('دليل الموظفين',_employees,table:'employees',editable:true);
     if(_tab==tabCount-1)return const LocalHelpScreen();
     return const Center(child:Text('القسم غير متاح'));
