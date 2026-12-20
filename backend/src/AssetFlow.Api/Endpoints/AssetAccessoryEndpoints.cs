@@ -202,6 +202,16 @@ public static class AssetAccessoryEndpoints
                     warehouseId = targetWarehouse?.Id
                 });
             }
+            catch (AccessoryReferenceException error)
+            {
+                await tx.RollbackAsync(ct);
+                var includeDiagnostic = context.RequestServices.GetRequiredService<IHostEnvironment>().IsDevelopment();
+                return Results.Conflict(new
+                {
+                    message = "Accessory movement references an entity that does not exist.",
+                    diagnostic = includeDiagnostic ? error.Message : null
+                });
+            }
             catch (SqliteException error)
             {
                 await tx.RollbackAsync(ct);
@@ -343,6 +353,36 @@ public static class AssetAccessoryEndpoints
             ("$updated", now.ToString("O")), ("$id", id));
     }
 
+    private static async Task ValidateMovementReferencesAsync(
+        DbConnection c, DbTransaction tx,
+        string accessoryId, string? fromDeviceId, string? toDeviceId,
+        string? fromEmployeeId, string? toEmployeeId, string? warehouseId, string? actorId,
+        CancellationToken ct)
+    {
+        await RequireReferenceAsync(c, tx, "asset_accessories", "id", accessoryId, ct);
+        await RequireReferenceAsync(c, tx, "devices", "id", fromDeviceId, ct);
+        await RequireReferenceAsync(c, tx, "devices", "id", toDeviceId, ct);
+        await RequireReferenceAsync(c, tx, "employees", "id", fromEmployeeId, ct);
+        await RequireReferenceAsync(c, tx, "employees", "id", toEmployeeId, ct);
+        await RequireReferenceAsync(c, tx, "warehouses", "id", warehouseId, ct);
+        await RequireReferenceAsync(c, tx, "app_users", "id", actorId, ct);
+    }
+
+    private static async Task RequireReferenceAsync(
+        DbConnection c, DbTransaction tx, string table, string column, string? value,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return;
+        var allowed = table is "asset_accessories" or "devices" or "employees" or "warehouses" or "app_users";
+        if (!allowed) throw new InvalidOperationException("Unexpected foreign-key table.");
+        await using var command = c.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText = $"SELECT 1 FROM \"{table}\" WHERE \"{column}\"=$id LIMIT 1;";
+        Add(command, "$id", value);
+        if (await command.ExecuteScalarAsync(ct) is null)
+            throw new AccessoryReferenceException($"Missing {table}.{column} reference: '{value}'.");
+    }
+
     private static async Task InsertMovementAsync(
         DbConnection c, DbTransaction tx, string accessoryId, string movementType,
         string? fromDevice, string? toDevice, string? fromEmployee, string? toEmployee,
@@ -350,6 +390,9 @@ public static class AssetAccessoryEndpoints
         string? condition, string reason, string? actorId, string actorName,
         DateTimeOffset now, CancellationToken ct)
     {
+        await ValidateMovementReferencesAsync(
+            c, tx, accessoryId, fromDevice, toDevice, fromEmployeeId, toEmployeeId,
+            warehouseId, actorId, ct);
         var movementNumber = "ACC-" + now.ToString("yyyyMMdd") + "-" +
             Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
         await ExecuteAsync(c, tx, """
@@ -437,6 +480,8 @@ public static class AssetAccessoryEndpoints
         status?.Equals("maintenance", StringComparison.OrdinalIgnoreCase) == true ||
         status?.Equals("damaged", StringComparison.OrdinalIgnoreCase) == true ||
         status?.Contains("تالف", StringComparison.OrdinalIgnoreCase) == true;
+
+    private sealed class AccessoryReferenceException(string message) : Exception(message);
 
     private sealed record AccessoryRecord(string Id, string Status, string? DeviceId,
         string? AssignedEmployee, string? AssignedEmployeeId, string? WarehouseId, string Condition);
