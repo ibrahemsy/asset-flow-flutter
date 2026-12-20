@@ -10,8 +10,8 @@ import 'local_database_encryption_coordinator_stub.dart'
     if (dart.library.io) 'local_database_encryption_coordinator.dart';
 import 'local_database_key_store.dart';
 
-/// Local SQLite database for the Windows desktop edition.
-/// No network connection or hosted backend is required by this service.
+/// Encrypted local SQLite database for native platforms. No network
+/// connection or hosted backend is required by this service.
 class LocalDatabase {
   static const int _schemaVersion = 21;
   LocalDatabase._()
