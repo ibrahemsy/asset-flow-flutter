@@ -39,8 +39,12 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
     final api = widget.centralApi;
     if (api != null) {
       final summary = await AssetFlowSyncService().synchronize(api);
-      if (summary.hasFailures) {
-        _message('تم حفظ المعاملة مركزياً، مع تعذر مزامنة بعض الجداول: ${summary.failures.take(3).join(' | ')}');
+      if (summary.hasAlerts) {
+        final details = [
+          ...summary.warnings.take(2),
+          ...summary.failures.take(2),
+        ].join(' | ');
+        _message('تم حفظ المعاملة مركزياً، لكن توجد تنبيهات مزامنة: $details');
       }
     }
     await _reload();
