@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using AssetFlow.Api.Data;
 using AssetFlow.Api.Endpoints;
 using AssetFlow.Api.Security;
@@ -36,6 +38,12 @@ builder.Services.AddOpenApi();
 builder.Services.AddDbContext<AssetFlowDbContext>(options => options.UseSqlite(sqliteConnectionString));
 
 var signingKey = JwtSigningKeyProvider.GetOrCreate(databaseDirectory);
+var attachmentStorageDirectory = Environment.GetEnvironmentVariable("ASSETFLOW_ATTACHMENTS_DIR");
+if (string.IsNullOrWhiteSpace(attachmentStorageDirectory))
+    attachmentStorageDirectory = Path.Combine(databaseDirectory, "attachments");
+attachmentStorageDirectory = Path.GetFullPath(attachmentStorageDirectory);
+var attachmentEncryptionKey = HMACSHA256.HashData(
+    signingKey, Encoding.UTF8.GetBytes("AssetFlow.AttachmentFiles.v1"));
 var issuer = builder.Configuration["Jwt:Issuer"] ?? "AssetFlow.Api";
 var audience = builder.Configuration["Jwt:Audience"] ?? "AssetFlow.Clients";
 builder.Services.AddSingleton(_ => new JwtTokenIssuer(signingKey, builder.Configuration));
@@ -111,6 +119,7 @@ app.MapInventoryEndpoints();
 app.MapEmployeeEndpoints();
 app.MapAssetAccessoryEndpoints();
 app.MapDeviceComponentEndpoints();
+app.MapAttachmentEndpoints(attachmentStorageDirectory, attachmentEncryptionKey);
 
 app.Run();
 
