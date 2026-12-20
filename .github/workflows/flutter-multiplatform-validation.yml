@@ -112,17 +112,47 @@ jobs:
       - name: Full Flutter test suite with Windows SQLite3MC driver
         run: flutter test --reporter expanded --concurrency 2
       - name: Build Windows release
-        run: flutter build windows --release
-      - name: Package Windows desktop
+        run: flutter build windows --release --obfuscate --split-debug-info=build/symbols/windows
+      - name: Remove development symbols and include SQLite3MC notices
+        shell: pwsh
+        run: |
+          $source = "build/windows/x64/runner/Release"
+          Get-ChildItem -Path $source -Recurse -File -Include *.pdb,*.ilk,*.map | Remove-Item -Force
+          $licenseSource = "third_party/sqlite3mc"
+          $licenseDestination = Join-Path $source "licenses/sqlite3mc"
+          New-Item -ItemType Directory -Force -Path $licenseDestination | Out-Null
+          Copy-Item "$licenseSource/LICENSE" -Destination $licenseDestination -Force
+          Copy-Item "$licenseSource/LICENSE.spdx" -Destination $licenseDestination -Force
+          Copy-Item "$licenseSource/THIRD_PARTY_NOTICES.md" -Destination $licenseDestination -Force
+          Copy-Item "$licenseSource/UPSTREAM_VERSION.md" -Destination $licenseDestination -Force
+          Copy-Item "$licenseSource/licenses" -Destination $licenseDestination -Recurse -Force
+      - name: Package portable Windows desktop
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
+          if (!(Test-Path "build/windows/x64/runner/Release/asset_flow_flutter.exe")) {
+            throw "Windows executable missing."
+          }
           Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "dist/asset-flow-windows-x64.zip" -Force
-          if (!(Test-Path "dist/asset-flow-windows-x64.zip")) { throw "Windows package missing." }
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw "Inno Setup compiler was not installed." }
+          & $iscc /DAppVersion=1.0.0 packaging/windows/AssetFlow.iss
+          if (!(Test-Path "dist/AssetFlow-Setup.exe")) { throw "Windows installer missing." }
+      - name: Verify Windows packages
+        shell: pwsh
+        run: |
+          Get-FileHash "dist/asset-flow-windows-x64.zip" -Algorithm SHA256
+          Get-FileHash "dist/AssetFlow-Setup.exe" -Algorithm SHA256
       - uses: actions/upload-artifact@v4
         with:
           name: asset-flow-windows-desktop
-          path: dist/asset-flow-windows-x64.zip
+          path: |
+            dist/asset-flow-windows-x64.zip
+            dist/AssetFlow-Setup.exe
           if-no-files-found: error
 
   ios:
