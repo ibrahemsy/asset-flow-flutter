@@ -190,6 +190,64 @@ jobs:
           except AssertionError as error:
               assert "returned HTTP 404" in str(error), f"expected missing employee after rejection, got: {error}"
 
+          # Requester-scoped approvals and audit-log confidentiality.
+          status, viewer_user = call("POST", "/api/v1/users/", {
+              "username": "ci.viewer",
+              "displayName": "CI Read Only",
+              "password": "CI-Only-Viewer-Password-2026!",
+              "role": "viewer"
+          }, token)
+          assert status == 201
+          status, viewer_login = call("POST", "/api/v1/auth/login", {
+              "username": "ci.viewer",
+              "password": "CI-Only-Viewer-Password-2026!"
+          })
+          assert status == 200
+          viewer_token = viewer_login["accessToken"]
+          status, viewer_initial_approvals = call("GET", "/api/v1/approvals/?limit=100", token=viewer_token)
+          assert status == 200 and len(viewer_initial_approvals) == 0
+          viewer_request_id = "ci-viewer-request-001"
+          status, viewer_request = call("POST", "/api/v1/approvals/", {
+              "requestType": "upsert",
+              "entityType": "employees",
+              "entityId": viewer_request_id,
+              "data": {
+                  "action": "upsert",
+                  "table": "employees",
+                  "values": {
+                      "employee_number": "CI-VIEWER-001",
+                      "full_name": "CI Viewer Request",
+                      "status": "active"
+                  },
+                  "details": "Viewer self-scoped request"
+              }
+          }, viewer_token)
+          assert status == 201
+          status, viewer_own_approvals = call("GET", "/api/v1/approvals/?limit=100", token=viewer_token)
+          assert status == 200 and len(viewer_own_approvals) == 1
+          assert viewer_own_approvals[0]["id"] == viewer_request["id"]
+          status, viewer_generic_requests = call("GET", "/api/v1/data/pending-requests?limit=100", token=viewer_token)
+          assert status == 200 and len(viewer_generic_requests["items"]) == 1
+          status, own_request = call("GET", "/api/v1/data/pending-requests/" + viewer_request["id"], token=viewer_token)
+          assert status == 200 and own_request["id"] == viewer_request["id"]
+          try:
+              call("GET", "/api/v1/data/pending-requests/" + approval["id"], token=viewer_token)
+              raise AssertionError("Viewer could read another user's approval request.")
+          except AssertionError as error:
+              assert "returned HTTP 404" in str(error), f"expected scoped 404 for another user's request, got: {error}"
+          try:
+              call("GET", "/api/v1/data/audit-logs?limit=100", token=viewer_token)
+              raise AssertionError("Viewer could read audit logs.")
+          except AssertionError as error:
+              assert "returned HTTP 403" in str(error), f"expected audit log access to be forbidden, got: {error}"
+          try:
+              call("POST", "/api/v1/approvals/" + viewer_request["id"] + "/review", {
+                  "decision": "approved"
+              }, viewer_token)
+              raise AssertionError("Viewer could review approval requests.")
+          except AssertionError as error:
+              assert "returned HTTP 403" in str(error), f"expected viewer review to be forbidden, got: {error}"
+
           # Cable types/endpoints are validated; duplicate use of an installed endpoint is rejected.
           _, device_a = call("POST", "/api/v1/data/devices", {"name": "CI Workstation A"}, token)
           _, device_b = call("POST", "/api/v1/data/devices", {"name": "CI Workstation B"}, token)
