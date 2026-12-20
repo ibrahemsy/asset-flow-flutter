@@ -479,24 +479,6 @@ public static class NetworkRouteSegmentEndpoints
         return await command.ExecuteNonQueryAsync(ct);
     }
 
-    private static async Task InsertStockMovementAsync(
-        DbConnection c, DbTransaction tx, string number, string movementType, string itemId,
-        string? sourceWarehouse, string? destinationWarehouse, decimal quantity, string reference,
-        string reason, HttpContext context, DateTimeOffset now, object details, CancellationToken ct)
-    {
-        await ExecuteAsync(c, tx, """
-            INSERT INTO stock_movements
-            (id,movement_number,movement_type,item_id,source_warehouse_id,destination_warehouse_id,
-             quantity,reference_number,reason,actor_id,actor_username,data_json,created_at)
-            VALUES($id,$number,$type,$item,$source,$destination,$quantity,$reference,$reason,$actor,$username,$data,$created);
-            """, ct, ("$id", Guid.NewGuid().ToString("D")), ("$number", number), ("$type", movementType),
-            ("$item", itemId), ("$source", sourceWarehouse), ("$destination", destinationWarehouse),
-            ("$quantity", quantity), ("$reference", reference), ("$reason", reason),
-            ("$actor", context.User.FindFirst("sub")?.Value),
-            ("$username", context.User.Identity?.Name ?? "unknown"),
-            ("$data", JsonSerializer.Serialize(details)), ("$created", now.ToString("O")));
-    }
-
     private static async Task<int> ExecuteAsync(
         DbConnection c, DbTransaction tx, string sql, CancellationToken ct,
         (string Name, object? Value) value) =>
