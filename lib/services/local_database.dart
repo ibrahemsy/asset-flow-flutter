@@ -13,7 +13,7 @@ import 'local_database_key_store.dart';
 /// Encrypted local SQLite database for native platforms. No network
 /// connection or hosted backend is required by this service.
 class LocalDatabase {
-  static const int _schemaVersion = 21;
+  static const int _schemaVersion = 22;
   LocalDatabase._()
       : _databasePathOverride = null,
         _encryptionEnabled = platform.isEncryptionSupported,
@@ -307,6 +307,7 @@ class LocalDatabase {
     ''');
     await db.execute('CREATE INDEX attachments_entity_idx ON attachments(entity_type, entity_id)');
     await _createAttachmentDeletionOutboxSchema(db);
+    await _createCustodyOperationOutboxSchema(db);
     await db.execute('CREATE INDEX movements_device_date_idx ON movements(device_id, date)');
     await db.execute('CREATE INDEX maintenance_device_idx ON maintenance_tickets(device_id)');
     await db.execute('CREATE INDEX ports_switch_idx ON network_switch_ports(switch_id)');
@@ -346,6 +347,31 @@ class LocalDatabase {
     await db.execute(
       'CREATE INDEX IF NOT EXISTS attachment_deletion_outbox_date_idx '
       'ON attachment_deletion_outbox(deleted_at)',
+    );
+  }
+
+  Future<void> _createCustodyOperationOutboxSchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS custody_operation_outbox (
+        operation_id TEXT PRIMARY KEY,
+        document_id TEXT NOT NULL,
+        document_number TEXT NOT NULL,
+        document_type TEXT NOT NULL CHECK (document_type IN ('handover','return','transfer','replacement')),
+        request_json TEXT NOT NULL,
+        actor_id TEXT NOT NULL,
+        actor_username TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        last_error TEXT
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS custody_operation_outbox_created_idx '
+      'ON custody_operation_outbox(created_at)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS custody_operation_outbox_document_idx '
+      'ON custody_operation_outbox(document_id)',
     );
   }
 
@@ -673,6 +699,7 @@ class LocalDatabase {
     }
     if (oldVersion < 20) await _createNetworkRouteSegmentHistorySchema(db);
     if (oldVersion < 21) await _createAttachmentDeletionOutboxSchema(db);
+    if (oldVersion < 22) await _createCustodyOperationOutboxSchema(db);
     await db.execute('PRAGMA user_version = $newVersion');
   }
 
