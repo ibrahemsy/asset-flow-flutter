@@ -176,6 +176,10 @@ jobs:
     name: Android emulator encrypted SQLite runtime
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      # GitHub's shared Linux runner may expose no usable KVM acceleration.
+      # Newer Android Emulator builds fail closed without this opt-in to TCG.
+      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -192,7 +196,10 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          cores: 2
+          ram-size: 4096
+          heap-size: 512
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: flutter test integration_test/native_sqlite_encryption_test.dart -d emulator-5554 --reporter expanded
 
   ios-encrypted-sqlite-runtime:
