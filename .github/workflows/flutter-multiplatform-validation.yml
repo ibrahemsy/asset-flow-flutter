@@ -174,12 +174,10 @@ jobs:
 
   android-encrypted-sqlite-runtime:
     name: Android emulator encrypted SQLite runtime
-    runs-on: ubuntu-latest
+    # Ubuntu 24.04 hosted runners provide a compatible KVM stack. The newer
+    # Ubuntu 26.04 image fell back to TCG, where Android 35 x86_64 did not boot.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
-    env:
-      # GitHub's shared Linux runner may expose no usable KVM acceleration.
-      # Newer Android Emulator builds fail closed without this opt-in to TCG.
-      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
