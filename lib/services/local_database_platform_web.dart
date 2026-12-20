@@ -1,6 +1,7 @@
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 const bool isEncryptionSupported = false;
+const bool isWindowsPlatform = false;
 
 Future<void> initializeDatabaseFactory() async {
   databaseFactory = databaseFactoryFfiWeb;
