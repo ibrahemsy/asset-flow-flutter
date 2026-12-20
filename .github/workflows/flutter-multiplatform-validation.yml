@@ -70,6 +70,18 @@ jobs:
         run: flutter create --platforms=android --org com.ibrahemsy --project-name asset_flow_flutter --no-pub .
       - name: Resolve packages
         run: flutter pub get
+      - name: Verify production Android builds fail without owner signing
+        shell: bash
+        run: |
+          set +e
+          (cd android && ASSETFLOW_REQUIRE_RELEASE_SIGNING=true ./gradlew :app:tasks) > "$RUNNER_TEMP/asset-flow-signing-guard.log" 2>&1
+          result=$?
+          set -e
+          if [ "$result" -eq 0 ]; then
+            echo "::error::Production signing guard accepted a build without an owner keystore."
+            exit 1
+          fi
+          grep -q "Production Android release signing is required" "$RUNNER_TEMP/asset-flow-signing-guard.log"
       - name: Build Android release APK
         run: flutter build apk --release
       - uses: actions/upload-artifact@v4
