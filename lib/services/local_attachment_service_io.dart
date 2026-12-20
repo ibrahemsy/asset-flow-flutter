@@ -147,15 +147,97 @@ class LocalAttachmentService {
     final digest = sha256.convert(bytes).toString();
     final db = await _database.database;
 
-    final existing = await db.query('attachments', where: 'id = ?', whereArgs: [id], limit: 1);
+    final existing = await db.query(
+      'attachments',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
     if (existing.isNotEmpty) {
-      final rows = await list(
+      final row = existing.single;
+      if (row['entity_type'] != safeType || row['entity_id'] != safeId) {
+        throw StateError('Attachment ID already belongs to a different record.');
+      }
+      if (row['sha256']?.toString().toLowerCase() != digest) {
+        throw const FormatException('The existing local attachment has a different SHA-256 digest.');
+      }
+
+      // A matching metadata row can outlive its file (disk cleanup, interrupted
+      // restore or corruption). Verify the current bytes first; repair only
+      // when the server copy has the same authenticated digest.
+      final oldRelative = row['relative_path']?.toString() ?? '';
+      final oldPath = p.normalize(p.join(root.path, oldRelative));
+      if (oldRelative.isNotEmpty && p.isWithin(root.path, oldPath)) {
+        final current = LocalAttachment(
+          id: id,
+          entityType: safeType,
+          entityId: safeId,
+          originalName: row['original_name']?.toString() ?? safeName,
+          path: oldPath,
+          sizeBytes: (row['size_bytes'] as num).toInt(),
+          sha256: row['sha256'].toString(),
+        );
+        try {
+          final currentBytes = await readBytes(
+            current,
+            actorId: actorId,
+            actorUsername: actorUsername,
+          );
+          if (sha256.convert(currentBytes).toString() == digest) return current;
+        } catch (_) {
+          // Continue to verified replacement from the central copy below.
+        }
+      }
+
+      final key = await _readEncryptionKeyIfEnabled();
+      final storedBytes = key == null
+          ? Uint8List.fromList(bytes)
+          : await LocalAttachmentCrypto.encrypt(bytes, databaseKey: key);
+      final temporary = File('${destination.path}.${_uuid.v4()}.restore');
+      final backup = File('${destination.path}.${_uuid.v4()}.backup');
+      await temporary.writeAsBytes(storedBytes, flush: true);
+      var backedUp = false;
+      try {
+        if (await destination.exists()) {
+          await destination.rename(backup.path);
+          backedUp = true;
+        }
+        await temporary.rename(destination.path);
+        await db.update(
+          'attachments',
+          {
+            'original_name': safeName,
+            'relative_path': relative,
+            'mime_type': mimeType,
+            'size_bytes': bytes.length,
+            'sha256': digest,
+          },
+          where: 'id = ? AND entity_type = ? AND entity_id = ?',
+          whereArgs: [id, safeType, safeId],
+        );
+        if (backedUp && await backup.exists()) await backup.delete();
+        if (oldRelative.isNotEmpty && oldPath != destination.path &&
+            p.isWithin(root.path, oldPath)) {
+          final stale = File(oldPath);
+          if (await stale.exists()) await stale.delete();
+        }
+      } catch (_) {
+        if (await destination.exists()) await destination.delete();
+        if (backedUp && await backup.exists()) await backup.rename(destination.path);
+        rethrow;
+      } finally {
+        if (await temporary.exists()) await temporary.delete();
+      }
+
+      return LocalAttachment(
+        id: id,
         entityType: safeType,
         entityId: safeId,
-        actorId: actorId,
-        actorUsername: actorUsername,
+        originalName: safeName,
+        path: destination.path,
+        sizeBytes: bytes.length,
+        sha256: digest,
       );
-      return rows.firstWhere((item) => item.id == id);
     }
 
     final key = await _readEncryptionKeyIfEnabled();
@@ -168,7 +250,7 @@ class LocalAttachmentService {
         'id': id,
         'entity_type': safeType,
         'entity_id': safeId,
-        'original_name': originalName,
+        'original_name': safeName,
         'relative_path': relative,
         'mime_type': mimeType,
         'size_bytes': bytes.length,
@@ -184,7 +266,7 @@ class LocalAttachmentService {
       id: id,
       entityType: safeType,
       entityId: safeId,
-      originalName: originalName,
+      originalName: safeName,
       path: destination.path,
       sizeBytes: bytes.length,
       sha256: digest,
