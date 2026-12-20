@@ -85,19 +85,28 @@ public static class CustodyEndpoints
                         FROM custody_operation_receipts WHERE operation_id=$operationId LIMIT 1;
                         """;
                     Add(receipt, "$operationId", request.OperationId);
-                    await using var existing = await receipt.ExecuteReaderAsync(ct);
-                    if (await existing.ReadAsync(ct))
+                    string? storedType = null;
+                    string? storedActor = null;
+                    string? storedHash = null;
+                    string? storedDocumentId = null;
+                    string? storedDocumentNumber = null;
+                    await using (var existing = await receipt.ExecuteReaderAsync(ct))
                     {
-                        var storedType = existing.GetString(0);
-                        var storedActor = ReadNullable(existing, 1);
-                        var storedHash = existing.GetString(2);
-                        var storedDocumentId = existing.GetString(3);
-                        var storedDocumentNumber = existing.GetString(4);
-                        await existing.DisposeAsync();
+                        if (await existing.ReadAsync(ct))
+                        {
+                            storedType = existing.GetString(0);
+                            storedActor = ReadNullable(existing, 1);
+                            storedHash = existing.GetString(2);
+                            storedDocumentId = existing.GetString(3);
+                            storedDocumentNumber = existing.GetString(4);
+                        }
+                    }
+                    if (storedType is not null)
+                    {
                         if (storedType != operation ||
                             !string.Equals(storedActor, actorId, StringComparison.Ordinal) ||
                             !CryptographicOperations.FixedTimeEquals(
-                                Convert.FromHexString(storedHash),
+                                Convert.FromHexString(storedHash!),
                                 Convert.FromHexString(requestHash)))
                             return await RollbackResult(transaction, Results.Conflict(new
                             {
