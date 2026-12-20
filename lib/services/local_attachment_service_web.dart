@@ -43,7 +43,6 @@ class LocalAttachmentService {
   );
 
   Future<List<LocalAttachment>> addFiles({
-
     required String entityType,
     required String entityId,
     required String actorId,
