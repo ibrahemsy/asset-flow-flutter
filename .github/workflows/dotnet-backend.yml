@@ -171,7 +171,65 @@ jobs:
           assert status == 201 and len(replacement["items"]) == 2
           status, replacement_document = call("GET", "/api/v1/custody/" + replacement["id"], token=token)
           assert status == 200 and len(replacement_document["items"]) == 2
-          print("Verified API auth, SQLite schema, employee CRUD, cable endpoint/history rules, multi-device custody, transfer, return and replacement.")
+
+          # Inventory receipt, transfer, issue and adjustment preserve quantity totals.
+          _, warehouse_a = call("POST", "/api/v1/data/warehouses", {
+              "code": "CI-A", "name": "CI Warehouse A"
+          }, token)
+          _, warehouse_b = call("POST", "/api/v1/data/warehouses", {
+              "code": "CI-B", "name": "CI Warehouse B"
+          }, token)
+          _, stock_item = call("POST", "/api/v1/data/stock-items", {
+              "item_code": "CI-CABLE-001", "name": "CI Patch Cable", "category": "cable",
+              "unit": "piece", "track_serial": 0
+          }, token)
+          status, receipt = call("POST", "/api/v1/inventory/movements", {
+              "movementType": "receipt", "itemId": stock_item["id"], "quantity": 20,
+              "destinationWarehouseId": warehouse_a["id"], "reason": "CI receipt"
+          }, token)
+          assert status == 201
+          status, transfer_stock = call("POST", "/api/v1/inventory/movements", {
+              "movementType": "transfer", "itemId": stock_item["id"], "quantity": 5,
+              "sourceWarehouseId": warehouse_a["id"], "destinationWarehouseId": warehouse_b["id"],
+              "reason": "CI transfer"
+          }, token)
+          assert status == 201
+          status, issue = call("POST", "/api/v1/inventory/movements", {
+              "movementType": "issue", "itemId": stock_item["id"], "quantity": 3,
+              "sourceWarehouseId": warehouse_b["id"], "reason": "CI issue"
+          }, token)
+          assert status == 201
+          status, adjustment = call("POST", "/api/v1/inventory/movements", {
+              "movementType": "adjustment_out", "itemId": stock_item["id"], "quantity": 1,
+              "sourceWarehouseId": warehouse_a["id"], "reason": "CI adjustment"
+          }, token)
+          assert status == 201
+          status, balances = call("GET", "/api/v1/inventory/balances?itemId=" + stock_item["id"], token=token)
+          quantities = {row["warehouse_id"]: row["quantity"] for row in balances}
+          assert abs(quantities[warehouse_a["id"]] - 14) < 0.001
+          assert abs(quantities[warehouse_b["id"]] - 2) < 0.001
+
+          _, serial_item = call("POST", "/api/v1/data/stock-items", {
+              "item_code": "CI-SERIAL-001", "name": "CI Serial Part", "category": "component",
+              "unit": "piece", "track_serial": 1
+          }, token)
+          status, serial_receipt = call("POST", "/api/v1/inventory/movements", {
+              "movementType": "receipt", "itemId": serial_item["id"], "quantity": 2,
+              "destinationWarehouseId": warehouse_a["id"], "reason": "CI serial receipt",
+              "serialNumbers": ["CI-SN-001", "CI-SN-002"]
+          }, token)
+          assert status == 201
+          status, serial_issue = call("POST", "/api/v1/inventory/movements", {
+              "movementType": "issue", "itemId": serial_item["id"], "quantity": 1,
+              "sourceWarehouseId": warehouse_a["id"], "reason": "CI serial issue",
+              "serialNumbers": ["CI-SN-001"]
+          }, token)
+          assert status == 201
+          status, serials = call("GET", "/api/v1/inventory/items/" + serial_item["id"] + "/serials", token=token)
+          serial_status = {row["serial_number"]: row["status"] for row in serials}
+          assert serial_status == {"CI-SN-001": "issued", "CI-SN-002": "available"}
+
+          print("Verified API auth, SQLite schema, employee CRUD, cable rules/history, multi-device custody, inventory movements and serial tracking.")
           PY
       - name: Print API logs on failure
         if: failure()
