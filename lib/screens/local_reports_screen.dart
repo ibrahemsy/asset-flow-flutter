@@ -188,6 +188,7 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
         DropdownMenuItem(value:'inventory',child:Text('أرصدة المستودعات')),
         DropdownMenuItem(value:'serials',child:Text('الأصناف ذات الأرقام التسلسلية')),
         DropdownMenuItem(value:'network',child:Text('توصيلات منافذ السويتشات')),
+        if(widget.user.isAdministrator) const DropdownMenuItem(value:'audit',child:Text('سجل التدقيق')),
       ],onChanged:(v)=>setState(()=>_type=v??'devices'))),
       const SizedBox(width:10),
       Expanded(child:TextField(controller:_search,decoration:const InputDecoration(labelText:'بحث داخل التقرير',prefixIcon:Icon(Icons.search),border:OutlineInputBorder()))),
