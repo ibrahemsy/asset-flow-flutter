@@ -28,6 +28,19 @@ jobs:
         run: dotnet restore backend/src/AssetFlow.Api/AssetFlow.Api.csproj
       - name: Build
         run: dotnet build backend/src/AssetFlow.Api/AssetFlow.Api.csproj --configuration Release --no-restore
+      - name: Publish self-contained Windows x64 API
+        run: |
+          dotnet publish backend/src/AssetFlow.Api/AssetFlow.Api.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o "$RUNNER_TEMP/asset-flow-backend-win"
+          cp backend/deploy/windows/Start-AssetFlow.ps1 "$RUNNER_TEMP/asset-flow-backend-win/"
+          cp backend/deploy/windows/README.txt "$RUNNER_TEMP/asset-flow-backend-win/"
+          cd "$RUNNER_TEMP"
+          zip -qr asset-flow-backend-windows-x64.zip asset-flow-backend-win
+      - name: Upload Windows API package
+        uses: actions/upload-artifact@v4
+        with:
+          name: asset-flow-backend-windows-x64
+          path: ${{ runner.temp }}/asset-flow-backend-windows-x64.zip
+          if-no-files-found: error
       - name: Start API and verify SQLite schema, authentication and CRUD
         shell: bash
         run: |
