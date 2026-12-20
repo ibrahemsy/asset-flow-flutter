@@ -57,7 +57,7 @@ public static class NetworkCableEndpoints
                     request.EndpointBPort, null, ct);
                 if (endpointError is not null) return await Rollback(tx, Results.Conflict(new { message = endpointError }));
 
-                var cableId = Guid.NewGuid().ToString("D");
+                var cableId = string.IsNullOrWhiteSpace(request.Id) ? Guid.NewGuid().ToString("D") : request.Id.Trim();
                 var cableNumber = string.IsNullOrWhiteSpace(request.CableNumber)
                     ? BuildCableNumber(DateTimeOffset.UtcNow) : request.CableNumber.Trim();
                 var now = DateTimeOffset.UtcNow;
@@ -619,7 +619,8 @@ public sealed record CreateCableRequest(
     string Status,
     string? StockItemId,
     string? StockWarehouseId,
-    string? Notes);
+    string? Notes,
+    string? Id = null);
 
 public sealed record UpdateCableRequest(
     decimal? LengthMeters,
