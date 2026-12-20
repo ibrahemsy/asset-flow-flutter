@@ -31,8 +31,10 @@ jobs:
           cache: true
       - name: Resolve packages
         run: flutter pub get
-      - name: Prepare encrypted SQLite WebAssembly assets
+      - name: Prepare encrypted SQLite WebAssembly assets for Web release
         run: dart run sqflite_common_ffi_web:setup --sqlite3mc
+      - name: Prepare encrypted SQLite WebAssembly assets for Chrome tests
+        run: dart run sqflite_common_ffi_web:setup --sqlite3mc --no-sqlite3-wasm --dir test
       - name: Static analysis
         run: flutter analyze --no-fatal-infos
       - name: Flutter Web-compatible tests (without native encrypted SQLite)
