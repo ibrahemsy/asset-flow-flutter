@@ -46,9 +46,13 @@ class LocalAttachmentService {
   static const _uuid = Uuid();
   static const int _maximumAttachmentBytes = 25 * 1024 * 1024;
   static final RegExp _uuidPattern = RegExp(
-    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12} => _supportDirectoryProvider();
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
+  );
+
+  Future<Directory> _supportDirectory() => _supportDirectoryProvider();
 
   Future<List<LocalAttachment>> addFiles({
+
     required String entityType,
     required String entityId,
     required String actorId,
