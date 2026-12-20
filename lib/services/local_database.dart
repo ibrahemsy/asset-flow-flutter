@@ -1,12 +1,10 @@
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:flutter/foundation.dart';
-import 'package:sqflite/sqflite.dart' as sqflite;
-
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'local_database_platform_stub.dart'
+    if (dart.library.io) 'local_database_platform_io.dart'
+    if (dart.library.js_interop) 'local_database_platform_web.dart' as platform;
 
 import 'local_database_encryption_coordinator.dart';
 import 'local_database_key_store.dart';
@@ -17,7 +15,7 @@ class LocalDatabase {
   static const int _schemaVersion = 20;
   LocalDatabase._()
       : _databasePathOverride = null,
-        _encryptionEnabled = Platform.isWindows,
+        _encryptionEnabled = platform.isEncryptionSupported,
         _keyStore = LocalDatabaseKeyStore();
 
   LocalDatabase.forTesting(
@@ -59,26 +57,11 @@ class LocalDatabase {
   }
 
   Future<Database> _open() async {
-    if (_databasePathOverride != null ||
-        defaultTargetPlatform == TargetPlatform.windows ||
-        defaultTargetPlatform == TargetPlatform.linux) {
-      sqfliteFfiInit();
-      databaseFactory = databaseFactoryFfi;
-    } else {
-      // Android/iOS use the native SQLite plugin; Windows/Linux stay FFI-only.
-      databaseFactory = sqflite.databaseFactory;
-    }
+    await platform.initializeDatabaseFactory();
 
-    final filePath = _databasePathOverride ??
-        p.join(
-          (await getApplicationSupportDirectory()).path,
-          'data',
-          'asset_flow.sqlite3',
-        );
-    final dataDirectory = Directory(p.dirname(filePath));
-    if (!await dataDirectory.exists()) {
-      await dataDirectory.create(recursive: true);
-    }
+    final filePath = _databasePathOverride ?? await platform.defaultDatabasePath();
+    await platform.ensureDatabaseDirectory(filePath);
+
     Future<void> configure(Database db) async {
       await db.execute('PRAGMA foreign_keys = ON');
       await db.execute('PRAGMA journal_mode = WAL');
@@ -86,6 +69,9 @@ class LocalDatabase {
     }
 
     if (_encryptionEnabled) {
+      if (!platform.isEncryptionSupported) {
+        throw UnsupportedError('Encrypted SQLite is not supported on this platform.');
+      }
       final coordinator = LocalDatabaseEncryptionCoordinator(
         databaseFactory: databaseFactory,
         keyStore: _keyStore,
