@@ -28,7 +28,7 @@ public static class DataEndpoints
             ["network-rooms"] = new("network_rooms"),
             ["network-outlets"] = new("network_outlets"),
             ["network-outlet-jacks"] = new("network_outlet_jacks"),
-            ["network-cables"] = new("network_cables"),
+            ["network-cables"] = new("network_cables", false),
             ["network-cable-history"] = new("network_cable_history", false),
             ["network-racks"] = new("network_racks"),
             ["network-patch-panels"] = new("network_patch_panels"),
