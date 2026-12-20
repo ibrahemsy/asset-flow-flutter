@@ -531,20 +531,6 @@ public static class NetworkCableEndpoints
             ("$created", now.ToString("O")));
     }
 
-    private static Dictionary<string, object?> BuildSnapshot(
-        string number, string connectionType, string aType, string aId, string? aPort,
-        string bType, string bId, string? bPort, string cableType, decimal length,
-        string lengthKind, string usage, string status, string? stockItem, string? warehouse,
-        string? movement, string? notes = null) => new()
-    {
-        ["cable_number"] = number, ["connection_type"] = connectionType,
-        ["endpoint_a_type"] = aType, ["endpoint_a_id"] = aId, ["endpoint_a_port"] = aPort,
-        ["endpoint_b_type"] = bType, ["endpoint_b_id"] = bId, ["endpoint_b_port"] = bPort,
-        ["cable_type"] = cableType, ["length_m"] = length, ["length_kind"] = lengthKind,
-        ["usage_type"] = usage, ["status"] = status, ["stock_item_id"] = stockItem,
-        ["stock_warehouse_id"] = warehouse, ["stock_movement_number"] = movement, ["notes"] = notes
-    } is var data ? JsonSerializer.Serialize(data) : "{}";
-
     private static string BuildCableNumber(DateTimeOffset now) =>
         "CBL-" + now.ToString("yyyyMMdd") + "-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
 
