@@ -453,11 +453,15 @@ class AssetFlowApiClient {
     required List<String> deviceIds,
     String? conditionOnIssue,
     String? notes,
+    String? accessories,
+    Map<String, String> accessoriesByDevice = const {},
   }) async => _asMap(await _send('POST', '/api/v1/custody/handover', body: {
     'employeeToId': employeeToId,
     'deviceIds': deviceIds,
     'conditionOnIssue': conditionOnIssue,
     'notes': notes,
+    'accessories': accessories,
+    'accessoriesByDevice': accessoriesByDevice,
   }));
 
   Future<Map<String, dynamic>> returnAssets({
@@ -465,11 +469,15 @@ class AssetFlowApiClient {
     required List<String> deviceIds,
     String? conditionOnReturn,
     String? notes,
+    String? accessories,
+    Map<String, String> accessoriesByDevice = const {},
   }) async => _asMap(await _send('POST', '/api/v1/custody/return', body: {
     'employeeFromId': employeeFromId,
     'deviceIds': deviceIds,
     'conditionOnReturn': conditionOnReturn,
     'notes': notes,
+    'accessories': accessories,
+    'accessoriesByDevice': accessoriesByDevice,
   }));
 
   Future<Map<String, dynamic>> transferAssets({
@@ -478,12 +486,16 @@ class AssetFlowApiClient {
     required List<String> deviceIds,
     String? conditionOnIssue,
     String? notes,
+    String? accessories,
+    Map<String, String> accessoriesByDevice = const {},
   }) async => _asMap(await _send('POST', '/api/v1/custody/transfer', body: {
     'employeeFromId': employeeFromId,
     'employeeToId': employeeToId,
     'deviceIds': deviceIds,
     'conditionOnIssue': conditionOnIssue,
     'notes': notes,
+    'accessories': accessories,
+    'accessoriesByDevice': accessoriesByDevice,
   }));
 
   Future<Map<String, dynamic>> replaceAsset({
@@ -493,6 +505,9 @@ class AssetFlowApiClient {
     String? conditionOnIssue,
     String? conditionOnReturn,
     String? notes,
+    String? oldAccessories,
+    String? newAccessories,
+    String? accessories,
   }) async => _asMap(await _send('POST', '/api/v1/custody/replacement', body: {
     'employeeToId': employeeToId,
     'oldDeviceId': oldDeviceId,
@@ -500,6 +515,9 @@ class AssetFlowApiClient {
     'conditionOnIssue': conditionOnIssue,
     'conditionOnReturn': conditionOnReturn,
     'notes': notes,
+    'oldAccessories': oldAccessories,
+    'newAccessories': newAccessories,
+    'accessories': accessories,
   }));
 
   Future<Map<String, dynamic>> setUserRole(String id, String role) async =>
