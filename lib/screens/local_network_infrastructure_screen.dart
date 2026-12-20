@@ -7,7 +7,7 @@ import '../services/local_auth_service.dart';
 import '../services/local_network_infrastructure_service.dart';
 
 class LocalNetworkInfrastructureScreen extends StatefulWidget {
-  const LocalNetworkInfrastructureScreen({super.key, required this.user}, this.centralApi});
+  const LocalNetworkInfrastructureScreen({super.key, required this.user, this.centralApi});
   final LocalUser user;
   final AssetFlowApiClient? centralApi;
 
