@@ -281,83 +281,29 @@ class AssetFlowApiClient {
     Map<String, Object?>? body,
     bool authenticated = true,
   }) async {
-    if (!isConfigured) throw const AssetFlowApiException('Asset Flow API URL is not configured.');
+    if (!isConfigured) {
+      throw const AssetFlowApiException('Asset Flow API URL is not configured.');
+    }
+
     final base = Uri.parse(baseUrl.trim());
-    final basePath = base.path.replaceFirst(RegExp(r'/+
-    final headers = <String, String>{'Accept': 'application/json'};
-    if (body != null) headers['Content-Type'] = 'application/json';
-    if (authenticated) {
-      final token = await _storage.read(key: _tokenKey);
-      if (token == null || token.isEmpty) throw const AssetFlowApiException('Authentication is required.', statusCode: 401);
-      headers['Authorization'] = 'Bearer $token';
-    }
-
-    late http.Response response;
-    final encodedBody = body == null ? null : jsonEncode(body);
-    if (method == 'GET') {
-      response = await _http.get(uri, headers: headers).timeout(timeout);
-    } else if (method == 'POST') {
-      response = await _http.post(uri, headers: headers, body: encodedBody).timeout(timeout);
-    } else if (method == 'PUT') {
-      response = await _http.put(uri, headers: headers, body: encodedBody).timeout(timeout);
-    } else {
-      throw AssetFlowApiException('Unsupported HTTP method: $method');
-    }
-
-    dynamic payload;
-    if (response.body.trim().isNotEmpty) {
-      try {
-        payload = jsonDecode(response.body);
-      } on FormatException {
-        payload = response.body;
-      }
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      final message = payload is Map
-          ? (payload['message'] ?? payload['title'] ?? payload['detail'] ?? 'Request failed').toString()
-          : (payload?.toString().isNotEmpty == true ? payload.toString() : 'Request failed');
-      if (response.statusCode == 401) await signOut();
-      throw AssetFlowApiException(message, statusCode: response.statusCode, payload: payload);
-    }
-    return payload;
-  }
-
-  Future<void> _saveToken(Map<String, dynamic> result) async {
-    final token = result['accessToken'];
-    if (token is! String || token.isEmpty)
-      throw const AssetFlowApiException('The API did not return an access token.');
-    await _storage.write(key: _tokenKey, value: token);
-  }
-
-  Map<String, dynamic> _asMap(dynamic value) {
-    if (value is! Map) throw const AssetFlowApiException('Invalid API object response.');
-    return Map<String, dynamic>.from(value);
-  }
-}
-
-class AssetFlowApiException implements Exception {
-  const AssetFlowApiException(this.message, {this.statusCode, this.payload});
-  final String message;
-  final int? statusCode;
-  final Object? payload;
-  @override
-  String toString() => statusCode == null ? message : '$message (HTTP $statusCode)';
-}
-), '');
+    final basePath = base.path.replaceAll(RegExp(r'/+$'), '');
     final requestPath = [basePath, path.replaceFirst(RegExp(r'^/+'), '')]
         .where((part) => part.isNotEmpty)
         .join('/');
     final uri = base.replace(path: '/$requestPath', query: null, fragment: null);
+
     final headers = <String, String>{'Accept': 'application/json'};
     if (body != null) headers['Content-Type'] = 'application/json';
     if (authenticated) {
       final token = await _storage.read(key: _tokenKey);
-      if (token == null || token.isEmpty) throw const AssetFlowApiException('Authentication is required.', statusCode: 401);
+      if (token == null || token.isEmpty) {
+        throw const AssetFlowApiException('Authentication is required.', statusCode: 401);
+      }
       headers['Authorization'] = 'Bearer $token';
     }
 
-    late http.Response response;
     final encodedBody = body == null ? null : jsonEncode(body);
+    late final http.Response response;
     if (method == 'GET') {
       response = await _http.get(uri, headers: headers).timeout(timeout);
     } else if (method == 'POST') {
@@ -376,11 +322,14 @@ class AssetFlowApiException implements Exception {
         payload = response.body;
       }
     }
+
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final message = payload is Map
           ? (payload['message'] ?? payload['title'] ?? payload['detail'] ?? 'Request failed').toString()
           : (payload?.toString().isNotEmpty == true ? payload.toString() : 'Request failed');
-      if (response.statusCode == 401) await signOut();
+      if (response.statusCode == 401) {
+        await signOut();
+      }
       throw AssetFlowApiException(message, statusCode: response.statusCode, payload: payload);
     }
     return payload;
@@ -388,13 +337,16 @@ class AssetFlowApiException implements Exception {
 
   Future<void> _saveToken(Map<String, dynamic> result) async {
     final token = result['accessToken'];
-    if (token is! String || token.isEmpty)
+    if (token is! String || token.isEmpty) {
       throw const AssetFlowApiException('The API did not return an access token.');
+    }
     await _storage.write(key: _tokenKey, value: token);
   }
 
   Map<String, dynamic> _asMap(dynamic value) {
-    if (value is! Map) throw const AssetFlowApiException('Invalid API object response.');
+    if (value is! Map) {
+      throw const AssetFlowApiException('Invalid API object response.');
+    }
     return Map<String, dynamic>.from(value);
   }
 }
@@ -404,6 +356,7 @@ class AssetFlowApiException implements Exception {
   final String message;
   final int? statusCode;
   final Object? payload;
+
   @override
   String toString() => statusCode == null ? message : '$message (HTTP $statusCode)';
 }
