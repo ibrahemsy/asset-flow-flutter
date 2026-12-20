@@ -6,11 +6,14 @@ import 'package:flutter/material.dart';
 import '../services/local_auth_service.dart';
 import '../services/local_repository.dart';
 import '../services/local_custody_service.dart';
+import '../services/asset_flow_api_client.dart';
+import '../services/asset_flow_sync_service.dart';
 import '../utils/safe_csv.dart';
 
 class LocalReportsScreen extends StatefulWidget {
-  const LocalReportsScreen({super.key,required this.user});
+  const LocalReportsScreen({super.key,required this.user, this.centralApi});
   final LocalUser user;
+  final AssetFlowApiClient? centralApi;
   @override
   State<LocalReportsScreen> createState()=>_LocalReportsScreenState();
 }
@@ -28,6 +31,14 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
   Future<void> _load()async{
     setState(()=>_loading=true);
     try{
+      if (widget.centralApi != null) {
+        final sync = await AssetFlowSyncService().synchronize(widget.centralApi!);
+        if (sync.hasFailures && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('بعض بيانات التقارير لم تكتمل مزامنتها: ${sync.failures.take(3).join(' | ')}'),
+          ));
+        }
+      }
       final v=await Future.wait([_repo.all('devices', actorId: widget.user.id, actorUsername: widget.user.username),_custody.documents(actorId: widget.user.id, actorUsername: widget.user.username),_repo.all('maintenance_tickets', actorId: widget.user.id, actorUsername: widget.user.username)]);
       if(mounted)setState((){_devices=v[0];_documents=v[1];_maintenance=v[2];});
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر تحميل التقارير: $e')));}
