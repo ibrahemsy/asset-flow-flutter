@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: asset-flow-flutter-${{ github.workflow }}-${{ github.ref }}
+  group: asset-flow-flutter-${{ github.run_id }}
   cancel-in-progress: false
 
 env:
