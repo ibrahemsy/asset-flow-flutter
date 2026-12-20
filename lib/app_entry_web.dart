@@ -100,6 +100,53 @@ class _WebRootState extends State<WebRoot> {
     }
   }
 
+  Future<void> inventoryMovement() async {
+    final client = api;
+    if (client == null) return;
+    setState(() { busy = true; error = null; });
+    try {
+      final results = await Future.wait([
+        client.list('stock-items', limit: 500),
+        client.list('warehouses', limit: 500),
+        client.list('devices', limit: 500),
+        client.list('employees', limit: 500),
+      ]);
+      if (!mounted) return;
+      final values = await showDialog<Map<String, Object?>>(
+        context: context,
+        builder: (_) => InventoryMovementEditor(
+          items: results[0],
+          warehouses: results[1],
+          devices: results[2],
+          employees: results[3],
+        ),
+      );
+      if (values == null) return;
+      await client.createInventoryMovement(
+        movementType: values['movementType'] as String,
+        itemId: values['itemId'] as String,
+        quantity: values['quantity'] as num,
+        sourceWarehouseId: values['sourceWarehouseId'] as String?,
+        destinationWarehouseId: values['destinationWarehouseId'] as String?,
+        referenceNumber: values['referenceNumber'] as String?,
+        reason: values['reason'] as String,
+        serialNumbers: values['serialNumbers'] as List<String>,
+        deviceId: values['deviceId'] as String?,
+        employeeId: values['employeeId'] as String?,
+        notes: values['notes'] as String?,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم تسجيل حركة المخزون على الخادم المركزي.')),
+      );
+      await load();
+    } catch (e) {
+      if (mounted) setState(() => error = 'تعذر تسجيل حركة المخزون: $e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> custody() async {
     final client = api;
     if (client == null) return;
@@ -292,6 +339,8 @@ class _WebRootState extends State<WebRoot> {
                           OutlinedButton.icon(onPressed: busy ? null : load, icon: const Icon(Icons.refresh), label: const Text('تحديث')),
                           if (selected == 'devices' || selected == 'custody-documents')
                             OutlinedButton.icon(onPressed: busy ? null : custody, icon: const Icon(Icons.assignment_ind_outlined), label: const Text('معاملة عهدة')),
+                          if (selected == 'stock-items' || selected == 'stock-balances' || selected == 'stock-movements' || selected == 'stock-item-serials')
+                            OutlinedButton.icon(onPressed: busy || !canWrite ? null : inventoryMovement, icon: const Icon(Icons.swap_horiz), label: const Text('حركة مخزون')),
                           if (canWrite) FilledButton.icon(onPressed: busy ? null : () => edit(), icon: const Icon(Icons.add), label: const Text('إضافة سجل')),
                         ]),
                       ],
@@ -635,3 +684,210 @@ class _CustodyEditorState extends State<CustodyEditor> {
   }
 }
 
+
+
+class InventoryMovementEditor extends StatefulWidget {
+  const InventoryMovementEditor({
+    super.key,
+    required this.items,
+    required this.warehouses,
+    required this.devices,
+    required this.employees,
+  });
+
+  final List<Map<String, dynamic>> items;
+  final List<Map<String, dynamic>> warehouses;
+  final List<Map<String, dynamic>> devices;
+  final List<Map<String, dynamic>> employees;
+
+  @override
+  State<InventoryMovementEditor> createState() => _InventoryMovementEditorState();
+}
+
+class _InventoryMovementEditorState extends State<InventoryMovementEditor> {
+  final _key = GlobalKey<FormState>();
+  final _quantity = TextEditingController(text: '1');
+  final _reason = TextEditingController();
+  final _reference = TextEditingController();
+  final _serials = TextEditingController();
+  final _notes = TextEditingController();
+  String _type = 'receipt';
+  String? _itemId;
+  String? _sourceId;
+  String? _destinationId;
+  String? _deviceId;
+  String? _employeeId;
+
+  bool get _needsSource => !{'receipt', 'return'}.contains(_type);
+  bool get _needsDestination => {'receipt', 'return', 'transfer'}.contains(_type);
+
+  @override
+  void dispose() {
+    for (final c in [_quantity, _reason, _reference, _serials, _notes]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  String _itemLabel(Map<String, dynamic> row) =>
+      '\${row['item_code'] ?? ''} — \${row['name'] ?? ''} (\${row['unit'] ?? ''})';
+
+  String _warehouseLabel(Map<String, dynamic> row) =>
+      '\${row['code'] ?? ''} — \${row['name'] ?? ''}';
+
+  void _submit() {
+    if (!_key.currentState!.validate()) return;
+    final quantity = num.tryParse(_quantity.text.trim().replaceAll(',', '.'));
+    if (quantity == null || quantity <= 0) return;
+    final serials = _serials.text
+        .split(RegExp(r'[\\r\\n,;]+'))
+        .map((x) => x.trim())
+        .where((x) => x.isNotEmpty)
+        .toSet()
+        .toList();
+    if (_serials.text.trim().isNotEmpty && serials.length != _serials.text
+        .split(RegExp(r'[\\r\\n,;]+')).where((x) => x.trim().isNotEmpty).length) {
+      return;
+    }
+    Navigator.of(context).pop(<String, Object?>{
+      'movementType': _type,
+      'itemId': _itemId!,
+      'quantity': quantity,
+      'sourceWarehouseId': _needsSource ? _sourceId : null,
+      'destinationWarehouseId': _needsDestination ? _destinationId : null,
+      'referenceNumber': _reference.text.trim().isEmpty ? null : _reference.text.trim(),
+      'reason': _reason.text.trim(),
+      'serialNumbers': serials,
+      'deviceId': _deviceId,
+      'employeeId': _employeeId,
+      'notes': _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: AlertDialog(
+      title: const Text('تسجيل حركة مخزون'),
+      content: SizedBox(
+        width: 560,
+        child: Form(
+          key: _key,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              DropdownButtonFormField<String>(
+                initialValue: _type,
+                decoration: const InputDecoration(labelText: 'نوع الحركة'),
+                items: const [
+                  DropdownMenuItem(value: 'receipt', child: Text('استلام إلى المستودع')),
+                  DropdownMenuItem(value: 'return', child: Text('إرجاع من عهدة')),
+                  DropdownMenuItem(value: 'issue', child: Text('صرف من المستودع')),
+                  DropdownMenuItem(value: 'transfer', child: Text('نقل بين مستودعين')),
+                  DropdownMenuItem(value: 'adjustment_in', child: Text('تسوية زيادة')),
+                  DropdownMenuItem(value: 'adjustment_out', child: Text('تسوية نقص')),
+                ],
+                onChanged: (v) => setState(() {
+                  _type = v ?? 'receipt';
+                  _sourceId = null;
+                  _destinationId = null;
+                }),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: _itemId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'الصنف'),
+                items: widget.items.map((x) => DropdownMenuItem(
+                  value: x['id'].toString(), child: Text(_itemLabel(x), overflow: TextOverflow.ellipsis),
+                )).toList(),
+                onChanged: (v) => setState(() => _itemId = v),
+                validator: (v) => v == null ? 'اختر الصنف' : null,
+              ),
+              if (_needsSource) ...[
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: _sourceId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'المستودع المصدر'),
+                  items: widget.warehouses.map((x) => DropdownMenuItem(
+                    value: x['id'].toString(), child: Text(_warehouseLabel(x), overflow: TextOverflow.ellipsis),
+                  )).toList(),
+                  onChanged: (v) => setState(() => _sourceId = v),
+                  validator: (v) => _needsSource && v == null ? 'اختر المستودع المصدر' : null,
+                ),
+              ],
+              if (_needsDestination) ...[
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: _destinationId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'المستودع الوجهة'),
+                  items: widget.warehouses.map((x) => DropdownMenuItem(
+                    value: x['id'].toString(), child: Text(_warehouseLabel(x), overflow: TextOverflow.ellipsis),
+                  )).toList(),
+                  onChanged: (v) => setState(() => _destinationId = v),
+                  validator: (v) => _needsDestination && v == null ? 'اختر المستودع الوجهة' : null,
+                ),
+              ],
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _quantity,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'الكمية'),
+                validator: (v) {
+                  final value = num.tryParse((v ?? '').trim().replaceAll(',', '.'));
+                  return value == null || value <= 0 ? 'أدخل كمية أكبر من صفر' : null;
+                },
+              ),
+              if (_type == 'issue') ...[
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: _deviceId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'الجهاز المرتبط (اختياري)'),
+                  items: widget.devices.map((x) => DropdownMenuItem(
+                    value: x['id'].toString(), child: Text((x['name'] ?? x['asset_number'] ?? '').toString()),
+                  )).toList(),
+                  onChanged: (v) => setState(() => _deviceId = v),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: _employeeId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'الموظف المستلم (اختياري)'),
+                  items: widget.employees.map((x) => DropdownMenuItem(
+                    value: x['id'].toString(), child: Text((x['full_name'] ?? x['employee_number'] ?? '').toString()),
+                  )).toList(),
+                  onChanged: (v) => setState(() => _employeeId = v),
+                ),
+              ],
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _serials,
+                minLines: 2,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'الأرقام التسلسلية (اختياري)',
+                  helperText: 'رقم في كل سطر؛ إلزامي للأصناف المتتبعة بالتسلسل.',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(controller: _reference, decoration: const InputDecoration(labelText: 'رقم مرجعي (اختياري)')),
+              const SizedBox(height: 10),
+              TextFormField(controller: _reason, minLines: 2, maxLines: 3,
+                decoration: const InputDecoration(labelText: 'سبب الحركة'),
+                validator: (v) => v == null || v.trim().isEmpty ? 'سبب الحركة مطلوب' : null),
+              const SizedBox(height: 10),
+              TextFormField(controller: _notes, minLines: 2, maxLines: 3,
+                decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)')),
+            ]),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('إلغاء')),
+        FilledButton(onPressed: _submit, child: const Text('تنفيذ الحركة')),
+      ],
+    ),
+  );
+}
