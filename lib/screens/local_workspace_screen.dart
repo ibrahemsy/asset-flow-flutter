@@ -1416,28 +1416,27 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     )));
     if(accepted==true){
       try{
-        await _departments.transferEmployee(
-          employeeId:employee['id'].toString(),destinationDepartmentId:destination!,
-          actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text.trim(),
-        );
         var centralMessage = '';
-        if (_centralApi != null) {
-          try {
-            await _centralApi!.transferEmployeeDepartment(
-              employeeId: employee['id'].toString(),
-              departmentId: destination!,
-              reason: reason.text.trim(),
-            );
-            final sync = await AssetFlowSyncService().synchronize(
-              _centralApi!,
-              onlyResources: {'departments', 'employees', 'employee-department-movements'},
-            );
-            centralMessage = sync.hasFailures
-                ? ' لكن تعذرت مزامنة بعض البيانات: ${sync.failures.take(2).join(' | ')}'
-                : ' وتم تسجيل الحركة على الخادم المركزي.';
-          } catch (error) {
-            centralMessage = ' حُفظ النقل محلياً، لكن لم يكتمل على الخادم المركزي: $error';
-          }
+        final central = _centralApi;
+        if (central != null) {
+          await central.transferEmployeeDepartment(
+            employeeId: employee['id'].toString(),
+            departmentId: destination!,
+            reason: reason.text.trim(),
+          );
+          final sync = await AssetFlowSyncService().synchronize(
+            central,
+            onlyResources: {'departments', 'employees', 'employee-department-movements'},
+          );
+          centralMessage = sync.hasFailures
+              ? ' نُفذت الحركة مركزياً، لكن تعذرت مزامنة بعض البيانات: \${sync.failures.take(2).join(' | ')}'
+              : ' وتم تسجيل الحركة نفسها على الجهاز والخادم المركزي.';
+        } else {
+          await _departments.transferEmployee(
+            employeeId:employee['id'].toString(),destinationDepartmentId:destination!,
+            actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text.trim(),
+          );
+          centralMessage = ' وسُجلت الحركة محلياً.';
         }
         await _reload();
         _msg('تم نقل الموظف وتسجيل الحركة في تاريخه.$centralMessage');
