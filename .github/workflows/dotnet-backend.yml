@@ -11,10 +11,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: asset-flow-dotnet-sqlite-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
+  build-and-smoke-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -24,3 +28,25 @@ jobs:
         run: dotnet restore backend/src/AssetFlow.Api/AssetFlow.Api.csproj
       - name: Build
         run: dotnet build backend/src/AssetFlow.Api/AssetFlow.Api.csproj --configuration Release --no-restore
+      - name: Start API and verify SQLite migrations and health
+        shell: bash
+        run: |
+          export ASSETFLOW_DB_PATH="$RUNNER_TEMP/asset-flow-smoke.db"
+          export ASPNETCORE_URLS="http://127.0.0.1:5080"
+          dotnet run --project backend/src/AssetFlow.Api/AssetFlow.Api.csproj --configuration Release --no-build > "$RUNNER_TEMP/asset-flow-api.log" 2>&1 &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:5080/health/ready; then
+              echo
+              test -s "$ASSETFLOW_DB_PATH"
+              exit 0
+            fi
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              cat "$RUNNER_TEMP/asset-flow-api.log"
+              exit 1
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/asset-flow-api.log"
+          exit 1
