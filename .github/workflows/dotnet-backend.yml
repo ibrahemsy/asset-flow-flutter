@@ -1,0 +1,22 @@
+name: .NET backend validation
+on:
+  push:
+    branches: [feature/platform-dotnet-postgres-foundation]
+    paths: ['backend/**', '.github/workflows/dotnet-backend.yml']
+  pull_request:
+    paths: ['backend/**', '.github/workflows/dotnet-backend.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore backend/src/AssetFlow.Api/AssetFlow.Api.csproj
+      - name: Build
+        run: dotnet build backend/src/AssetFlow.Api/AssetFlow.Api.csproj --configuration Release --no-restore
