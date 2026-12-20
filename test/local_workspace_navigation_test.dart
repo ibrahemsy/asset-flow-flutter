@@ -15,9 +15,10 @@ void main() {
         'إدارة المستخدمين',
         'المكونات الداخلية للأصول',
         'المستودعات والمخزون',
+        'إعدادات النظام',
       ]));
       expect(titles, contains('نقاط الشبكة والكابلات'));
-      expect(titles, hasLength(20));
+      expect(titles, hasLength(21));
     });
 
     test('technician sees operational tools but no director-only screens', () {
