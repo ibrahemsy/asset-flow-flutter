@@ -364,6 +364,74 @@ jobs:
           assert replacement_items[device_e["id"]]["accessories"] == "الشاحن القديم"
           assert replacement_items[device_f["id"]]["accessories"] == "شاحن جديد، حقيبة"
 
+          # Verify the authoritative SQLite state, not only the HTTP response payloads.
+          with sqlite3.connect(path) as db:
+              assigned = {
+                  row[0]: (row[1], row[2])
+                  for row in db.execute(
+                      "SELECT id, assigned_employee_id, status FROM devices WHERE id IN (?, ?, ?, ?)",
+                      (device_c["id"], device_d["id"], device_e["id"], device_f["id"])
+                  )
+              }
+              assert assigned[device_c["id"]] == (None, "available")
+              assert assigned[device_d["id"]] == (None, "available")
+              assert assigned[device_e["id"]] == (None, "available")
+              assert assigned[device_f["id"]] == (employee2["id"], "assigned")
+
+              movement_counts = {
+                  row[0]: row[1]
+                  for row in db.execute(
+                      "SELECT device_id, COUNT(*) FROM movements WHERE device_id IN (?, ?, ?, ?) GROUP BY device_id",
+                      (device_c["id"], device_d["id"], device_e["id"], device_f["id"])
+                  )
+              }
+              assert movement_counts == {
+                  device_c["id"]: 3, device_d["id"]: 3,
+                  device_e["id"]: 2, device_f["id"]: 1
+              }, movement_counts
+              custody_document_count = db.execute(
+                  "SELECT COUNT(*) FROM custody_documents"
+              ).fetchone()[0]
+              custody_movement_count = db.execute(
+                  "SELECT COUNT(*) FROM movements WHERE reference_number LIKE 'HND-%' OR reference_number LIKE 'TRF-%' OR reference_number LIKE 'RET-%' OR reference_number LIKE 'RPL-%'"
+              ).fetchone()[0]
+
+          # A multi-asset request containing a missing second asset must not partially assign
+          # the first asset or create a document/movement.
+          try:
+              call("POST", "/api/v1/custody/handover", {
+                  "employeeToId": employee["id"],
+                  "deviceIds": [device_c["id"], "ci-missing-device"],
+              }, token)
+              raise AssertionError("A handover with a missing device unexpectedly succeeded.")
+          except AssertionError as error:
+              assert "returned HTTP 404" in str(error), f"expected missing-device 404, got: {error}"
+
+          # A mixed-ownership transfer must be rejected without changing either asset.
+          try:
+              call("POST", "/api/v1/custody/transfer", {
+                  "employeeFromId": employee2["id"],
+                  "employeeToId": employee["id"],
+                  "deviceIds": [device_c["id"], device_f["id"]],
+              }, token)
+              raise AssertionError("A transfer with mixed current ownership unexpectedly succeeded.")
+          except AssertionError as error:
+              assert "returned HTTP 409" in str(error), f"expected ownership conflict 409, got: {error}"
+
+          with sqlite3.connect(path) as db:
+              after_assigned = {
+                  row[0]: (row[1], row[2])
+                  for row in db.execute(
+                      "SELECT id, assigned_employee_id, status FROM devices WHERE id IN (?, ?, ?, ?)",
+                      (device_c["id"], device_d["id"], device_e["id"], device_f["id"])
+                  )
+              }
+              assert after_assigned == assigned, (assigned, after_assigned)
+              assert db.execute("SELECT COUNT(*) FROM custody_documents").fetchone()[0] == custody_document_count
+              assert db.execute(
+                  "SELECT COUNT(*) FROM movements WHERE reference_number LIKE 'HND-%' OR reference_number LIKE 'TRF-%' OR reference_number LIKE 'RET-%' OR reference_number LIKE 'RPL-%'"
+              ).fetchone()[0] == custody_movement_count
+
           # Inventory receipt, transfer, issue and adjustment preserve quantity totals.
           _, warehouse_a = call("POST", "/api/v1/data/warehouses", {
               "code": "CI-A", "name": "CI Warehouse A"
