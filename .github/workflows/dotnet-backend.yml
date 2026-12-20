@@ -278,6 +278,18 @@ jobs:
               token=token,
           )
           assert status == 200 and len(attachment_rows) == 1
+          status, all_attachment_rows = call(
+              "GET", "/api/v1/attachments/all?limit=10&offset=0", token=token
+          )
+          assert status == 200 and any(row["id"] == attachment_id for row in all_attachment_rows)
+          status, attachment_page = call(
+              "GET", "/api/v1/attachments/all?limit=1&offset=0", token=token
+          )
+          assert status == 200 and len(attachment_page) == 1
+          status, attachment_page_2 = call(
+              "GET", "/api/v1/attachments/all?limit=1&offset=1", token=token
+          )
+          assert status == 200 and all(row["id"] != attachment_id for row in attachment_page_2)
           with sqlite3.connect(path) as db:
               relative = db.execute("SELECT relative_path FROM attachments WHERE id=?", (attachment_id,)).fetchone()[0]
               encrypted_path = os.path.join(os.environ["ASSETFLOW_ATTACHMENTS_DIR"], relative)
