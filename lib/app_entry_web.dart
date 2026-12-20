@@ -329,7 +329,8 @@ class _WebRootState extends State<WebRoot> {
   );
 
   Widget workspaceView() {
-    final canWrite = schema['writable'] == true && (user?['role'] == 'director' || user?['role'] == 'technician');
+    final canOperate = user?['role'] == 'director' || user?['role'] == 'technician';
+    final canWrite = schema['writable'] == true && canOperate;
     final cols = (schema['columns'] as List? ?? const [])
         .whereType<Map>()
         .map((x) => Map<String, dynamic>.from(x))
@@ -376,12 +377,12 @@ class _WebRootState extends State<WebRoot> {
                         Text(resourceName(selected ?? ''), style: Theme.of(context).textTheme.titleLarge),
                         Wrap(spacing: 8, children: [
                           OutlinedButton.icon(onPressed: busy ? null : load, icon: const Icon(Icons.refresh), label: const Text('تحديث')),
-                          if (selected == 'devices' || selected == 'custody-documents')
+                          if (canOperate && (selected == 'devices' || selected == 'custody-documents'))
                             OutlinedButton.icon(onPressed: busy ? null : custody, icon: const Icon(Icons.assignment_ind_outlined), label: const Text('معاملة عهدة')),
                           if (selected == 'network-cables')
-                            OutlinedButton.icon(onPressed: busy || !canWrite ? null : networkCable, icon: const Icon(Icons.cable_outlined), label: const Text('إضافة كابل')),
+                            OutlinedButton.icon(onPressed: busy || !canOperate ? null : networkCable, icon: const Icon(Icons.cable_outlined), label: const Text('إضافة كابل')),
                           if (selected == 'stock-items' || selected == 'stock-balances' || selected == 'stock-movements' || selected == 'stock-item-serials')
-                            OutlinedButton.icon(onPressed: busy || !canWrite ? null : inventoryMovement, icon: const Icon(Icons.swap_horiz), label: const Text('حركة مخزون')),
+                            OutlinedButton.icon(onPressed: busy || !canOperate ? null : inventoryMovement, icon: const Icon(Icons.swap_horiz), label: const Text('حركة مخزون')),
                           if (canWrite) FilledButton.icon(onPressed: busy ? null : () => edit(), icon: const Icon(Icons.add), label: const Text('إضافة سجل')),
                         ]),
                       ],
