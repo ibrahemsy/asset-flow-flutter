@@ -212,19 +212,27 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   Future<void> _restoreCentralConnection() async {
     try {
       final url = await _centralStorage.read(key: 'asset_flow.central_api_url');
-      if (url == null || url.trim().isEmpty) return;
+      final boundUsername = await _centralStorage.read(key: 'asset_flow.central_api_username');
+      if (url == null || url.trim().isEmpty || boundUsername != widget.user.username) return;
       final client = AssetFlowApiClient(baseUrl: url.trim());
       if (!await client.isAuthenticated) {
         await client.close();
         return;
       }
-      await client.currentUser();
+      final remoteUser = await client.currentUser();
+      if (remoteUser['username'] != widget.user.username ||
+          remoteUser['role'] != widget.user.role) {
+        await client.signOut();
+        await client.close();
+        return;
+      }
       if (!mounted) {
         await client.close();
         return;
       }
       await _centralApi?.close();
       setState(() => _centralApi = client);
+      await _syncWithCentralServer();
     } catch (_) {
       // Keep the local workspace usable while the central server is offline.
     }
@@ -325,6 +333,10 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         ),
       );
       if (credentials == null) return;
+      if (credentials.username != widget.user.username) {
+        _msg('يجب استخدام اسم حساب الخادم نفسه المستخدم في تسجيل الدخول المحلي حتى لا تنتقل صلاحيات مستخدم إلى مستخدم آخر.');
+        return;
+      }
 
       final client = AssetFlowApiClient(baseUrl: credentials.url);
       try {
@@ -337,8 +349,13 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         } else {
           await client.signIn(username: credentials.username, password: credentials.password);
         }
-        await client.currentUser();
+        final remoteUser = await client.currentUser();
+        if (remoteUser['username'] != widget.user.username ||
+            remoteUser['role'] != widget.user.role) {
+          throw StateError('يجب أن يتطابق حساب الخادم ودوره مع حساب التطبيق المحلي.');
+        }
         await _centralStorage.write(key: 'asset_flow.central_api_url', value: credentials.url);
+        await _centralStorage.write(key: 'asset_flow.central_api_username', value: credentials.username);
         await _centralApi?.close();
         if (!mounted) {
           await client.close();
@@ -414,8 +431,16 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     await _centralApi?.signOut();
     await _centralApi?.close();
     await _centralStorage.delete(key: 'asset_flow.central_api_url');
+    await _centralStorage.delete(key: 'asset_flow.central_api_username');
     if (mounted) setState(() => _centralApi = null);
     _msg('تم فصل الاتصال المركزي. بيانات قاعدة هذا الجهاز لم تُحذف.');
+  }
+
+  Future<void> _logout() async {
+    await _centralApi?.signOut();
+    await _centralApi?.close();
+    _centralApi = null;
+    widget.onLogout();
   }
 
   Future<void> _changePassword() async {
@@ -1617,7 +1642,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           if(v=='centralConnect') await _connectToCentralServer();
           if(v=='centralSync') await _syncWithCentralServer();
           if(v=='centralDisconnect') await _disconnectCentralServer();
-          if(v=='logout')widget.onLogout();
+          if(v=='logout')await _logout();
           if(v=='password')await _changePassword();
           if(v=='recovery')await _setBackupPassword();
           if(v=='backup'){
