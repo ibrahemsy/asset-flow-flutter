@@ -19,6 +19,7 @@ import 'help_screen.dart';
 import 'local_reports_screen.dart';
 import 'local_maintenance_screen.dart';
 import 'local_network_map_screen.dart';
+import 'local_network_infrastructure_screen.dart';
 import 'local_asset_components_screen.dart';
 import 'local_inventory_screen.dart';
 
@@ -77,6 +78,7 @@ List<({String title, IconData icon})> localWorkspaceTabsForRole(String role) {
     (title:'إدارة العهدة',icon:Icons.assignment_turned_in_outlined),
     (title:'التقارير',icon:Icons.assessment_outlined),
     (title:'خريطة الشبكة',icon:Icons.account_tree_outlined),
+    (title:'نقاط الشبكة والكابلات',icon:Icons.cable_outlined),
     if(isDirector)(title:'سجل التدقيق',icon:Icons.history),
     if(isDirector)(title:'طلبات الموافقة',icon:Icons.approval_outlined),
     if(isDirector)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
@@ -1574,11 +1576,12 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_tab==9)return LocalCustodyScreen(user:widget.user);
     if(_tab==10)return LocalReportsScreen(user:widget.user);
     if(_tab==11)return LocalNetworkMapScreen(user:widget.user);
-    if(_admin&&_tab==12)return _list('سجل التدقيق',_auditLogs,table:'audit_logs');
-    if(_admin&&_tab==13)return _list('طلبات الموافقة',_requests,table:'pending_requests');
-    if(_admin&&_tab==14)return LocalUserAdministrationScreen(administrator:widget.user);
-    if(_canWrite&&_tab==(_admin?15:12))return LocalAssetComponentsScreen(user:widget.user);
-    if(_canWrite&&_tab==(_admin?16:13))return LocalInventoryScreen(user:widget.user);
+    if(_tab==12)return LocalNetworkInfrastructureScreen(user:widget.user);
+    if(_admin&&_tab==13)return _list('سجل التدقيق',_auditLogs,table:'audit_logs');
+    if(_admin&&_tab==14)return _list('طلبات الموافقة',_requests,table:'pending_requests');
+    if(_admin&&_tab==15)return LocalUserAdministrationScreen(administrator:widget.user);
+    if(_canWrite&&_tab==(_admin?16:13))return LocalAssetComponentsScreen(user:widget.user);
+    if(_canWrite&&_tab==(_admin?17:14))return LocalInventoryScreen(user:widget.user);
     if(_tab==tabCount-2)return _list('دليل الموظفين',_employees,table:'employees',editable:true);
     if(_tab==tabCount-1)return const LocalHelpScreen();
     return const Center(child:Text('القسم غير متاح'));
