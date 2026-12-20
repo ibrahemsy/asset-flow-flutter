@@ -14,7 +14,7 @@ import 'local_database_key_store.dart';
 /// Local SQLite database for the Windows desktop edition.
 /// No network connection or hosted backend is required by this service.
 class LocalDatabase {
-  static const int _schemaVersion = 17;
+  static const int _schemaVersion = 18;
   LocalDatabase._()
       : _databasePathOverride = null,
         _encryptionEnabled = Platform.isWindows,
@@ -264,6 +264,7 @@ class LocalDatabase {
     ''');
 
     await _createNetworkCablingSchema(db);
+    await _createPatchPanelRouteSchema(db);
 
     await db.execute('''
       CREATE TABLE pending_requests (
@@ -500,6 +501,63 @@ class LocalDatabase {
     ''');
   }
 
+  Future<void> _createPatchPanelRouteSchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS network_racks (
+        id TEXT PRIMARY KEY, rack_code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        name TEXT NOT NULL, building_id TEXT, room_id TEXT,
+        rack_units INTEGER NOT NULL DEFAULT 42 CHECK(rack_units > 0),
+        data_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        FOREIGN KEY(building_id) REFERENCES network_buildings(id) ON DELETE RESTRICT,
+        FOREIGN KEY(room_id) REFERENCES network_rooms(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS network_patch_panels (
+        id TEXT PRIMARY KEY, panel_code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        name TEXT NOT NULL, rack_id TEXT, rack_unit INTEGER,
+        ports_count INTEGER NOT NULL CHECK(ports_count > 0),
+        data_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        FOREIGN KEY(rack_id) REFERENCES network_racks(id) ON DELETE RESTRICT,
+        CHECK(rack_unit IS NULL OR rack_unit > 0)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS network_patch_panel_ports (
+        id TEXT PRIMARY KEY, panel_id TEXT NOT NULL, port_number INTEGER NOT NULL CHECK(port_number > 0),
+        label TEXT, status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','spare','faulty','disabled')),
+        data_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        FOREIGN KEY(panel_id) REFERENCES network_patch_panels(id) ON DELETE RESTRICT,
+        UNIQUE(panel_id, port_number)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS network_cable_routes (
+        id TEXT PRIMARY KEY, route_code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        name TEXT NOT NULL, description TEXT, usage_type TEXT NOT NULL DEFAULT 'lan'
+          CHECK(usage_type IN ('lan','internet','shared','ip_phone','cctv','private','spare','other')),
+        status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned','in_progress','completed','faulty','retired')),
+        data_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS network_cable_route_segments (
+        id TEXT PRIMARY KEY, route_id TEXT NOT NULL, sequence_number INTEGER NOT NULL CHECK(sequence_number > 0),
+        cable_number TEXT NOT NULL, from_type TEXT NOT NULL CHECK(from_type IN ('device','outlet_jack','outlet_back','switch_port','patch_panel_port')),
+        from_id TEXT NOT NULL, from_port TEXT, to_type TEXT NOT NULL CHECK(to_type IN ('device','outlet_jack','outlet_back','switch_port','patch_panel_port')),
+        to_id TEXT NOT NULL, to_port TEXT, cable_type TEXT NOT NULL,
+        length_m REAL NOT NULL CHECK(length_m > 0), length_kind TEXT NOT NULL CHECK(length_kind IN ('actual','estimated')),
+        status TEXT NOT NULL DEFAULT 'installed' CHECK(status IN ('installed','spare','faulty','disconnected','removed')),
+        data_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL,
+        FOREIGN KEY(route_id) REFERENCES network_cable_routes(id) ON DELETE RESTRICT,
+        UNIQUE(route_id, sequence_number), UNIQUE(cable_number)
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_patch_panels_rack_idx ON network_patch_panels(rack_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_patch_ports_panel_idx ON network_patch_panel_ports(panel_id, port_number)');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_route_segments_route_idx ON network_cable_route_segments(route_id, sequence_number)');
+  }
+
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       await db.execute('''
@@ -572,6 +630,7 @@ class LocalDatabase {
     if (oldVersion < 15) await _upgradeMovementEmployeeReferences(db);
     if (oldVersion < 16) await _upgradeStockSerialEmployeeReferences(db);
     if (oldVersion < 17) await _createNetworkCablingSchema(db);
+    if (oldVersion < 18) await _createPatchPanelRouteSchema(db);
     await db.execute('PRAGMA user_version = $newVersion');
   }
 

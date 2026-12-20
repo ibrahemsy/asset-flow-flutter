@@ -92,6 +92,159 @@ class LocalNetworkInfrastructureService {
     return result;
   }
 
+  Future<String> createRack({
+    required String code, required String name, String? buildingId, String? roomId,
+    int rackUnits = 42, required String actorId, required String username,
+  }) async {
+    if (rackUnits < 1 || rackUnits > 100) throw ArgumentError('سعة الراك يجب أن تكون بين 1 و100 وحدة U.');
+    final id = _uuid.v4(), now = DateTime.now().toUtc().toIso8601String();
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireOperator(txn, actorId: actorId, username: username);
+      if (roomId != null && (await txn.query('network_rooms', columns: ['id'], where: 'id = ?', whereArgs: [roomId])).isEmpty) {
+        throw StateError('الغرفة المحددة للراك غير موجودة.');
+      }
+      await txn.insert('network_racks', {'id': id, 'rack_code': _requiredText(code, 'رمز الراك'),
+        'name': _requiredText(name, 'اسم الراك'), 'building_id': buildingId, 'room_id': roomId,
+        'rack_units': rackUnits, 'data_json': '{}', 'created_at': now, 'updated_at': now});
+      await _audit(txn, actorId: actorId, username: username, action: 'create_network_rack',
+        entityType: 'network_racks', entityId: id, details: {'rack_code': code, 'rack_units': rackUnits});
+    });
+    return id;
+  }
+
+  Future<String> createPatchPanel({
+    required String code, required String name, String? rackId, int? rackUnit,
+    required int portsCount, required String actorId, required String username,
+  }) async {
+    if (portsCount < 1 || portsCount > 256) throw ArgumentError('عدد منافذ Patch Panel غير صالح.');
+    final id = _uuid.v4(), now = DateTime.now().toUtc().toIso8601String();
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireOperator(txn, actorId: actorId, username: username);
+      if (rackId != null) {
+        final racks = await txn.query('network_racks', where: 'id = ?', whereArgs: [rackId], limit: 1);
+        if (racks.isEmpty) throw StateError('الراك المحدد غير موجود.');
+        if (rackUnit != null && rackUnit > (racks.first['rack_units'] as int)) throw ArgumentError('موضع U يتجاوز سعة الراك.');
+      }
+      await txn.insert('network_patch_panels', {'id': id, 'panel_code': _requiredText(code, 'رمز Patch Panel'),
+        'name': _requiredText(name, 'اسم Patch Panel'), 'rack_id': rackId, 'rack_unit': rackUnit,
+        'ports_count': portsCount, 'data_json': '{}', 'created_at': now, 'updated_at': now});
+      for (var n = 1; n <= portsCount; n++) {
+        await txn.insert('network_patch_panel_ports', {'id': _uuid.v4(), 'panel_id': id,
+          'port_number': n, 'label': 'Port $n', 'status': 'active',
+          'data_json': '{}', 'created_at': now, 'updated_at': now});
+      }
+      await _audit(txn, actorId: actorId, username: username, action: 'create_network_patch_panel',
+        entityType: 'network_patch_panels', entityId: id, details: {'panel_code': code, 'ports_count': portsCount});
+    });
+    return id;
+  }
+
+  Future<List<Map<String, Object?>>> patchPanels({required String actorId, required String username}) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireReader(txn, actorId: actorId, username: username);
+      return txn.rawQuery('''SELECT p.*, r.rack_code, r.name AS rack_name
+        FROM network_patch_panels p LEFT JOIN network_racks r ON r.id=p.rack_id
+        ORDER BY p.panel_code COLLATE NOCASE''');
+    });
+  }
+
+  Future<List<Map<String, Object?>>> patchPanelPorts({required String panelId, required String actorId, required String username}) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireReader(txn, actorId: actorId, username: username);
+      return txn.query('network_patch_panel_ports', where: 'panel_id = ?', whereArgs: [panelId], orderBy: 'port_number');
+    });
+  }
+
+  Future<String> createCableRoute({
+    required String code, required String name, String? description, String usageType = 'lan',
+    required String actorId, required String username,
+  }) async {
+    if (!usageTypes.contains(usageType)) throw ArgumentError('نوع استخدام المسار غير معروف.');
+    final id = _uuid.v4(), now = DateTime.now().toUtc().toIso8601String();
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireOperator(txn, actorId: actorId, username: username);
+      await txn.insert('network_cable_routes', {'id': id, 'route_code': _requiredText(code, 'رقم المسار'),
+        'name': _requiredText(name, 'اسم المسار'), 'description': description?.trim(),
+        'usage_type': usageType, 'status': 'planned', 'data_json': '{}', 'created_at': now, 'updated_at': now});
+      await _audit(txn, actorId: actorId, username: username, action: 'create_network_cable_route',
+        entityType: 'network_cable_routes', entityId: id, details: {'route_code': code});
+    });
+    return id;
+  }
+
+  Future<String> addCableRouteSegment({
+    required String routeId, required int sequenceNumber, required String cableNumber,
+    required String fromType, required String fromId, String? fromPort,
+    required String toType, required String toId, String? toPort,
+    required String cableType, required double lengthMeters, required String lengthKind,
+    String status = 'installed', required String actorId, required String username,
+  }) async {
+    const endpointTypes = {'device','outlet_jack','outlet_back','switch_port','patch_panel_port'};
+    if (!endpointTypes.contains(fromType) || !endpointTypes.contains(toType)) throw ArgumentError('نوع أحد طرفي المقطع غير مدعوم.');
+    if (fromType == toType && fromId == toId && (fromPort ?? '') == (toPort ?? '')) throw ArgumentError('طرفا المقطع لا يمكن أن يكونا المنفذ الفيزيائي نفسه.');
+    if (sequenceNumber < 1 || lengthMeters <= 0 || !{'actual','estimated'}.contains(lengthKind) || !cableStatuses.contains(status)) {
+      throw ArgumentError('ترتيب المقطع أو طوله أو حالته غير صالح.');
+    }
+    final id = _uuid.v4(), now = DateTime.now().toUtc().toIso8601String();
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireOperator(txn, actorId: actorId, username: username);
+      if ((await txn.query('network_cable_routes', columns: ['id'], where: 'id = ?', whereArgs: [routeId])).isEmpty) throw StateError('مسار الكابل غير موجود.');
+      Future<bool> endpointExists(String type, String endpointId) async {
+        final table = switch (type) {
+          'device' => 'devices', 'outlet_jack' || 'outlet_back' => 'network_outlet_jacks',
+          'switch_port' => 'network_switch_ports', 'patch_panel_port' => 'network_patch_panel_ports',
+          _ => throw ArgumentError('نوع طرف غير معروف.'),
+        };
+        return (await txn.query(table, columns: ['id'], where: 'id = ?', whereArgs: [endpointId], limit: 1)).isNotEmpty;
+      }
+      if (!await endpointExists(fromType, fromId) || !await endpointExists(toType, toId)) throw StateError('أحد طرفي المقطع غير موجود.');
+      final occupied = await txn.rawQuery('''SELECT id FROM network_cable_route_segments
+        WHERE status IN ('installed','faulty') AND (
+          (from_type=? AND from_id=? AND COALESCE(from_port,'')=COALESCE(?,''))
+          OR (to_type=? AND to_id=? AND COALESCE(to_port,'')=COALESCE(?,''))
+          OR (from_type=? AND from_id=? AND COALESCE(from_port,'')=COALESCE(?,''))
+          OR (to_type=? AND to_id=? AND COALESCE(to_port,'')=COALESCE(?,''))
+        )''', [fromType,fromId,fromPort,toType,toId,toPort,toType,toId,toPort,fromType,fromId,fromPort]);
+      if (occupied.isNotEmpty) throw StateError('أحد منافذ المقطع مرتبط بكابل آخر ضمن المسارات.');
+      await txn.insert('network_cable_route_segments', {'id': id, 'route_id': routeId,
+        'sequence_number': sequenceNumber, 'cable_number': _requiredText(cableNumber, 'رقم الكابل'),
+        'from_type': fromType, 'from_id': fromId, 'from_port': fromPort,
+        'to_type': toType, 'to_id': toId, 'to_port': toPort, 'cable_type': _requiredText(cableType, 'نوع الكابل'),
+        'length_m': lengthMeters, 'length_kind': lengthKind, 'status': status,
+        'data_json': '{}', 'created_at': now});
+      await txn.update('network_cable_routes', {'status': 'in_progress', 'updated_at': now}, where: 'id = ?', whereArgs: [routeId]);
+      await _audit(txn, actorId: actorId, username: username, action: 'add_network_cable_route_segment',
+        entityType: 'network_cable_routes', entityId: routeId, details: {'segment_id': id, 'sequence_number': sequenceNumber, 'cable_number': cableNumber});
+    });
+    return id;
+  }
+
+  Future<List<Map<String, Object?>>> cableRoutes({required String actorId, required String username}) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireReader(txn, actorId: actorId, username: username);
+      return txn.rawQuery('''SELECT r.*, COUNT(s.id) AS segment_count,
+        COALESCE(SUM(CASE WHEN s.length_kind='actual' THEN s.length_m ELSE 0 END),0) AS actual_meters,
+        COALESCE(SUM(CASE WHEN s.length_kind='estimated' THEN s.length_m ELSE 0 END),0) AS estimated_meters
+        FROM network_cable_routes r LEFT JOIN network_cable_route_segments s ON s.route_id=r.id
+        GROUP BY r.id ORDER BY r.created_at DESC''');
+    });
+  }
+
+  Future<List<Map<String, Object?>>> cableRouteSegments({required String routeId, required String actorId, required String username}) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireReader(txn, actorId: actorId, username: username);
+      return txn.query('network_cable_route_segments', where: 'route_id = ?', whereArgs: [routeId], orderBy: 'sequence_number');
+    });
+  }
+
   Future<String> createBuilding({
     required String code,
     required String name,

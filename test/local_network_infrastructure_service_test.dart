@@ -284,6 +284,41 @@ void main() {
     expect(await db.query('stock_movements'), isEmpty);
   });
 
+  test('creates rack, patch panel ports and ordered route segments through patch panel', () async {
+    final db = await database.database;
+    final rackId = await infrastructure.createRack(code: 'RACK-01', name: 'Main rack',
+      rackUnits: 42, actorId: admin.id, username: admin.username);
+    final panelId = await infrastructure.createPatchPanel(code: 'PP-01', name: 'Floor patch panel',
+      rackId: rackId, rackUnit: 12, portsCount: 24, actorId: admin.id, username: admin.username);
+    final ports = await infrastructure.patchPanelPorts(panelId: panelId, actorId: admin.id, username: admin.username);
+    expect(ports, hasLength(24));
+    final routeId = await infrastructure.createCableRoute(code: 'ROUTE-01', name: 'Room 205 to rack',
+      actorId: admin.id, username: admin.username);
+    final deviceId = (await infrastructure.devices(actorId: admin.id, username: admin.username)).first['id'].toString();
+    await infrastructure.addCableRouteSegment(routeId: routeId, sequenceNumber: 1,
+      cableNumber: 'SEG-01', fromType: 'device', fromId: deviceId,
+      toType: 'patch_panel_port', toId: ports.first['id'].toString(),
+      cableType: 'Cat6', lengthMeters: 18, lengthKind: 'actual',
+      actorId: admin.id, username: admin.username);
+    final rows = await infrastructure.cableRoutes(actorId: admin.id, username: admin.username);
+    expect(rows.single['segment_count'], 1);
+    expect(rows.single['actual_meters'], 18);
+    expect(await infrastructure.cableRouteSegments(routeId: routeId, actorId: admin.id, username: admin.username), hasLength(1));
+    expect((await db.query('network_patch_panels')).single['rack_id'], rackId);
+  });
+
+  test('rejects nonexistent patch panel endpoints and duplicate physical port usage', () async {
+    final routeId = await infrastructure.createCableRoute(code: 'ROUTE-02', name: 'Test route',
+      actorId: admin.id, username: admin.username);
+    final db = await database.database;
+    final deviceId = (await infrastructure.devices(actorId: admin.id, username: admin.username)).first['id'].toString();
+    await expectLater(infrastructure.addCableRouteSegment(routeId: routeId, sequenceNumber: 1,
+      cableNumber: 'SEG-BAD', fromType: 'device', fromId: deviceId,
+      toType: 'patch_panel_port', toId: 'missing-port', cableType: 'Cat6',
+      lengthMeters: 5, lengthKind: 'estimated', actorId: admin.id, username: admin.username),
+      throwsA(isA<StateError>()));
+  });
+
   test('rejects cable records with incompatible endpoints and non-positive lengths', () async {
     final location = await createLocation();
     await expectLater(

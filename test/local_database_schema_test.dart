@@ -45,6 +45,10 @@ void main() {
     expect(accessoryMovementColumns.map((row) => row['name']), containsAll(['from_employee_id', 'to_employee_id']));
     final serialColumns = await db.rawQuery('PRAGMA table_info(stock_item_serials)');
     expect(serialColumns.map((row) => row['name']), contains('assigned_employee_id'));
+    final panelColumns = await db.rawQuery('PRAGMA table_info(network_patch_panels)');
+    expect(panelColumns.map((row) => row['name']), containsAll(['rack_id','rack_unit','ports_count']));
+    final segmentColumns = await db.rawQuery('PRAGMA table_info(network_cable_route_segments)');
+    expect(segmentColumns.map((row) => row['name']), containsAll(['route_id','sequence_number','from_type','to_type','length_m']));
     final cableColumns = await db.rawQuery('PRAGMA table_info(network_cables)');
     expect(cableColumns.map((row) => row['name']),
       containsAll(['stock_item_id', 'stock_warehouse_id', 'stock_movement_number']));
