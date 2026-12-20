@@ -1,0 +1,69 @@
+name: Flutter iOS build
+
+on:
+  push:
+    branches: [feature/android-apk-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.3
+
+jobs:
+  ios:
+    name: Build and verify iOS app bundle
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+          pub-cache: true
+
+      - name: Generate iOS runner
+        run: flutter create --platforms=ios --org com.ibrahemsy --project-name asset_flow_flutter --no-pub .
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Static analysis
+        run: flutter analyze --no-fatal-infos
+
+      - name: Unit and widget tests
+        timeout-minutes: 30
+        run: flutter test --reporter expanded --concurrency 2 --timeout 2m
+
+      - name: Build iOS release (unsigned)
+        run: flutter build ios --release --no-codesign --obfuscate --split-debug-info=build/symbols/ios
+
+      - name: Verify and package iOS app bundle
+        shell: bash
+        run: |
+          APP="build/ios/iphoneos/Runner.app"
+          test -d "$APP"
+          test -s "$APP/Info.plist"
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "dist/AssetFlow-iOS-Unsigned-App.zip"
+          shasum -a 256 dist/AssetFlow-iOS-Unsigned-App.zip | tee dist/SHA256SUMS.txt
+
+      - name: Upload unsigned iOS app bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: asset-flow-ios-unsigned-app
+          path: |
+            dist/AssetFlow-iOS-Unsigned-App.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
