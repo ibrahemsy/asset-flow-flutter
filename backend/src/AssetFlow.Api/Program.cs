@@ -108,6 +108,7 @@ app.MapCustodyEndpoints();
 app.MapNetworkCableEndpoints();
 app.MapInventoryEndpoints();
 app.MapEmployeeEndpoints();
+app.MapAssetAccessoryEndpoints();
 
 app.Run();
 
