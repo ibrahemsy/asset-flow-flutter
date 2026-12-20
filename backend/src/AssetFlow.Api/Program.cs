@@ -99,7 +99,7 @@ app.MapGet("/health/ready", async (AssetFlowDbContext db, CancellationToken canc
     try
     {
         await db.Database.CanConnectAsync(cancellationToken);
-        return Results.Ok(new { status = "ready", database = "sqlite", schemaVersion = 20 });
+        return Results.Ok(new { status = "ready", database = "sqlite", schemaVersion = 21 });
     }
     catch
     {
