@@ -38,6 +38,7 @@ public static class DataEndpoints
             ["network-cable-routes"] = new("network_cable_routes"),
             ["network-cable-route-segments"] = new("network_cable_route_segments", false),
             ["network-cable-route-segment-history"] = new("network_cable_route_segment_history", false),
+            ["employee-department-movements"] = new("employee_department_movements", false),
             ["custody-documents"] = new("custody_documents", false),
             ["custody-document-items"] = new("custody_document_items", false),
             ["device-components"] = new("device_components", false),
