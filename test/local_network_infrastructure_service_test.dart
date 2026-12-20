@@ -1,0 +1,230 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:asset_flow_flutter/services/local_auth_service.dart';
+import 'package:asset_flow_flutter/services/local_database.dart';
+import 'package:asset_flow_flutter/services/local_network_infrastructure_service.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory temp;
+  late LocalDatabase database;
+  late LocalNetworkInfrastructureService infrastructure;
+  late LocalUser admin;
+
+  setUp(() async {
+    temp = await Directory.systemTemp.createTemp('asset_flow_network_infrastructure_');
+    database = LocalDatabase.forTesting('${temp.path}/infrastructure.sqlite3');
+    infrastructure = LocalNetworkInfrastructureService(database: database);
+    admin = await LocalAuthService(database: database).createFirstAdministrator(
+      username: 'infra.admin',
+      displayName: 'Infrastructure Administrator',
+      password: 'Strong-Password-123',
+    );
+
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('network_switches', {
+      'id': 'switch-1',
+      'switch_number': 'SW-01',
+      'name': 'Floor switch',
+      'ports_count': 8,
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+    await db.insert('network_switch_ports', {
+      'id': 'switch-1-port-1',
+      'switch_id': 'switch-1',
+      'port_number': 1,
+      'device_id': null,
+      'data_json': '{}',
+    });
+    await db.insert('devices', {
+      'id': 'computer-1',
+      'name': 'Office computer',
+      'category': 'Computer',
+      'asset_number': 'PC-001',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+    await db.insert('devices', {
+      'id': 'hub-1',
+      'name': 'Office hub',
+      'category': 'Hub',
+      'asset_number': 'HUB-001',
+      'data_json': '{}',
+      'created_at': now,
+      'updated_at': now,
+    });
+  });
+
+  tearDown(() async {
+    await database.close();
+    if (await temp.exists()) await temp.delete(recursive: true);
+  });
+
+  Future<Map<String, String>> createLocation() async {
+    final building = await infrastructure.createBuilding(
+      code: 'BLD-A', name: 'Main building',
+      actorId: admin.id, username: admin.username,
+    );
+    final floor = await infrastructure.createFloor(
+      buildingId: building, floorNumber: '2', name: 'Second floor',
+      actorId: admin.id, username: admin.username,
+    );
+    final room = await infrastructure.createRoom(
+      floorId: floor, roomNumber: '205', name: 'Office 205',
+      actorId: admin.id, username: admin.username,
+    );
+    final outlet = await infrastructure.createOutlet(
+      roomId: room, outletNumber: 'N-205-01', label: 'Desk 1',
+      actorId: admin.id, username: admin.username,
+    );
+    final jack = await infrastructure.createJack(
+      outletId: outlet, jackNumber: 1, usageType: 'lan',
+      networkName: 'LAN', actorId: admin.id, username: admin.username,
+    );
+    final jack2 = await infrastructure.createJack(
+      outletId: outlet, jackNumber: 2, usageType: 'internet',
+      networkName: 'Internet', actorId: admin.id, username: admin.username,
+    );
+    return {'building': building, 'floor': floor, 'room': room,
+      'outlet': outlet, 'jack': jack, 'jack2': jack2};
+  }
+
+  test('records building, floor, room, outlet and individually classified jacks', () async {
+    final location = await createLocation();
+    final rows = await infrastructure.outlets(actorId: admin.id, username: admin.username);
+    expect(rows, hasLength(2));
+    expect(rows.map((r) => r['building_code']).toSet(), {'BLD-A'});
+    expect(rows.map((r) => r['room_number']).toSet(), {'205'});
+    expect(rows.map((r) => r['jack_number']).toSet(), {1, 2});
+    expect(rows.map((r) => r['usage_type']).toSet(), {'lan', 'internet'});
+    expect(location['outlet'], isNotEmpty);
+  });
+
+  test('models the two physical sides of a wall jack as separate cable endpoints', () async {
+    final location = await createLocation();
+    final computerCable = await infrastructure.createCable(
+      cableNumber: 'CAB-0001',
+      connectionType: 'computer_to_outlet',
+      endpointAType: 'device', endpointAId: 'computer-1', endpointAPort: 'NIC1',
+      endpointBType: 'outlet_jack', endpointBId: location['jack']!,
+      cableType: 'Cat6', lengthMeters: 2.5, lengthKind: 'actual',
+      usageType: 'lan', actorId: admin.id, username: admin.username,
+    );
+    final backboneCable = await infrastructure.createCable(
+      cableNumber: 'CAB-0002',
+      connectionType: 'outlet_to_switch',
+      endpointAType: 'outlet_back', endpointAId: location['jack']!,
+      endpointBType: 'switch_port', endpointBId: 'switch-1-port-1',
+      cableType: 'Cat6', lengthMeters: 31, lengthKind: 'estimated',
+      usageType: 'lan', actorId: admin.id, username: admin.username,
+    );
+    final cables = await infrastructure.cables(actorId: admin.id, username: admin.username);
+    expect(cables, hasLength(2));
+    expect(cables.firstWhere((c) => c['id'] == computerCable)['length_kind'], 'actual');
+    expect(cables.firstWhere((c) => c['id'] == backboneCable)['length_m'], 31);
+    expect(cables.firstWhere((c) => c['id'] == backboneCable)['endpoint_a_type'], 'outlet_back');
+  });
+
+  test('prevents one physical endpoint from being assigned to two installed cables', () async {
+    final location = await createLocation();
+    await infrastructure.createCable(
+      cableNumber: 'CAB-0101',
+      connectionType: 'computer_to_outlet',
+      endpointAType: 'device', endpointAId: 'computer-1', endpointAPort: 'NIC1',
+      endpointBType: 'outlet_jack', endpointBId: location['jack']!,
+      cableType: 'Cat6', lengthMeters: 2, lengthKind: 'actual',
+      usageType: 'lan', actorId: admin.id, username: admin.username,
+    );
+    await expectLater(
+      infrastructure.createCable(
+        cableNumber: 'CAB-0102',
+        connectionType: 'computer_to_outlet',
+        endpointAType: 'device', endpointAId: 'computer-1', endpointAPort: 'NIC1',
+        endpointBType: 'outlet_jack', endpointBId: location['jack2']!,
+        cableType: 'Cat6', lengthMeters: 3, lengthKind: 'actual',
+        usageType: 'internet', actorId: admin.id, username: admin.username,
+      ),
+      throwsA(isA<DatabaseException>()),
+    );
+  });
+
+  test('retains cable history and releases endpoints after marking a cable faulty', () async {
+    final location = await createLocation();
+    final cableId = await infrastructure.createCable(
+      cableNumber: 'CAB-0201',
+      connectionType: 'computer_to_outlet',
+      endpointAType: 'device', endpointAId: 'computer-1', endpointAPort: 'NIC1',
+      endpointBType: 'outlet_jack', endpointBId: location['jack']!,
+      cableType: 'Cat6', lengthMeters: 2, lengthKind: 'actual',
+      usageType: 'lan', actorId: admin.id, username: admin.username,
+    );
+    await infrastructure.updateCableStatus(
+      cableId: cableId, status: 'faulty', reason: 'قطع في الكابل',
+      actorId: admin.id, username: admin.username,
+    );
+    final history = await infrastructure.cableHistory(
+      cableId: cableId, actorId: admin.id, username: admin.username,
+    );
+    expect(history, hasLength(2));
+    expect(history.last['action'], 'status_change');
+    expect((await infrastructure.cables(actorId: admin.id, username: admin.username))
+      .single['status'], 'faulty');
+    await infrastructure.createCable(
+      cableNumber: 'CAB-0202',
+      connectionType: 'computer_to_outlet',
+      endpointAType: 'device', endpointAId: 'computer-1', endpointAPort: 'NIC1',
+      endpointBType: 'outlet_jack', endpointBId: location['jack2']!,
+      cableType: 'Cat6', lengthMeters: 4, lengthKind: 'estimated',
+      usageType: 'internet', actorId: admin.id, username: admin.username,
+    );
+  });
+
+  test('rejects cable records with incompatible endpoints and non-positive lengths', () async {
+    final location = await createLocation();
+    await expectLater(
+      infrastructure.createCable(
+        cableNumber: 'CAB-0301',
+        connectionType: 'outlet_to_switch',
+        endpointAType: 'device', endpointAId: 'computer-1', endpointAPort: 'NIC1',
+        endpointBType: 'switch_port', endpointBId: 'switch-1-port-1',
+        cableType: 'Cat6', lengthMeters: 5, lengthKind: 'actual',
+        usageType: 'lan', actorId: admin.id, username: admin.username,
+      ),
+      throwsArgumentError,
+    );
+    await expectLater(
+      infrastructure.createCable(
+        cableNumber: 'CAB-0302',
+        connectionType: 'computer_to_outlet',
+        endpointAType: 'device', endpointAId: 'computer-1', endpointAPort: 'NIC1',
+        endpointBType: 'outlet_jack', endpointBId: location['jack']!,
+        cableType: 'Cat6', lengthMeters: 0, lengthKind: 'actual',
+        usageType: 'lan', actorId: admin.id, username: admin.username,
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('viewers can read but cannot add network locations', () async {
+    final viewer = await LocalAuthService(database: database).createUser(
+      username: 'infra.viewer',
+      displayName: 'Read Only',
+      password: 'Viewer-Password-123',
+      role: 'viewer',
+      actingAdministratorId: admin.id,
+    );
+    expect(await infrastructure.outlets(actorId: viewer.id, username: viewer.username), isEmpty);
+    await expectLater(
+      infrastructure.createBuilding(
+        code: 'BLD-B', name: 'Restricted building',
+        actorId: viewer.id, username: viewer.username,
+      ),
+      throwsA(isA<StateError>()),
+    );
+  });
+}
