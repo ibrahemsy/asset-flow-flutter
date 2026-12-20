@@ -85,9 +85,17 @@ jobs:
               if token:
                   headers["Authorization"] = "Bearer " + token
               req = urllib.request.Request(base + route, data=data, headers=headers, method=method)
-              with urllib.request.urlopen(req, timeout=8) as response:
-                  raw = response.read()
-                  return response.status, (json.loads(raw) if raw else None)
+              try:
+                  with urllib.request.urlopen(req, timeout=8) as response:
+                      raw = response.read()
+                      return response.status, (json.loads(raw) if raw else None)
+              except urllib.error.HTTPError as error:
+                  raw = error.read()
+                  try:
+                      detail = json.loads(raw)
+                  except Exception:
+                      detail = raw.decode(errors="replace")
+                  raise AssertionError(f"{method} {route} returned HTTP {error.code}: {detail}") from error
 
           status, admin = call("POST", "/api/v1/auth/bootstrap", {
               "username": "ci.admin",
