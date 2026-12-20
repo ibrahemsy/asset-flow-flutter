@@ -89,8 +89,6 @@ class LocalDatabaseEncryptionCoordinator {
           'تمت استعادة البيانات السابقة إن كانت موجودة.',
         );
       }
-      await _keyStore.promotePendingKey();
-      return await _openWritable(databasePath, key);
     } catch (error) {
       await database?.close();
       if (originalBytes != null) {
@@ -101,6 +99,18 @@ class LocalDatabaseEncryptionCoordinator {
       await _keyStore.clearPendingKey();
       throw StateError('تعذر إعداد تشفير قاعدة بيانات المتصفح: $error');
     }
+
+    // Once the encrypted bytes have been validated, keep them even if opening
+    // the writable handle or promoting the pending key is interrupted. The
+    // pending slot remains available for the next startup to recover safely.
+    final writable = await _openWritable(databasePath, key);
+    try {
+      await _keyStore.promotePendingKey();
+    } catch (_) {
+      await writable.close();
+      rethrow;
+    }
+    return writable;
   }
 
   Future<Database> _openWritable(String path, String key) {
