@@ -45,7 +45,7 @@ void main() {
     }
   });
 
-  test('version 11 upgrades schema and links only unambiguous legacy custody movements through v17',
+  test('version 11 upgrades schema and links only unambiguous legacy custody movements through the current schema',
       () async {
     final oldDatabase = await activeDatabase.database;
     final now = DateTime.now().toUtc().toIso8601String();
@@ -156,7 +156,7 @@ void main() {
     final upgraded = await activeDatabase.database;
 
     final version = await upgraded.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 17);
+    expect(version.single.values.single, 19);
 
     
     final assigned = (await upgraded.query('devices', where: "id = ?", whereArgs: ['legacy-device-1'])).single;
@@ -231,7 +231,7 @@ void main() {
     );
   });
 
-  test('version 14 database migrates employee and serial references in v17', () async {
+  test('version 14 database migrates employee and serial references in the current schema', () async {
     final oldDatabase = await activeDatabase.database;
     final now = DateTime.now().toUtc().toIso8601String();
     for (final employee in [
@@ -437,7 +437,7 @@ void main() {
     );
   });
 
-  test('encrypted local database uses the current schema version 17', () async {
+  test('encrypted local database uses the current schema version 19', () async {
     activeDatabase = LocalDatabase.forTesting(
       databasePath,
       enableEncryption: true,

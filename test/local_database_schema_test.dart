@@ -28,7 +28,7 @@ void main() {
       () async {
     final db = await database.database;
     final version = await db.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 17);
+    expect(version.single.values.single, 19);
 
     final tableRows = await db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table'",
@@ -49,6 +49,7 @@ void main() {
     expect(panelColumns.map((row) => row['name']), containsAll(['rack_id','rack_unit','ports_count']));
     final segmentColumns = await db.rawQuery('PRAGMA table_info(network_cable_route_segments)');
     expect(segmentColumns.map((row) => row['name']), containsAll(['route_id','sequence_number','from_type','to_type','length_m']));
+    expect(segmentColumns.map((row) => row['name']), containsAll(['stock_item_id','stock_warehouse_id','stock_movement_number']));
     final cableColumns = await db.rawQuery('PRAGMA table_info(network_cables)');
     expect(cableColumns.map((row) => row['name']),
       containsAll(['stock_item_id', 'stock_warehouse_id', 'stock_movement_number']));
@@ -149,7 +150,7 @@ void main() {
     );
   });
 
-  test('version 16 databases migrate to the outlet and cable schema v17', () async {
+  test('version 16 databases migrate through the current network schema', () async {
     final db = await database.database;
     await db.execute('DROP TRIGGER IF EXISTS network_cable_no_double_connection_insert');
     await db.execute('DROP TRIGGER IF EXISTS network_cable_no_double_connection_update');
@@ -164,7 +165,7 @@ void main() {
     await database.close();
 
     final upgraded = await database.database;
-    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 17);
+    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 19);
     final tables = (await upgraded.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table'",
     )).map((row) => row['name'].toString()).toSet();
@@ -173,6 +174,8 @@ void main() {
       'network_outlets', 'network_outlet_jacks', 'network_cables',
       'network_cable_history',
     }));
+    final routeSegmentColumns = await upgraded.rawQuery('PRAGMA table_info(network_cable_route_segments)');
+    expect(routeSegmentColumns.map((row) => row['name']), containsAll(['stock_item_id','stock_warehouse_id','stock_movement_number']));
     expect(await upgraded.rawQuery('PRAGMA integrity_check'), isNotEmpty);
     expect((await upgraded.rawQuery('PRAGMA integrity_check')).single.values.single, 'ok');
   });
