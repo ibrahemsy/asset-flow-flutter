@@ -241,8 +241,8 @@ class LocalNetworkInfrastructureService {
       if (occupied.isNotEmpty) throw StateError('أحد منافذ المقطع مرتبط بكابل آخر ضمن المسارات.');
       await txn.insert('network_cable_route_segments', {'id': id, 'route_id': routeId,
         'sequence_number': sequenceNumber, 'cable_number': _requiredText(cableNumber, 'رقم الكابل'),
-        'from_type': fromType, 'from_id': fromId, 'from_port': fromPort,
-        'to_type': toType, 'to_id': toId, 'to_port': toPort, 'cable_type': _requiredText(cableType, 'نوع الكابل'),
+        'from_type': fromType, 'from_id': fromId, 'from_port': fromPort?.trim(),
+        'to_type': toType, 'to_id': toId, 'to_port': toPort?.trim(), 'cable_type': _requiredText(cableType, 'نوع الكابل'),
         'length_m': lengthMeters, 'length_kind': lengthKind, 'status': status,
         'data_json': '{}', 'created_at': now});
       await txn.update('network_cable_routes', {'status': 'in_progress', 'updated_at': now}, where: 'id = ?', whereArgs: [routeId]);
