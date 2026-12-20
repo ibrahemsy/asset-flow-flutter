@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sqflite/sqflite.dart' show databaseFactory;
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart'
     show SqfliteFfiWebOptions, createDatabaseFactoryFfiWeb,
@@ -45,6 +46,17 @@ void main() {
   testWidgets(
     'production Web database stores its key with the registered browser secure-storage plugin',
     (tester) async {
+      const browserStorage = FlutterSecureStorage();
+      await browserStorage.write(
+        key: 'asset_flow_web_storage_probe',
+        value: 'secure-storage-plugin-registered',
+      );
+      expect(
+        await browserStorage.read(key: 'asset_flow_web_storage_probe'),
+        'secure-storage-plugin-registered',
+      );
+      await browserStorage.delete(key: 'asset_flow_web_storage_probe');
+
       final local = LocalDatabase.instance;
       expect(local.encryptionEnabled, isTrue);
 
