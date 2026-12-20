@@ -408,8 +408,12 @@ public static class AssetAccessoryEndpoints
         return rows;
     }
 
-    private static string? Nullable(DbDataReader reader, int ordinal) =>
-        reader.IsDBNull(ordinal) ? null : reader.GetValue(ordinal)?.ToString();
+    private static string? Nullable(DbDataReader reader, int ordinal)
+    {
+        if (reader.IsDBNull(ordinal)) return null;
+        var value = Convert.ToString(reader.GetValue(ordinal))?.Trim();
+        return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
 
     private static void Add(DbCommand command, string name, object? value)
     {
