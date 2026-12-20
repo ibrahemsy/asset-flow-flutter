@@ -74,7 +74,7 @@ public static class CustodyEndpoints
                 var toEmployee = string.IsNullOrWhiteSpace(request.EmployeeToId)
                     ? null : await FindEmployeeAsync(connection, transaction, request.EmployeeToId, ct);
 
-                if (operation is "return" or "transfer" && fromEmployee is null)
+                if ((operation is "return" or "transfer") && fromEmployee is null)
                     return await RollbackResult(transaction, Results.NotFound(new { message = "Source employee was not found." }));
                 if (operation is "handover" or "transfer" or "replacement")
                 {
