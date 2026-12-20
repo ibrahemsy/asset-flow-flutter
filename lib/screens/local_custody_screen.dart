@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import '../services/asset_flow_api_client.dart';
 import '../services/asset_flow_sync_service.dart';
 import 'package:file_picker/file_picker.dart';
@@ -351,10 +354,23 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
       accessories:accessoryRows,
       documentTypeLabel:_type(doc['document_type']?.toString()),
     );
+    final fileName='asset_flow_custody_'+doc['document_number'].toString()+'.html';
     try{
+      if(kIsWeb){
+        await FilePicker.saveFile(
+          dialogTitle:'تنزيل محضر العهدة للطباعة',
+          fileName:fileName,
+          type:FileType.custom,
+          allowedExtensions:['html'],
+          bytes:Uint8List.fromList(utf8.encode(html)),
+        );
+        if(mounted)_message('تم تنزيل محضر العهدة. افتح الملف في المتصفح ثم اختر طباعة أو حفظ PDF.');
+        return;
+      }
+
       final path=await FilePicker.saveFile(
         dialogTitle:'حفظ محضر العهدة للطباعة',
-        fileName:doc['document_number'].toString()+'.html',
+        fileName:fileName,
         type:FileType.custom,
         allowedExtensions:['html'],
       );
