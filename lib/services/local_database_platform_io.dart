@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 const bool isEncryptionSupported = true;
+final bool isWindowsPlatform = Platform.isWindows;
 
 Future<void> initializeDatabaseFactory() async {
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
