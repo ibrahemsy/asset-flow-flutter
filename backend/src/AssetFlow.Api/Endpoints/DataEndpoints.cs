@@ -18,6 +18,7 @@ public static class DataEndpoints
             ["employees"] = new("employees"),
             ["departments"] = new("departments"),
             ["movements"] = new("movements", false),
+            ["custody-cards"] = new("custody_cards", false),
             ["audit-logs"] = new("audit_logs", false),
             ["maintenance-tickets"] = new("maintenance_tickets"),
             ["phone-directory"] = new("phone_directory"),
