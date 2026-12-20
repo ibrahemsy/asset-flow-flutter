@@ -73,7 +73,11 @@ class LocalDatabase {
 
     Future<void> configure(Database db) async {
       await db.execute('PRAGMA foreign_keys = ON');
-      await db.execute('PRAGMA journal_mode = WAL');
+      // The encrypted IndexedDB VFS is not a conventional filesystem and
+      // does not support the native WAL journaling mode.
+      if (!platform.isWebPlatform) {
+        await db.execute('PRAGMA journal_mode = WAL');
+      }
       await db.execute('PRAGMA busy_timeout = 5000');
     }
 
