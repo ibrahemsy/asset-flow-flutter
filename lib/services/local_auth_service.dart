@@ -89,7 +89,7 @@ class LocalAuthService {
           'user_id': user.id,
           'password_hash': base64Encode(_pbkdf2(backupPassword, salt)),
           'password_salt': base64Encode(salt),
-          'password_passwordIterations': _passwordIterations,
+          'password_iterations': _passwordIterations,
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         });
       }
@@ -118,7 +118,7 @@ class LocalAuthService {
       if (rows.isEmpty) throw StateError('هذه العملية تتطلب حساب المدير المحلي النشط.');
       final user = rows.first;
       final saltCurrent = base64Decode(user['password_salt'] as String);
-      final iterationsCurrent = (user['password_passwordIterations'] as int? ?? _legacyIterations)
+      final iterationsCurrent = (user['password_iterations'] as int? ?? _legacyIterations)
           .clamp(_legacyIterations, _passwordIterations).toInt();
       if (!_constantTimeEquals(
         base64Decode(user['password_hash'] as String),
@@ -132,7 +132,7 @@ class LocalAuthService {
         'user_id': userId,
         'password_hash': base64Encode(_pbkdf2(backupPassword, salt)),
         'password_salt': base64Encode(salt),
-        'password_passwordIterations': _passwordIterations,
+        'password_iterations': _passwordIterations,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       }, conflictAlgorithm: ConflictAlgorithm.replace);
       await _auditAdminAction(txn, userId, 'set_backup_password', userId, {});
@@ -171,7 +171,7 @@ class LocalAuthService {
           where: 'user_id = ?', whereArgs: [user['id']], limit: 1);
       if (recoveryRows.isEmpty) return null;
       final recovery = recoveryRows.first;
-      final iterations = (recovery['password_passwordIterations'] as int? ?? _legacyIterations)
+      final iterations = (recovery['password_iterations'] as int? ?? _legacyIterations)
           .clamp(_legacyIterations, _passwordIterations).toInt();
       final valid = _constantTimeEquals(
         base64Decode(recovery['password_hash'] as String),
@@ -195,7 +195,7 @@ class LocalAuthService {
       await txn.update('app_users', {
         'password_salt': base64Encode(salt),
         'password_hash': base64Encode(_pbkdf2(newPassword, salt)),
-        'password_passwordIterations': _passwordIterations,
+        'password_iterations': _passwordIterations,
         'must_change_password': 0,
         'failed_login_attempts': 0,
         'locked_until': null,
@@ -269,7 +269,7 @@ class LocalAuthService {
     final row = rows.first;
     final salt = base64Decode(row['password_salt'] as String);
     final expected = base64Decode(row['password_hash'] as String);
-    final storedIterations = (row['password_passwordIterations'] as int? ?? _legacyIterations)
+    final storedIterations = (row['password_iterations'] as int? ?? _legacyIterations)
         .clamp(_legacyIterations, _passwordIterations).toInt();
     final passwordMatches = _constantTimeEquals(
       expected,
@@ -294,7 +294,7 @@ class LocalAuthService {
           'role',
           'password_hash',
           'password_salt',
-          'password_passwordIterations',
+          'password_iterations',
           'failed_login_attempts',
           'locked_until',
           'is_active',
@@ -314,7 +314,7 @@ class LocalAuthService {
       // Require an exact credential snapshot match before accepting it.
       if (current['password_hash'] != row['password_hash'] ||
           current['password_salt'] != row['password_salt'] ||
-          current['password_passwordIterations'] != row['password_passwordIterations']) {
+          current['password_iterations'] != row['password_iterations']) {
         return null;
       }
 
@@ -340,7 +340,7 @@ class LocalAuthService {
         successfulUpdate.addAll({
           'password_salt': base64Encode(upgradedSalt),
           'password_hash': upgradedHash,
-          'password_passwordIterations': _passwordIterations,
+          'password_iterations': _passwordIterations,
         });
       }
       await txn.update(
@@ -455,7 +455,7 @@ class LocalAuthService {
       await txn.update('app_users', {
         'password_salt': base64Encode(salt),
         'password_hash': base64Encode(_pbkdf2(newPassword, salt)),
-        'password_passwordIterations': _passwordIterations,
+        'password_iterations': _passwordIterations,
         'must_change_password': 1,
         'failed_login_attempts': 0,
         'locked_until': null,
@@ -514,7 +514,7 @@ class LocalAuthService {
       final row = rows.first;
       final salt = base64Decode(row['password_salt'] as String);
       final expected = base64Decode(row['password_hash'] as String);
-      final storedIterations = (row['password_passwordIterations'] as int? ?? _legacyIterations)
+      final storedIterations = (row['password_iterations'] as int? ?? _legacyIterations)
           .clamp(_legacyIterations, _passwordIterations).toInt();
       if (!_constantTimeEquals(
         expected,
@@ -528,7 +528,7 @@ class LocalAuthService {
         {
           'password_salt': base64Encode(newSalt),
           'password_hash': base64Encode(_pbkdf2(newPassword, newSalt)),
-          'password_passwordIterations': _passwordIterations,
+          'password_iterations': _passwordIterations,
           'must_change_password': 0,
           'failed_login_attempts': 0,
           'locked_until': null,
@@ -557,7 +557,7 @@ class LocalAuthService {
       'display_name': displayName,
       'password_hash': base64Encode(_pbkdf2(password, salt)),
       'password_salt': base64Encode(salt),
-      'password_passwordIterations': _passwordIterations,
+      'password_iterations': _passwordIterations,
       'role': role,
       'is_active': 1,
       'must_change_password': 0,
