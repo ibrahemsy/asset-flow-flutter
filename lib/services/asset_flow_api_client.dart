@@ -170,6 +170,33 @@ class AssetFlowApiClient {
         body: {'decision': decision, 'reason': reason},
       ));
 
+  Future<List<Map<String, dynamic>>> networkCables({
+    String? status,
+    String? usageType,
+    int limit = 200,
+  }) async {
+    final query = <String, String>{'limit': limit.toString()};
+    if (status != null) query['status'] = status;
+    if (usageType != null) query['usageType'] = usageType;
+    final result = await _send('GET', '/api/v1/network/cables/?' + Uri(queryParameters: query).query);
+    if (result is! List) throw const AssetFlowApiException('Invalid network cable response.');
+    return result.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<Map<String, dynamic>> createNetworkCable(Map<String, Object?> cable) async =>
+      _asMap(await _send('POST', '/api/v1/network/cables/', body: cable));
+
+  Future<Map<String, dynamic>> updateNetworkCable(String id, Map<String, Object?> cable) async =>
+      _asMap(await _send('PUT', '/api/v1/network/cables/${Uri.encodeComponent(id)}', body: cable));
+
+  Future<Map<String, dynamic>> removeNetworkCable(
+    String id, {required String reason, bool recoverStock = true}
+  ) async => _asMap(await _send(
+    'POST',
+    '/api/v1/network/cables/${Uri.encodeComponent(id)}/remove',
+    body: {'reason': reason, 'recoverStock': recoverStock},
+  ));
+
   Future<List<Map<String, dynamic>>> custodyDocuments({int limit = 100}) async {
     final result = await _send('GET', '/api/v1/custody/?limit=$limit');
     if (result is! List) throw const AssetFlowApiException('Invalid custody response.');
