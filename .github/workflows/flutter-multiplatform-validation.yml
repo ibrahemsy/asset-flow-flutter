@@ -115,8 +115,27 @@ jobs:
       - name: Build iOS device app without signing (verbose diagnostics)
         shell: bash
         run: |
+          set +e
           set -o pipefail
           flutter build ios --release --no-codesign --verbose 2>&1 | tee "$RUNNER_TEMP/asset-flow-ios-build.log"
+          build_status=${PIPESTATUS[0]}
+          set -e
+          APP_PATH="build/ios/iphoneos/Runner.app"
+          if [ "$build_status" -ne 0 ]; then
+            if ! grep -q "Building a deployable iOS app requires a selected Development Team" "$RUNNER_TEMP/asset-flow-ios-build.log"; then
+              echo "Flutter/Xcode compilation failed for a reason other than missing Apple signing credentials."
+              exit "$build_status"
+            fi
+            test -d "$APP_PATH"
+            test -f "$APP_PATH/Info.plist"
+            test -f "$APP_PATH/Runner"
+            file "$APP_PATH/Runner" | grep -q "Mach-O"
+            echo "Xcode produced an unsigned iOS device app; Flutter's final deployability check requires an Apple Development Team and provisioning profile."
+          fi
+          test -d "$APP_PATH"
+          test -f "$APP_PATH/Info.plist"
+          test -f "$APP_PATH/Runner"
+          file "$APP_PATH/Runner" | grep -q "Mach-O"
       - name: Package unsigned iOS app
         run: |
           APP_PATH="build/ios/iphoneos/Runner.app"
