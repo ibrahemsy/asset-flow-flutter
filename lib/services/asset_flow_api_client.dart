@@ -200,6 +200,22 @@ class AssetFlowApiClient {
     return result.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
+  Future<Map<String, dynamic>> transferEmployeeDepartment({
+    required String employeeId,
+    required String departmentId,
+    required String reason,
+    String? effectiveDate,
+  }) async =>
+      _asMap(await _send(
+        'POST',
+        '/api/v1/employees/${Uri.encodeComponent(employeeId)}/department-transfer',
+        body: {
+          'departmentId': departmentId,
+          'reason': reason,
+          'effectiveDate': effectiveDate,
+        },
+      ));
+
   Future<Map<String, dynamic>> createInventoryMovement({
     required String movementType,
     required String itemId,
