@@ -14,7 +14,7 @@ import 'local_database_key_store.dart';
 /// Local SQLite database for the Windows desktop edition.
 /// No network connection or hosted backend is required by this service.
 class LocalDatabase {
-  static const int _schemaVersion = 16;
+  static const int _schemaVersion = 17;
   LocalDatabase._()
       : _databasePathOverride = null,
         _encryptionEnabled = Platform.isWindows,
@@ -263,6 +263,8 @@ class LocalDatabase {
       )
     ''');
 
+    await _createNetworkCablingSchema(db);
+
     await db.execute('''
       CREATE TABLE pending_requests (
         id TEXT PRIMARY KEY,
@@ -330,6 +332,166 @@ class LocalDatabase {
     await _upgradeMovementEmployeeReferences(db);
     await _upgradeStockSerialEmployeeReferences(db);
     await db.execute('PRAGMA user_version = $_schemaVersion');
+  }
+
+  /// Structured offline cabling, outlets, room locations, and immutable link history.
+  /// Endpoints are polymorphic so a cable can terminate at a device, outlet jack,
+  /// or a physical switch port without duplicating device inventories.
+  Future<void> _createNetworkCablingSchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS network_buildings (
+        id TEXT PRIMARY KEY,
+        building_code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        name TEXT NOT NULL,
+        address TEXT,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS network_floors (
+        id TEXT PRIMARY KEY,
+        building_id TEXT NOT NULL,
+        floor_number TEXT NOT NULL,
+        name TEXT,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(building_id) REFERENCES network_buildings(id) ON DELETE RESTRICT,
+        UNIQUE(building_id, floor_number)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS network_rooms (
+        id TEXT PRIMARY KEY,
+        floor_id TEXT NOT NULL,
+        room_number TEXT NOT NULL COLLATE NOCASE,
+        name TEXT,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(floor_id) REFERENCES network_floors(id) ON DELETE RESTRICT,
+        UNIQUE(floor_id, room_number)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS network_outlets (
+        id TEXT PRIMARY KEY,
+        room_id TEXT NOT NULL,
+        outlet_number TEXT NOT NULL COLLATE NOCASE,
+        label TEXT,
+        status TEXT NOT NULL DEFAULT 'active'
+          CHECK(status IN ('active','spare','faulty','disabled')),
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(room_id) REFERENCES network_rooms(id) ON DELETE RESTRICT,
+        UNIQUE(room_id, outlet_number)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS network_outlet_jacks (
+        id TEXT PRIMARY KEY,
+        outlet_id TEXT NOT NULL,
+        jack_number INTEGER NOT NULL CHECK(jack_number > 0),
+        usage_type TEXT NOT NULL DEFAULT 'lan'
+          CHECK(usage_type IN ('lan','internet','shared','ip_phone','cctv','private','spare','other')),
+        network_name TEXT,
+        vlan_id TEXT,
+        switch_id TEXT,
+        switch_port_number INTEGER,
+        status TEXT NOT NULL DEFAULT 'active'
+          CHECK(status IN ('active','spare','faulty','disabled')),
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(outlet_id) REFERENCES network_outlets(id) ON DELETE RESTRICT,
+        FOREIGN KEY(switch_id) REFERENCES network_switches(id) ON DELETE SET NULL,
+        UNIQUE(outlet_id, jack_number)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS network_cables (
+        id TEXT PRIMARY KEY,
+        cable_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        connection_type TEXT NOT NULL CHECK(connection_type IN (
+          'computer_to_outlet','outlet_to_switch','switch_to_switch',
+          'switch_to_hub','hub_to_switch','hub_to_hub','device_to_device','other'
+        )),
+        endpoint_a_type TEXT NOT NULL CHECK(endpoint_a_type IN ('device','outlet_jack','switch_port')),
+        endpoint_a_id TEXT NOT NULL,
+        endpoint_a_port TEXT,
+        endpoint_b_type TEXT NOT NULL CHECK(endpoint_b_type IN ('device','outlet_jack','switch_port')),
+        endpoint_b_id TEXT NOT NULL,
+        endpoint_b_port TEXT,
+        cable_type TEXT NOT NULL DEFAULT 'Cat6',
+        length_m REAL NOT NULL CHECK(length_m > 0),
+        length_kind TEXT NOT NULL DEFAULT 'estimated'
+          CHECK(length_kind IN ('actual','estimated')),
+        usage_type TEXT NOT NULL DEFAULT 'lan'
+          CHECK(usage_type IN ('lan','internet','shared','ip_phone','cctv','private','spare','other')),
+        status TEXT NOT NULL DEFAULT 'installed'
+          CHECK(status IN ('installed','spare','faulty','disconnected','removed')),
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        CHECK(NOT(endpoint_a_type = endpoint_b_type AND endpoint_a_id = endpoint_b_id
+          AND COALESCE(endpoint_a_port,'') = COALESCE(endpoint_b_port,'')))
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS network_cable_history (
+        id TEXT PRIMARY KEY,
+        cable_id TEXT NOT NULL,
+        action TEXT NOT NULL,
+        old_data_json TEXT NOT NULL DEFAULT '{}',
+        new_data_json TEXT NOT NULL DEFAULT '{}',
+        reason TEXT,
+        actor_id TEXT,
+        actor_username TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(cable_id) REFERENCES network_cables(id) ON DELETE RESTRICT,
+        FOREIGN KEY(actor_id) REFERENCES app_users(id) ON DELETE SET NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_floors_building_idx ON network_floors(building_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_rooms_floor_idx ON network_rooms(floor_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_outlets_room_idx ON network_outlets(room_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_jacks_outlet_idx ON network_outlet_jacks(outlet_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_jacks_switch_idx ON network_outlet_jacks(switch_id, switch_port_number)');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_cables_endpoint_a_idx ON network_cables(endpoint_a_type, endpoint_a_id, endpoint_a_port)');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_cables_endpoint_b_idx ON network_cables(endpoint_b_type, endpoint_b_id, endpoint_b_port)');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_cables_status_idx ON network_cables(status, usage_type)');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_cable_history_cable_date_idx ON network_cable_history(cable_id, created_at)');
+
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS network_cable_no_double_connection_insert
+      BEFORE INSERT ON network_cables
+      WHEN NEW.status = 'installed' AND EXISTS (
+        SELECT 1 FROM network_cables c WHERE c.status = 'installed' AND (
+          (c.endpoint_a_type=NEW.endpoint_a_type AND c.endpoint_a_id=NEW.endpoint_a_id AND COALESCE(c.endpoint_a_port,'')=COALESCE(NEW.endpoint_a_port,''))
+          OR (c.endpoint_b_type=NEW.endpoint_a_type AND c.endpoint_b_id=NEW.endpoint_a_id AND COALESCE(c.endpoint_b_port,'')=COALESCE(NEW.endpoint_a_port,''))
+          OR (c.endpoint_a_type=NEW.endpoint_b_type AND c.endpoint_a_id=NEW.endpoint_b_id AND COALESCE(c.endpoint_a_port,'')=COALESCE(NEW.endpoint_b_port,''))
+          OR (c.endpoint_b_type=NEW.endpoint_b_type AND c.endpoint_b_id=NEW.endpoint_b_id AND COALESCE(c.endpoint_b_port,'')=COALESCE(NEW.endpoint_b_port,''))
+        )
+      )
+      BEGIN SELECT RAISE(ABORT, 'network endpoint already connected'); END
+    ''');
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS network_cable_no_double_connection_update
+      BEFORE UPDATE OF status, endpoint_a_type, endpoint_a_id, endpoint_a_port,
+        endpoint_b_type, endpoint_b_id, endpoint_b_port ON network_cables
+      WHEN NEW.status = 'installed' AND EXISTS (
+        SELECT 1 FROM network_cables c WHERE c.id <> NEW.id AND c.status = 'installed' AND (
+          (c.endpoint_a_type=NEW.endpoint_a_type AND c.endpoint_a_id=NEW.endpoint_a_id AND COALESCE(c.endpoint_a_port,'')=COALESCE(NEW.endpoint_a_port,''))
+          OR (c.endpoint_b_type=NEW.endpoint_a_type AND c.endpoint_b_id=NEW.endpoint_a_id AND COALESCE(c.endpoint_b_port,'')=COALESCE(NEW.endpoint_a_port,''))
+          OR (c.endpoint_a_type=NEW.endpoint_b_type AND c.endpoint_a_id=NEW.endpoint_b_id AND COALESCE(c.endpoint_a_port,'')=COALESCE(NEW.endpoint_b_port,''))
+          OR (c.endpoint_b_type=NEW.endpoint_b_type AND c.endpoint_b_id=NEW.endpoint_b_id AND COALESCE(c.endpoint_b_port,'')=COALESCE(NEW.endpoint_b_port,''))
+        )
+      )
+      BEGIN SELECT RAISE(ABORT, 'network endpoint already connected'); END
+    ''');
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -403,6 +565,7 @@ class LocalDatabase {
     if (oldVersion < 14) await _upgradeEmployeeReferences(db);
     if (oldVersion < 15) await _upgradeMovementEmployeeReferences(db);
     if (oldVersion < 16) await _upgradeStockSerialEmployeeReferences(db);
+    if (oldVersion < 17) await _createNetworkCablingSchema(db);
     await db.execute('PRAGMA user_version = $newVersion');
   }
 
