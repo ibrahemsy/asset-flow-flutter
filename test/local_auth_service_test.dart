@@ -212,17 +212,21 @@ void main() {
 
 
   test('five failed sign-ins lock the account and administrator reset restores access', () async {
-    final admin = await auth.createFirstAdministrator(
+    final lockoutAuth = LocalAuthService(
+      database: database,
+      passwordIterations: 120000,
+    );
+    final admin = await lockoutAuth.createFirstAdministrator(
       username: 'lockout.admin',
       displayName: 'Lockout Administrator',
       password: 'Original-Password-123',
     );
 
     for (var attempt = 0; attempt < 5; attempt++) {
-      expect(await auth.signIn('lockout.admin', 'incorrect-password'), isNull);
+      expect(await lockoutAuth.signIn('lockout.admin', 'incorrect-password'), isNull);
     }
     // Even the correct password is rejected while the account is locked.
-    expect(await auth.signIn('lockout.admin', 'Original-Password-123'), isNull);
+    expect(await lockoutAuth.signIn('lockout.admin', 'Original-Password-123'), isNull);
 
     var rows = await (await database.database).query(
       'app_users',
@@ -232,7 +236,7 @@ void main() {
     expect(rows.single['failed_login_attempts'], 5);
     expect(DateTime.parse(rows.single['locked_until'] as String).isAfter(DateTime.now().toUtc()), isTrue);
 
-    await auth.resetUserPassword(
+    await lockoutAuth.resetUserPassword(
       actingAdministratorId: admin.id,
       targetUserId: admin.id,
       newPassword: 'Recovered-Password-456',
@@ -244,7 +248,7 @@ void main() {
     );
     expect(rows.single['failed_login_attempts'], 0);
     expect(rows.single['locked_until'], isNull);
-    expect(await auth.signIn('lockout.admin', 'Recovered-Password-456'), isNotNull);
+    expect(await lockoutAuth.signIn('lockout.admin', 'Recovered-Password-456'), isNotNull);
   });
 
   test('administrator password reset requires a change at next login', () async {
