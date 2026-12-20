@@ -7,7 +7,10 @@ import 'package:sqflite/sqflite.dart' show databaseFactory;
 import 'package:asset_flow_flutter/services/local_database.dart';
 import 'package:asset_flow_flutter/services/local_database_key_store.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart'
-    show sqfliteFfiWebEncryptedDatabasePath;
+    show
+        SqfliteFfiWebOptions,
+        createDatabaseFactoryFfiWeb,
+        sqfliteFfiWebEncryptedDatabasePath;
 
 class _MemorySecureStore implements SecureKeyValueStore {
   final values = <String, String>{};
@@ -24,6 +27,17 @@ class _MemorySecureStore implements SecureKeyValueStore {
   Future<void> delete(String key) async {
     values.remove(key);
   }
+}
+
+Future<void> _initializeChromeTestFactory() async {
+  // flutter test --platform chrome serves the package root, whereas the real
+  // Flutter Web build serves the contents of web/ at the site root.
+  databaseFactory = createDatabaseFactoryFfiWeb(
+    options: SqfliteFfiWebOptions(
+      sqlite3WasmUri: Uri.parse('/web/sqlite3mc.wasm'),
+      sharedWorkerUri: Uri.parse('/web/sqflite_sw.js?wasm=sqlite3mc'),
+    ),
+  );
 }
 
 void main() {
@@ -43,6 +57,7 @@ void main() {
       path,
       enableEncryption: true,
       keyStore: keyStore,
+      initializeFactory: _initializeChromeTestFactory,
     );
 
     try {
@@ -69,6 +84,7 @@ void main() {
         path,
         enableEncryption: true,
         keyStore: keyStore,
+        initializeFactory: _initializeChromeTestFactory,
       );
       final reopenedDb = await reopened.database;
       final rows = await reopenedDb.query(
@@ -87,6 +103,7 @@ void main() {
         path,
         enableEncryption: true,
         keyStore: wrongKeyStore,
+        initializeFactory: _initializeChromeTestFactory,
       );
       await expectLater(
         wrongKeyDatabase.database,
