@@ -253,7 +253,34 @@ class LocalAttachmentService {
   }) async {
     await _requireOperator(actorId, actorUsername);
     final db = await _database.database;
-    await db.delete('attachments', where: 'id = ?', whereArgs: [id]);
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'attachments',
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (rows.isEmpty) return;
+      final row = rows.single;
+      await txn.insert(
+        'attachment_deletion_outbox',
+        {
+          'id': _uuid.v4(),
+          'attachment_id': id,
+          'entity_type': row['entity_type'],
+          'entity_id': row['entity_id'],
+          'original_name': row['original_name'],
+          'sha256': row['sha256'],
+          'deleted_at': DateTime.now().toUtc().toIso8601String(),
+          'actor_id': actorId,
+          'actor_username': actorUsername,
+          'attempts': 0,
+          'last_error': null,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      await txn.delete('attachments', where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   Future<List<int>> _readRowBytes(Map<String, Object?> row) async {
