@@ -455,7 +455,9 @@ class AssetFlowApiClient {
     String? notes,
     String? accessories,
     Map<String, String> accessoriesByDevice = const {},
+    String? operationId,
   }) async => _asMap(await _send('POST', '/api/v1/custody/handover', body: {
+    'operationId': operationId,
     'employeeToId': employeeToId,
     'deviceIds': deviceIds,
     'conditionOnIssue': conditionOnIssue,
@@ -471,7 +473,9 @@ class AssetFlowApiClient {
     String? notes,
     String? accessories,
     Map<String, String> accessoriesByDevice = const {},
+    String? operationId,
   }) async => _asMap(await _send('POST', '/api/v1/custody/return', body: {
+    'operationId': operationId,
     'employeeFromId': employeeFromId,
     'deviceIds': deviceIds,
     'conditionOnReturn': conditionOnReturn,
@@ -488,7 +492,9 @@ class AssetFlowApiClient {
     String? notes,
     String? accessories,
     Map<String, String> accessoriesByDevice = const {},
+    String? operationId,
   }) async => _asMap(await _send('POST', '/api/v1/custody/transfer', body: {
+    'operationId': operationId,
     'employeeFromId': employeeFromId,
     'employeeToId': employeeToId,
     'deviceIds': deviceIds,
@@ -508,7 +514,9 @@ class AssetFlowApiClient {
     String? oldAccessories,
     String? newAccessories,
     String? accessories,
+    String? operationId,
   }) async => _asMap(await _send('POST', '/api/v1/custody/replacement', body: {
+    'operationId': operationId,
     'employeeToId': employeeToId,
     'oldDeviceId': oldDeviceId,
     'newDeviceId': newDeviceId,
