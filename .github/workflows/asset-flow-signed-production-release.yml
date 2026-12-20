@@ -53,6 +53,10 @@ jobs:
           set -euo pipefail
           test -s build/app/outputs/bundle/release/app-release.aab
           test -s build/app/outputs/flutter-apk/app-release.apk
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk
+          jarsigner -verify build/app/outputs/bundle/release/app-release.aab
           sha256sum build/app/outputs/bundle/release/app-release.aab build/app/outputs/flutter-apk/app-release.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -111,7 +115,12 @@ jobs:
           security cms -D -i "$PROFILE_PATH" > "$PROFILE_PLIST"
           PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$PROFILE_PLIST")
           PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$PROFILE_PLIST")
+          PROFILE_TEAM_ID=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$PROFILE_PLIST")
           PROFILE_BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$PROFILE_PLIST" | sed 's/^[^.]*\.//')
+          if [ "$PROFILE_TEAM_ID" != "$IOS_TEAM_ID" ]; then
+            echo "::error::Provisioning profile team does not match IOS_TEAM_ID"
+            exit 1
+          fi
           if [ "$PROFILE_BUNDLE_ID" != "$IOS_BUNDLE_ID" ]; then
             echo "::error::Provisioning profile does not match $IOS_BUNDLE_ID"
             exit 1
@@ -147,6 +156,8 @@ jobs:
           IPA="$(find build/ios/ipa -maxdepth 1 -name '*.ipa' -print -quit)"
           test -n "$IPA"
           test -s "$IPA"
+          test -f build/ios/iphoneos/Runner.app/embedded.mobileprovision
+          codesign --verify --deep --strict build/ios/iphoneos/Runner.app
           shasum -a 256 "$IPA" > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
