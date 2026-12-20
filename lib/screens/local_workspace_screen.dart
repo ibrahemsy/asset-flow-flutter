@@ -198,6 +198,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     'phone_directory' => {'phone-directory'},
     'telecom_networks' => {'telecom-networks'},
     'network_switches' => {'network-switches'},
+    'custody_cards' => {'custody-cards'},
+    'maintenance_tickets' => {'maintenance-tickets'},
     _ => {},
   };
 
@@ -2321,6 +2323,17 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                   decision: v == 'approve' ? 'approved' : 'rejected',
                   reason: reason,
                 );
+                if (v == 'approve') {
+                  final resources = _centralResourcesForTable(
+                    r['entity_type']?.toString() ?? '',
+                  );
+                  if (resources.isNotEmpty) {
+                    await AssetFlowSyncService().synchronize(
+                      central,
+                      onlyResources: resources,
+                    );
+                  }
+                }
               } else {
                 await _approvals.review(
                   requestId: r['id'].toString(),
