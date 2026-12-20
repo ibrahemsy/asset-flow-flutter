@@ -169,7 +169,12 @@ public static class CustodyEndpoints
                 }
 
                 var now = DateTimeOffset.UtcNow;
-                var documentId = Guid.NewGuid().ToString("D");
+                // A client operation UUID also serves as the canonical document
+                // ID, allowing the local optimistic record to reconcile without
+                // creating a duplicate document during the subsequent pull.
+                var documentId = string.IsNullOrWhiteSpace(request.OperationId)
+                    ? Guid.NewGuid().ToString("D")
+                    : request.OperationId.Trim().ToLowerInvariant();
                 var documentNumber = BuildDocumentNumber(operation, now);
                 var actorName = context.User.Identity?.Name ?? "unknown";
                 var employeeFrom = operation is "return" or "transfer" ? fromEmployee : null;
