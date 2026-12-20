@@ -20,8 +20,8 @@ Back up the complete data folder together. Do not delete or replace the JWT key:
 
 Network and security:
 - Do not publish the HTTP endpoint directly to the internet.
-- For browser/mobile clients from other machines, configure a trusted HTTPS reverse proxy, TLS certificate, firewall and allowed origins.
-- Set Cors__AllowedOrigins__0 (and additional indexed values) to the exact Flutter Web origin(s). Do not use a wildcard for credentialed production deployments.
+- When the PowerShell launcher asks for the Flutter Web origin, enter only the exact origin, such as https://assets.example.org (no path). Leave it blank only when no cross-origin Web client is used.
+- For browser/mobile clients from other machines, configure a trusted HTTPS reverse proxy, TLS certificate and firewall. Set additional allowed origins in the server environment when needed. Do not use a wildcard for credentialed production deployments.
 - The API is a development/deployment foundation. Review authentication, authorization, synchronization and operational security before production use.
 
 Database:
