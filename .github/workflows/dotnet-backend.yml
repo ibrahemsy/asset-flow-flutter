@@ -1,0 +1,116 @@
+name: Asset Flow .NET SQLite API
+
+on:
+  push:
+    branches: [feature/asset-flow-dotnet-sqlite-platform]
+    paths: ['backend/**', '.github/workflows/dotnet-backend.yml']
+  pull_request:
+    paths: ['backend/**', '.github/workflows/dotnet-backend.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asset-flow-dotnet-sqlite-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-integration-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore backend/src/AssetFlow.Api/AssetFlow.Api.csproj
+      - name: Build
+        run: dotnet build backend/src/AssetFlow.Api/AssetFlow.Api.csproj --configuration Release --no-restore
+      - name: Start API and verify SQLite schema, authentication and CRUD
+        shell: bash
+        run: |
+          export ASSETFLOW_DB_PATH="$RUNNER_TEMP/asset-flow-smoke.db"
+          export ASPNETCORE_URLS="http://127.0.0.1:5080"
+          export ASPNETCORE_ENVIRONMENT="Development"
+          dotnet run --project backend/src/AssetFlow.Api/AssetFlow.Api.csproj --configuration Release --no-build > "$RUNNER_TEMP/asset-flow-api.log" 2>&1 &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:5080/health/ready >/dev/null; then
+              break
+            fi
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              cat "$RUNNER_TEMP/asset-flow-api.log"
+              exit 1
+            fi
+            sleep 1
+          done
+          python3 - "$ASSETFLOW_DB_PATH" <<'PY'
+          import json
+          import sqlite3
+          import sys
+          import urllib.error
+          import urllib.request
+
+          base = "http://127.0.0.1:5080"
+          path = sys.argv[1]
+          with sqlite3.connect(path) as db:
+              tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+              expected = {
+                  "app_users", "devices", "employees", "departments", "custody_documents",
+                  "custody_document_items", "maintenance_tickets", "asset_accessories",
+                  "device_components", "stock_items", "stock_balances", "stock_movements",
+                  "network_buildings", "network_floors", "network_rooms", "network_outlets",
+                  "network_outlet_jacks", "network_cables", "network_cable_routes",
+                  "network_cable_route_segments", "network_racks", "network_patch_panels",
+                  "network_patch_panel_ports", "pending_requests", "audit_logs", "attachments"
+              }
+              missing = expected - tables
+              assert not missing, f"missing schema tables: {sorted(missing)}"
+              migrations = {row[0] for row in db.execute("SELECT migration_id FROM schema_migrations")}
+              assert "001_asset_flow_schema_v20" in migrations, f"missing migration history: {migrations}"
+              employee_columns = {row[1] for row in db.execute("PRAGMA table_info(employees)")}
+              assert {"employee_number", "full_name", "department_id", "email"} <= employee_columns
+              cable_columns = {row[1] for row in db.execute("PRAGMA table_info(network_cables)")}
+              assert {"connection_type", "from_type", "to_type", "length_m", "length_kind"} <= cable_columns
+              print(f"Verified SQLite v20 schema: {len(tables)} tables; migration={sorted(migrations)}")
+
+          def call(method, route, payload=None, token=None):
+              data = None if payload is None else json.dumps(payload).encode()
+              headers = {"Content-Type": "application/json"}
+              if token:
+                  headers["Authorization"] = "Bearer " + token
+              req = urllib.request.Request(base + route, data=data, headers=headers, method=method)
+              with urllib.request.urlopen(req, timeout=8) as response:
+                  raw = response.read()
+                  return response.status, (json.loads(raw) if raw else None)
+
+          status, admin = call("POST", "/api/v1/auth/bootstrap", {
+              "username": "ci.admin",
+              "displayName": "CI Administrator",
+              "password": "CI-Only-Password-2026!"
+          })
+          assert status == 200 and admin["user"]["role"] == "director"
+          token = admin["accessToken"]
+          status, me = call("GET", "/api/v1/auth/me", token=token)
+          assert status == 200 and me["username"] == "ci.admin"
+          status, employee = call("POST", "/api/v1/data/employees", {
+              "employee_number": "CI-100",
+              "full_name": "CI Test Employee"
+          }, token)
+          assert status == 201 and employee["id"]
+          status, stored = call("GET", "/api/v1/data/employees/" + employee["id"], token=token)
+          assert status == 200 and stored["employee_number"] == "CI-100"
+          status, updated = call("PUT", "/api/v1/data/employees/" + employee["id"], {
+              "department": "Integration Test"
+          }, token)
+          assert status == 200 and updated["updated"]
+          status, users = call("GET", "/api/v1/users/", token=token)
+          assert status == 200 and len(users) == 1 and users[0]["role"] == "director"
+          print("Verified bootstrap/login token, authenticated reads, admin endpoint and audited employee create/update.")
+          PY
+      - name: Print API logs on failure
+        if: failure()
+        run: cat "$RUNNER_TEMP/asset-flow-api.log" || true
