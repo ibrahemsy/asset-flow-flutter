@@ -26,13 +26,8 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
 
   List<Map<String, Object?>> _buildings = [], _floors = [], _rooms = [],
       _outlets = [], _devices = [], _switchPorts = [], _cables = [],
-      _stockItems = [], _warehouses = [], _lengthSummary = [], _racks = [], _patchPanels = [], _routes = [], _panelPorts = [];
-  String? _buildingId, _floorId, _roomId, _outletId;
-  String _usage = 'lan';
-  String _connection = 'computer_to_outlet';
-  String _endpointAType = 'device', _endpointBType = 'outlet_jack';
-  String? _endpointAId, _endpointBId;
-  String _lengthKind = 'estimated';
+      _stockItems = [], _warehouses = [], _lengthSummary = [], _patchPanels = [], _routes = [], _panelPorts = [];
+  String? _buildingId, _floorId, _roomId;
   bool _loading = true, _saving = false;
   bool get _canWrite => widget.user.role == 'director' || widget.user.role == 'technician';
 
@@ -112,7 +107,6 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         _stockItems = values[5];
         _warehouses = values[6];
         _lengthSummary = values[7];
-        _racks = values[8];
         _patchPanels = values[9];
         _routes = values[10];
         _panelPorts = values[11];
