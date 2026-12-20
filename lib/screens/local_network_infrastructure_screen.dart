@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../services/local_auth_service.dart';
@@ -592,6 +593,27 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     number.dispose(); length.dispose(); cableType.dispose(); fromDevicePort.dispose(); toDevicePort.dispose();
   }
 
+  Future<void> _showRouteSegmentHistory(Map<String, Object?> segment) async {
+    final rows = await _service.cableRouteSegmentHistory(segmentId: segment['id'].toString(), actorId: widget.user.id, username: widget.user.username);
+    if (!mounted) return;
+    String value(Object? raw, String key) {
+      if (raw == null || raw.toString().isEmpty) return '—';
+      try { final decoded = jsonDecode(raw.toString()); if (decoded is Map) return decoded[key]?.toString() ?? '—'; } catch (_) {}
+      return '—';
+    }
+    await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+      title: Text('سجل المقطع ${segment['cable_number']}'),
+      content: SizedBox(width: 560, height: 420, child: rows.isEmpty
+        ? const Center(child: Text('لا توجد تغييرات مسجلة لهذا المقطع.'))
+        : ListView.separated(itemCount: rows.length, separatorBuilder: (_, __) => const Divider(),
+          itemBuilder: (ctx, index) {
+            final row = rows[index]; final action = row['action']?.toString() ?? 'تغيير';
+            return ListTile(leading: const Icon(Icons.history), title: Text(action == 'remove' ? 'إزالة المقطع' : action),
+              subtitle: Text('التاريخ: ${row['created_at'] ?? '—'}\\nالسبب: ${row['reason'] ?? '—'}\\nالطول السابق: ${value(row['old_data_json'], 'length_m')} م — الحالة السابقة: ${value(row['old_data_json'], 'status')}\\nالطول الجديد: ${value(row['new_data_json'], 'length_m')} م — الحالة الجديدة: ${value(row['new_data_json'], 'status')}\\nحركة الاسترجاع: ${row['stock_movement_number'] ?? 'لا توجد'}\\nالمنفذ: ${row['actor_username'] ?? '—'}'), isThreeLine: true);
+          })),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق'))],
+    ));
+  }
   Future<void> _manageRoute(Map<String,Object?> route) async {
     var segments = await _service.cableRouteSegments(routeId: route['id'].toString(),
       actorId: widget.user.id, username: widget.user.username);
@@ -604,14 +626,17 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
             leading: CircleAvatar(child: Text('${s['sequence_number']}')),
             title: Text('${s['cable_number']} — ${s['cable_type']}'),
             subtitle: Text('${s['from_label']} → ${s['to_label']} | ${s['length_m']} م (${s['length_kind']=='actual'?'فعلي':'تقديري'}) | ${s['status']}${s['stock_movement_number'] == null ? '' : '\\nصرف: ${s['stock_item_name']} من ${s['stock_warehouse_name']} — ${s['stock_movement_number']}'}'),
-            trailing: _canWrite && s['status'] != 'removed' ? IconButton(
-              tooltip: 'إزالة المقطع وتسجيل المسترجع', icon: const Icon(Icons.link_off),
-              onPressed: () async {
-                await _removeRouteSegment(s);
-                segments = await _service.cableRouteSegments(routeId: route['id'].toString(), actorId: widget.user.id, username: widget.user.username);
-                if (mounted) setDialog(() {});
-              },
-            ) : const Icon(Icons.check_circle_outline, color: Colors.grey),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton(tooltip: 'عرض سجل التعديلات والإزالة', icon: const Icon(Icons.history), onPressed: () => _showRouteSegmentHistory(s)),
+              if (_canWrite && s['status'] != 'removed') IconButton(
+                tooltip: 'إزالة المقطع وتسجيل المسترجع', icon: const Icon(Icons.link_off),
+                onPressed: () async {
+                  await _removeRouteSegment(s);
+                  segments = await _service.cableRouteSegments(routeId: route['id'].toString(), actorId: widget.user.id, username: widget.user.username);
+                  if (mounted) setDialog(() {});
+                },
+              ) else if (s['status'] == 'removed') const Icon(Icons.check_circle_outline, color: Colors.grey),
+            ]),
           )).toList())),
       actions: [
         if (_canWrite) FilledButton.icon(onPressed: () async {

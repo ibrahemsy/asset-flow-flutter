@@ -327,6 +327,16 @@ class LocalNetworkInfrastructureService {
     });
   }
 
+  Future<List<Map<String, Object?>>> cableRouteSegmentHistory({required String segmentId, required String actorId, required String username}) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireReader(txn, actorId: actorId, username: username);
+      final segmentRows = await txn.query('network_cable_route_segments', columns: ['id'], where: 'id = ?', whereArgs: [segmentId], limit: 1);
+      if (segmentRows.isEmpty) throw StateError('مقطع الكابل غير موجود.');
+      final rows = await txn.query('network_cable_route_segment_history', where: 'segment_id = ?', whereArgs: [segmentId], orderBy: 'created_at DESC');
+      return rows.map((row) => Map<String, Object?>.from(row)).toList();
+    });
+  }
   Future<void> removeCableRouteSegment({
     required String segmentId, required String reason,
     double recoveredLengthMeters = 0, String? recoveredStockItemId,
