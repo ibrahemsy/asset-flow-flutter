@@ -169,6 +169,18 @@ class LocalNetworkInfrastructureService {
     });
   }
 
+  Future<List<Map<String, Object?>>> allPatchPanelPorts({required String actorId, required String username}) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireReader(txn, actorId: actorId, username: username);
+      return txn.rawQuery('''SELECT pp.id, pp.port_number, pp.status, p.panel_code, p.name AS panel_name,
+        r.rack_code FROM network_patch_panel_ports pp
+        JOIN network_patch_panels p ON p.id=pp.panel_id
+        LEFT JOIN network_racks r ON r.id=p.rack_id
+        ORDER BY p.panel_code, pp.port_number''');
+    });
+  }
+
   Future<String> createCableRoute({
     required String code, required String name, String? description, String usageType = 'lan',
     required String actorId, required String username,
@@ -647,6 +659,13 @@ class LocalNetworkInfrastructureService {
       ''', [id]);
       if (rows.isEmpty) return 'منفذ سويتش غير معروف';
       return '${rows.first['switch_number']} — منفذ ${rows.first['port_number']}';
+    }
+    if (type == 'patch_panel_port') {
+      final rows = await txn.rawQuery('''SELECT p.panel_code, p.name, pp.port_number
+        FROM network_patch_panel_ports pp JOIN network_patch_panels p ON p.id=pp.panel_id
+        WHERE pp.id=? LIMIT 1''', [id]);
+      if (rows.isEmpty) return 'منفذ Patch Panel غير معروف';
+      return '${rows.first['panel_code']} — منفذ ${rows.first['port_number']}';
     }
     final rows = await txn.rawQuery('''
       SELECT b.building_code, r.room_number, o.outlet_number, j.jack_number

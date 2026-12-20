@@ -26,9 +26,9 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
 
   List<Map<String, Object?>> _buildings = [], _floors = [], _rooms = [],
       _outlets = [], _devices = [], _switchPorts = [], _cables = [],
-      _stockItems = [], _warehouses = [], _lengthSummary = [], _racks = [], _patchPanels = [], _routes = [];
+      _stockItems = [], _warehouses = [], _lengthSummary = [], _racks = [], _patchPanels = [], _routes = [], _panelPorts = [];
   String? _buildingId, _floorId, _roomId, _outletId;
-  List<Map<String, Object?>> _racks = [], _patchPanels = [], _routes = [];
+  List<Map<String, Object?>> _racks = [], _patchPanels = [], _routes = [], _panelPorts = [];
   String _usage = 'lan';
   String _connection = 'computer_to_outlet';
   String _endpointAType = 'device', _endpointBType = 'outlet_jack';
@@ -62,6 +62,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     'outlet_jack': 'واجهة مقبس الشبكة',
     'outlet_back': 'الجهة الخلفية للمقبس',
     'switch_port': 'منفذ سويتش',
+    'patch_panel_port': 'منفذ Patch Panel',
   };
 
   @override
@@ -100,6 +101,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         _service.racks(actorId: widget.user.id, username: widget.user.username),
         _service.patchPanels(actorId: widget.user.id, username: widget.user.username),
         _service.cableRoutes(actorId: widget.user.id, username: widget.user.username),
+        _service.allPatchPanelPorts(actorId: widget.user.id, username: widget.user.username),
       ]);
       if (!mounted) return;
       setState(() {
@@ -114,6 +116,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         _racks = values[8];
         _patchPanels = values[9];
         _routes = values[10];
+        _panelPorts = values[11];
         _buildingId = _buildings.any((x) => x['id'] == _buildingId)
             ? _buildingId : (_buildings.isEmpty ? null : _buildings.first['id']?.toString());
       });
@@ -336,6 +339,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         }
         return unique.entries.map((e) => {...e.value, 'id': e.key}).toList();
       case 'switch_port': return _switchPorts;
+      case 'patch_panel_port': return _panelPorts;
       default: return [];
     }
   }
@@ -344,6 +348,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     switch (type) {
       case 'device': return '${row['name']} — ${row['asset_number'] ?? ''}';
       case 'switch_port': return '${row['switch_number']} / منفذ ${row['port_number']}';
+      case 'patch_panel_port': return '${row['panel_code']} / منفذ ${row['port_number']}';
       default: return '${row['building_code']} / غرفة ${row['room_number']} / ${row['outlet_number']} / RJ45 ${row['jack_number']}';
     }
   }
@@ -498,6 +503,91 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
       ), 'تم تحديث حالة الكابل وحفظ الحركة التاريخية.');
     }
     reason.dispose();
+  }
+
+  Future<void> _addRouteSegment(String routeId, int nextSequence) async {
+    final number = TextEditingController(text: 'CAB-SEG-${DateTime.now().millisecondsSinceEpoch}');
+    final length = TextEditingController();
+    final cableType = TextEditingController(text: 'Cat6');
+    String fromType = 'outlet_back', toType = 'patch_panel_port';
+    String? fromId, toId;
+    String lengthKind = 'actual';
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) {
+        final fromRows = _endpointRows(fromType), toRows = _endpointRows(toType);
+        if (!fromRows.any((x) => x['id']?.toString() == fromId)) fromId = fromRows.isEmpty ? null : fromRows.first['id'].toString();
+        if (!toRows.any((x) => x['id']?.toString() == toId)) toId = toRows.isEmpty ? null : toRows.first['id'].toString();
+        Widget endpoint(String type, List<Map<String,Object?>> rows, String? value, ValueChanged<String?> onChanged) =>
+          DropdownButtonFormField<String>(isExpanded: true, initialValue: value,
+            decoration: InputDecoration(labelText: _endpointLabels[type]),
+            items: rows.map((row) => DropdownMenuItem(value: row['id'].toString(), child: Text(_endpointLabel(type,row), overflow: TextOverflow.ellipsis))).toList(),
+            onChanged: onChanged);
+        return AlertDialog(
+          title: Text('إضافة المقطع رقم $nextSequence'),
+          content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: number, decoration: const InputDecoration(labelText: 'رقم الكابل / المقطع')),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: DropdownButtonFormField<String>(initialValue: fromType, decoration: const InputDecoration(labelText: 'من'),
+                items: _endpointLabels.entries.map((e)=>DropdownMenuItem(value:e.key,child:Text(e.value))).toList(),
+                onChanged:(v)=>setDialog(()=>fromType=v??fromType))),
+              const SizedBox(width: 8),
+              Expanded(child: DropdownButtonFormField<String>(initialValue: toType, decoration: const InputDecoration(labelText: 'إلى'),
+                items: _endpointLabels.entries.map((e)=>DropdownMenuItem(value:e.key,child:Text(e.value))).toList(),
+                onChanged:(v)=>setDialog(()=>toType=v??toType))),
+            ]),
+            const SizedBox(height: 8),
+            endpoint(fromType,fromRows,fromId,(v)=>setDialog(()=>fromId=v)),
+            const SizedBox(height: 8),
+            endpoint(toType,toRows,toId,(v)=>setDialog(()=>toId=v)),
+            const SizedBox(height: 8),
+            TextField(controller: cableType, decoration: const InputDecoration(labelText: 'نوع الكابل')),
+            TextField(controller: length, keyboardType: const TextInputType.numberWithOptions(decimal:true), decoration: const InputDecoration(labelText: 'الطول بالمتر')),
+            DropdownButtonFormField<String>(initialValue:lengthKind, decoration: const InputDecoration(labelText:'نوع القياس'),
+              items: const [DropdownMenuItem(value:'actual',child:Text('طول فعلي مقاس')),DropdownMenuItem(value:'estimated',child:Text('طول تقديري'))],
+              onChanged:(v)=>setDialog(()=>lengthKind=v??lengthKind)),
+          ]))),
+          actions: [
+            TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+            FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حفظ المقطع')),
+          ],
+        );
+      }));
+    if (accepted == true) {
+      await _runSave(() async {
+        if (fromId == null || toId == null) throw StateError('اختر طرفي المقطع أولاً.');
+        await _service.addCableRouteSegment(routeId: routeId, sequenceNumber: nextSequence,
+          cableNumber: number.text, fromType: fromType, fromId: fromId!, toType: toType, toId: toId!,
+          cableType: cableType.text, lengthMeters: double.parse(length.text), lengthKind: lengthKind,
+          actorId: widget.user.id, username: widget.user.username);
+      }, 'تم حفظ مقطع المسار.');
+    }
+    number.dispose(); length.dispose(); cableType.dispose();
+  }
+
+  Future<void> _manageRoute(Map<String,Object?> route) async {
+    var segments = await _service.cableRouteSegments(routeId: route['id'].toString(),
+      actorId: widget.user.id, username: widget.user.username);
+    if (!mounted) return;
+    await showDialog<void>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx,setDialog) => AlertDialog(
+      title: Text('مقاطع المسار ${route['route_code']}'),
+      content: SizedBox(width: 560,height: 420,child: segments.isEmpty
+        ? const Center(child: Text('لم تتم إضافة مقاطع لهذا المسار بعد.'))
+        : ListView(children: segments.map((s)=>ListTile(
+            leading: CircleAvatar(child: Text('${s['sequence_number']}')),
+            title: Text('${s['cable_number']} — ${s['cable_type']}'),
+            subtitle: Text('${s['from_type']} → ${s['to_type']} | ${s['length_m']} م (${s['length_kind']=='actual'?'فعلي':'تقديري'}) | ${s['status']}'),
+          )).toList())),
+      actions: [
+        if (_canWrite) FilledButton.icon(onPressed: () async {
+          await _addRouteSegment(route['id'].toString(), segments.length+1);
+          segments = await _service.cableRouteSegments(routeId: route['id'].toString(),
+            actorId: widget.user.id, username: widget.user.username);
+          if (mounted) setDialog(() {});
+        }, icon: const Icon(Icons.add_link), label: const Text('إضافة مقطع')),
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق')),
+      ],
+    )));
   }
 
   Future<void> _addRoute() async {
@@ -694,6 +784,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
                       leading: const Icon(Icons.route_outlined),
                       title: Text('${route['route_code']} — ${route['name']}'),
                       subtitle: Text('المقاطع: ${route['segment_count']} | فعلي: ${route['actual_meters']} م | تقديري: ${route['estimated_meters']} م | ${_usageLabels[route['usage_type']] ?? route['usage_type']}'),
+                      trailing: TextButton(onPressed: () => _manageRoute(route), child: const Text('إدارة المقاطع')),
                     ))),
                     if (_routes.isEmpty) const ListTile(title: Text('لا توجد مسارات تمديد مسجلة.')),
                   ]),
