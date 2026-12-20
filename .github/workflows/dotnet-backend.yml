@@ -366,6 +366,17 @@ jobs:
               "deviceIds": [device_c["id"], device_d["id"]]
           }, token)
           assert status == 201 and len(transfer["items"]) == 2
+          with sqlite3.connect(path) as db:
+              state = db.execute(
+                  "SELECT status,device_id,assigned_employee_id FROM asset_accessories WHERE id=?",
+                  (custody_accessory_c["id"],)
+              ).fetchone()
+              assert state == ("attached", device_c["id"], employee2["id"]), state
+              state = db.execute(
+                  "SELECT status,device_id,assigned_employee_id FROM asset_accessories WHERE id=?",
+                  (custody_accessory_e["id"],)
+              ).fetchone()
+              assert state == ("attached", device_e["id"], employee2["id"]), state
           status, returned = call("POST", "/api/v1/custody/return", {
               "employeeFromId": employee2["id"],
               "deviceIds": [device_c["id"], device_d["id"]],
