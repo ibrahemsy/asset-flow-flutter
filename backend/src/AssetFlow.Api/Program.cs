@@ -105,6 +105,7 @@ app.MapUserEndpoints();
 app.MapDataEndpoints();
 app.MapApprovalEndpoints();
 app.MapCustodyEndpoints();
+app.MapNetworkCableEndpoints();
 
 app.Run();
 
