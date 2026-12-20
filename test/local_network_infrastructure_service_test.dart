@@ -305,6 +305,9 @@ void main() {
     expect(rows.single['actual_meters'], 18);
     expect(await infrastructure.cableRouteSegments(routeId: routeId, actorId: admin.id, username: admin.username), hasLength(1));
     expect((await db.query('network_patch_panels')).single['rack_id'], rackId);
+    final lengthSummary = await infrastructure.cableLengthSummary(actorId: admin.id, username: admin.username);
+    expect(lengthSummary, hasLength(1));
+    expect(lengthSummary.single['total_meters'], 18);
   });
 
   test('rejects nonexistent patch panel endpoints and duplicate physical port usage', () async {
