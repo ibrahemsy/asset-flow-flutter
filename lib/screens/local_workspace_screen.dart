@@ -201,6 +201,101 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     _ => {},
   };
 
+  String _attachmentMimeType(String fileName) {
+    final extension = fileName.toLowerCase().split('.').last;
+    return switch (extension) {
+      'pdf' => 'application/pdf',
+      'png' => 'image/png',
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'webp' => 'image/webp',
+      'gif' => 'image/gif',
+      'txt' => 'text/plain',
+      'csv' => 'text/csv',
+      'doc' => 'application/msword',
+      'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'xls' => 'application/vnd.ms-excel',
+      'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      _ => 'application/octet-stream',
+    };
+  }
+
+  Future<void> _uploadDeviceAttachments(
+    List<LocalAttachment> attachments,
+    String deviceId,
+  ) async {
+    final api = _centralApi;
+    if (api == null || attachments.isEmpty) return;
+    final failures = <String>[];
+    var uploaded = 0;
+    for (final attachment in attachments) {
+      try {
+        final bytes = await _attachments.readBytes(
+          attachment,
+          actorId: widget.user.id,
+          actorUsername: widget.user.username,
+        );
+        await api.uploadAttachment(
+          id: attachment.id,
+          entityType: 'device',
+          entityId: deviceId,
+          fileName: attachment.originalName,
+          mimeType: _attachmentMimeType(attachment.originalName),
+          bytes: bytes,
+        );
+        uploaded++;
+      } catch (error) {
+        failures.add('\${attachment.originalName}: $error');
+      }
+    }
+    if (failures.isNotEmpty) {
+      _msg('حُفظت المرفقات محلياً؛ رُفع $uploaded منها، وتعذر رفع \${failures.length}: \${failures.take(2).join(' | ')}');
+    } else {
+      _msg('تم حفظ \${attachments.length} مرفق ورفعه إلى الخادم المركزي.');
+    }
+  }
+
+  Future<List<LocalAttachment>> _loadDeviceAttachments(String deviceId) async {
+    final local = await _attachments.list(
+      entityType: 'device',
+      entityId: deviceId,
+      actorId: widget.user.id,
+      actorUsername: widget.user.username,
+    );
+    final api = _centralApi;
+    if (api == null) return local;
+    final known = local.map((item) => item.id).toSet();
+    try {
+      final remote = await api.listAttachments(entityType: 'device', entityId: deviceId);
+      for (final row in remote) {
+        final id = row['id']?.toString() ?? '';
+        if (id.isEmpty || known.contains(id)) continue;
+        final sha = row['sha256']?.toString() ?? '';
+        if (sha.isEmpty) continue;
+        final bytes = await api.downloadAttachmentBytes(id);
+        await _attachments.importBytes(
+          id: id,
+          entityType: 'device',
+          entityId: deviceId,
+          originalName: row['originalName']?.toString() ?? 'attachment',
+          mimeType: row['mimeType']?.toString() ?? 'application/octet-stream',
+          bytes: bytes,
+          expectedSha256: sha,
+          actorId: widget.user.id,
+          actorUsername: widget.user.username,
+        );
+        known.add(id);
+      }
+    } catch (error) {
+      _msg('تعذر جلب بعض المرفقات المركزية؛ بقيت الملفات المحلية متاحة: $error');
+    }
+    return _attachments.list(
+      entityType: 'device',
+      entityId: deviceId,
+      actorId: widget.user.id,
+      actorUsername: widget.user.username,
+    );
+  }
+
   Future<void> _reload() async {
     setState(() { _loading = true; _error = null; });
     try {
@@ -2148,7 +2243,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           if(v=='edit'&&_canWrite){if(table=='devices')_editDevice(r);else _editGeneric(table,_fieldsFor(table),r);}
           if(v=='delete'&&_canWrite){if(table=='devices')_deleteDevice(r);else _deleteGeneric(table,r);}
           if(v=='attach'&&table=='devices'&&_canWrite){
-            try{final added=await _attachments.addFiles(entityType:'device',entityId:r['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);_msg('تمت إضافة ${added.length} مرفق.');}
+            try{final added=await _attachments.addFiles(entityType:'device',entityId:r['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);if(_centralApi!=null){await _uploadDeviceAttachments(added,r['id'].toString());}else{_msg('تم حفظ \${added.length} مرفق محلياً.');}}
             catch(e){_msg('تعذرت إضافة المرفق: $e');}
           }
           if((v=='approve'||v=='reject')&&table=='pending_requests'){
@@ -2180,7 +2275,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           }
           if(v=='view_attach'&&table=='devices'){
             try{
-              final items=await _attachments.list(entityType:'device',entityId:r['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);
+              final items=await _loadDeviceAttachments(r['id'].toString());
               if(!mounted)return;
               showDialog(context:context,builder:(ctx)=>AlertDialog(
                 title:Text('مرفقات الأصل — ${r['name']??r['asset_number']??''}'),
@@ -2195,7 +2290,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                       icon:const Icon(Icons.delete_outline),
                       onPressed:()async{
                         try{
-                          await _attachments.delete(a.id,actorId:widget.user.id,actorUsername:widget.user.username);
+                          if(_centralApi!=null){try{await _centralApi!.deleteAttachment(a.id);}on AssetFlowApiException catch(error){if(error.statusCode!=404)rethrow;}}await _attachments.delete(a.id,actorId:widget.user.id,actorUsername:widget.user.username);
                           if(ctx.mounted)Navigator.pop(ctx);
                           _msg('تم حذف المرفق.');
                         }catch(error){_msg('تعذر حذف المرفق: $error');}
