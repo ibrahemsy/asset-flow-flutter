@@ -31,8 +31,8 @@ jobs:
           cache: true
       - name: Resolve packages
         run: flutter pub get
-      - name: Prepare SQLite WebAssembly assets
-        run: dart run sqflite_common_ffi_web:setup
+      - name: Prepare encrypted SQLite WebAssembly assets
+        run: dart run sqflite_common_ffi_web:setup --sqlite3mc
       - name: Static analysis
         run: flutter analyze --no-fatal-infos
       - name: Flutter Web-compatible tests (without native encrypted SQLite)
@@ -47,6 +47,8 @@ jobs:
             test/safe_csv_test.dart \
             test/welcome_screen_test.dart \
             test/widget_test.dart
+      - name: Run encrypted IndexedDB browser acceptance test
+        run: flutter test --platform chrome --reporter expanded test/local_database_web_encryption_test.dart
       - name: Build Web release
         run: flutter build web --release --dart-define=ASSETFLOW_API_BASE_URL=${{ vars.ASSETFLOW_API_BASE_URL }}
       - uses: actions/upload-artifact@v4
