@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart';
 import 'package:sqflite_common_ffi/sqflite_common_ffi.dart';
 
 import 'local_backup_crypto.dart';
@@ -42,10 +41,12 @@ class LocalBackupService {
       });
     }
 
+    final versionRows = await db.rawQuery('PRAGMA user_version');
+    final schemaVersion = versionRows.isEmpty ? 0 : versionRows.first.values.first;
     final payload = utf8.encode(jsonEncode({
       'format': _format,
       'createdAt': DateTime.now().toUtc().toIso8601String(),
-      'databaseSchemaVersion': _database.schemaVersion,
+      'databaseSchemaVersion': schemaVersion,
       'tables': exported,
     }));
     if (payload.length > _maximumExpandedBytes) {
@@ -216,7 +217,7 @@ class LocalBackupService {
 
   Object? _decodeValue(Object? value) {
     if (value is Map && value['__asset_flow_blob__'] is String) {
-      return Uint8List.fromList(base64Decode(value['__asset_flow_blob'] as String));
+      return Uint8List.fromList(base64Decode(value['__asset_flow_blob__'] as String));
     }
     if (value is List) return value.map(_decodeValue).toList(growable: false);
     return value;
