@@ -112,8 +112,12 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
     try {
       if (widget.centralApi != null) {
         final sync = await AssetFlowSyncService().synchronize(widget.centralApi!);
-        if (sync.hasFailures && mounted) {
-          _message('تم تحميل الصيانة محلياً، مع تعذر مزامنة بعض السجلات: ${sync.failures.take(3).join(' | ')}');
+        if (sync.hasAlerts && mounted) {
+          final details = [
+            ...sync.warnings.take(2),
+            ...sync.failures.take(2),
+          ].join(' | ');
+          _message('تم تحميل الصيانة محلياً، مع تنبيهات مزامنة: $details');
         }
       }
       final values = await Future.wait([
