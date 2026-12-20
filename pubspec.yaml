@@ -17,8 +17,9 @@ dependencies:
   cryptography: ^2.7.0
   archive: ^3.6.1
 
-  # Local Windows SQLite and filesystem
+  # Encrypted local SQLite for native platforms and filesystem
   sqflite_common_ffi: ^2.4.0
+  sqflite_ffi: ^1.0.0
   sqlite3: 3.9.3
   flutter_secure_storage: ^10.3.4
   sqflite: ^2.4.6
