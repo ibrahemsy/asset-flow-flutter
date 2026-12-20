@@ -22,6 +22,13 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
     _reload();
   }
 
+  Map<String, dynamic>? _centralUserFor(String username) {
+    for (final row in _centralUsers) {
+      if (row['username']?.toString().toLowerCase() == username.toLowerCase()) return row;
+    }
+    return null;
+  }
+
   void _message(String value) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   }
@@ -246,7 +253,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
         );
         var message = 'تم تغيير كلمة المرور المحلية.';
         if (widget.centralApi != null) {
-          final remote = _centralUsers.where((row) => row['username']?.toString().toLowerCase() == user.username.toLowerCase()).firstOrNull;
+          final remote = _centralUserFor(user.username);
           if (remote != null) {
             try {
               await widget.centralApi!.resetUserPassword(remote['id'].toString(), password.text);
