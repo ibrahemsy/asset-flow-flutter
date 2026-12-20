@@ -36,11 +36,11 @@ public static class DataEndpoints
             ["network-patch-panels"] = new("network_patch_panels"),
             ["network-patch-panel-ports"] = new("network_patch_panel_ports"),
             ["network-cable-routes"] = new("network_cable_routes"),
-            ["network-cable-route-segments"] = new("network_cable_route_segments"),
+            ["network-cable-route-segments"] = new("network_cable_route_segments", false),
             ["network-cable-route-segment-history"] = new("network_cable_route_segment_history", false),
             ["custody-documents"] = new("custody_documents", false),
             ["custody-document-items"] = new("custody_document_items", false),
-            ["device-components"] = new("device_components"),
+            ["device-components"] = new("device_components", false),
             ["device-component-movements"] = new("device_component_movements", false),
             ["asset-accessories"] = new("asset_accessories"),
             ["accessory-movements"] = new("accessory_movements", false),
@@ -50,7 +50,7 @@ public static class DataEndpoints
             ["stock-balances"] = new("stock_balances", false),
             ["stock-movements"] = new("stock_movements", false),
             ["stock-item-compatibility"] = new("stock_item_compatibility"),
-            ["stock-item-serials"] = new("stock_item_serials"),
+            ["stock-item-serials"] = new("stock_item_serials", false),
             ["attachments"] = new("attachments", false),
             ["pending-requests"] = new("pending_requests", false)
         };
@@ -196,6 +196,9 @@ public static class DataEndpoints
                 if (invalid.Length > 0)
                     return Results.BadRequest(new { message = "Unknown fields.", fields = invalid });
 
+                var businessError = await ValidateCreateRulesAsync(connection, definition.Table, values, cancellationToken);
+                if (businessError is not null) return Results.ValidationProblem(businessError);
+
                 var id = values.TryGetValue("id", out var suppliedId) && suppliedId is string idText &&
                          !string.IsNullOrWhiteSpace(idText)
                     ? idText : Guid.NewGuid().ToString("D");
@@ -263,6 +266,9 @@ public static class DataEndpoints
                     return Results.BadRequest(new { message = "Unknown fields.", fields = invalid });
                 if (values.Count == 0) return Results.BadRequest(new { message = "At least one field is required." });
 
+                var businessError = await ValidateUpdateRulesAsync(connection, definition.Table, id, values, cancellationToken);
+                if (businessError is not null) return Results.ValidationProblem(businessError);
+
                 await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
                 try
                 {
@@ -298,6 +304,142 @@ public static class DataEndpoints
                 if (openedHere) await connection.CloseAsync();
             }
         }
+    }
+
+    private static async Task<Dictionary<string, string[]>?> ValidateCreateRulesAsync(
+        DbConnection connection, string table, IDictionary<string, object?> values,
+        CancellationToken cancellationToken)
+    {
+        var errors = new Dictionary<string, string[]>();
+        string? Text(string key) => values.TryGetValue(key, out var value) ? value?.ToString() : null;
+        if (table == "devices")
+        {
+            if (!string.IsNullOrWhiteSpace(Text("assigned_employee")) ||
+                !string.IsNullOrWhiteSpace(Text("assigned_employee_id")))
+                errors["assigned_employee"] = ["تسليم الأصل يجب أن يتم عبر محضر عهدة معتمد."];
+            var status = Text("status");
+            if (!string.IsNullOrWhiteSpace(status) && status is not ("متاح" or "available"))
+                errors["status"] = ["يجب إنشاء الأصل بحالة متاح. استخدم عملية العهدة أو الصيانة لتغيير الحالة."];
+        }
+        if (table == "employees")
+        {
+            var departmentId = Text("department_id");
+            var departmentName = Text("department")?.Trim();
+            if (!string.IsNullOrWhiteSpace(departmentName) && string.IsNullOrWhiteSpace(departmentId))
+                errors["department_id"] = ["اختر القسم من الأقسام المعتمدة."];
+            if (!string.IsNullOrWhiteSpace(departmentId))
+            {
+                await using var department = connection.CreateCommand();
+                department.CommandText = "SELECT name FROM departments WHERE id=$id AND is_active=1 LIMIT 1;";
+                Add(department, "$id", departmentId);
+                var actualName = await department.ExecuteScalarAsync(cancellationToken) as string;
+                if (actualName is null)
+                    errors["department_id"] = ["القسم المحدد غير موجود أو غير نشط."];
+                else if (!string.Equals(actualName.Trim(), departmentName?.Trim(), StringComparison.OrdinalIgnoreCase))
+                    errors["department"] = ["اسم القسم لا يطابق القسم المحدد."];
+            }
+        }
+        if (table == "network_switches")
+        {
+            var count = ParseInteger(values.TryGetValue("ports_count", out var raw) ? raw : null);
+            if (count is null or < 1 or > 4096)
+                errors["ports_count"] = ["عدد منافذ السويتش يجب أن يكون بين 1 و4096."];
+        }
+        if (table == "network_switch_ports")
+        {
+            var switchId = Text("switch_id");
+            var portNumber = ParseInteger(values.TryGetValue("port_number", out var rawPort) ? rawPort : null);
+            if (string.IsNullOrWhiteSpace(switchId) || portNumber is null or < 1)
+                errors["port_number"] = ["يجب تحديد السويتش ورقم منفذ صحيح."];
+            else
+            {
+                await using var switchQuery = connection.CreateCommand();
+                switchQuery.CommandText = "SELECT ports_count FROM network_switches WHERE id=$id LIMIT 1;";
+                Add(switchQuery, "$id", switchId);
+                var portCount = await switchQuery.ExecuteScalarAsync(cancellationToken);
+                if (portCount is null)
+                    errors["switch_id"] = ["السويتش المحدد غير موجود."];
+                else if (portNumber > Convert.ToInt32(portCount))
+                    errors["port_number"] = ["رقم المنفذ يتجاوز عدد منافذ السويتش."];
+            }
+        }
+        if (table == "asset_accessories")
+        {
+            if (!string.IsNullOrWhiteSpace(Text("device_id")) ||
+                !string.IsNullOrWhiteSpace(Text("assigned_employee")))
+                errors["device_id"] = ["إرفاق الملحق أو إسناده لموظف يجب أن يتم عبر عملية حركة ملحقات معتمدة."];
+            var status = Text("status");
+            if (!string.IsNullOrWhiteSpace(status) && status != "available")
+                errors["status"] = ["يجب إنشاء الملحق بحالة available أولاً."];
+        }
+        return errors.Count == 0 ? null : errors;
+    }
+
+    private static async Task<Dictionary<string, string[]>?> ValidateUpdateRulesAsync(
+        DbConnection connection, string table, string id, IDictionary<string, object?> values,
+        CancellationToken cancellationToken)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (table == "devices" &&
+            values.Keys.Any(key => key is "assigned_employee" or "assigned_employee_id" or "status"))
+            errors["status"] = ["لا يمكن تغيير المستلم أو حالة الحيازة من تعديل بيانات الأصل؛ استخدم عمليات العهدة والصيانة المخصصة."];
+
+        if (table == "employees" && values.Keys.Any(key => key is "department" or "department_id"))
+            errors["department_id"] = ["تغيير القسم يجب أن يتم عبر عملية نقل القسم حتى يُحفظ سجل التنقلات."];
+
+        if (table == "asset_accessories" &&
+            values.Keys.Any(key => key is "device_id" or "assigned_employee" or "assigned_employee_id" or "status" or "warehouse_id"))
+            errors["status"] = ["تغيير حالة الملحق أو موقعه أو الموظف المرتبط به يجب أن يتم عبر حركة ملحقات مخصصة."];
+
+        if (table == "network_switches" && values.TryGetValue("ports_count", out var rawCount))
+        {
+            var count = ParseInteger(rawCount);
+            if (count is null or < 1 or > 4096)
+                errors["ports_count"] = ["عدد منافذ السويتش يجب أن يكون بين 1 و4096."];
+            else
+            {
+                await using var highest = connection.CreateCommand();
+                highest.CommandText = "SELECT MAX(port_number) FROM network_switch_ports WHERE switch_id=$id;";
+                Add(highest, "$id", id);
+                var used = await highest.ExecuteScalarAsync(cancellationToken);
+                if (used is not null and not DBNull && Convert.ToInt32(used) > count)
+                    errors["ports_count"] = ["لا يمكن تقليل عدد المنافذ إلى أقل من أعلى منفذ مسجل."];
+            }
+        }
+
+        if (table == "network_switch_ports" && values.TryGetValue("port_number", out var rawPort))
+        {
+            var portNumber = ParseInteger(rawPort);
+            var switchId = values.TryGetValue("switch_id", out var rawSwitch) ? rawSwitch?.ToString() : null;
+            if (portNumber is null or < 1)
+                errors["port_number"] = ["رقم المنفذ يجب أن يكون موجباً."];
+            else
+            {
+                string? currentSwitch = switchId;
+                if (currentSwitch is null)
+                {
+                    await using var existing = connection.CreateCommand();
+                    existing.CommandText = "SELECT switch_id FROM network_switch_ports WHERE id=$id;";
+                    Add(existing, "$id", id);
+                    currentSwitch = await existing.ExecuteScalarAsync(cancellationToken) as string;
+                }
+                await using var switchQuery = connection.CreateCommand();
+                switchQuery.CommandText = "SELECT ports_count FROM network_switches WHERE id=$id;";
+                Add(switchQuery, "$id", currentSwitch);
+                var maximum = await switchQuery.ExecuteScalarAsync(cancellationToken);
+                if (maximum is null || portNumber > Convert.ToInt32(maximum))
+                    errors["port_number"] = ["رقم المنفذ يتجاوز عدد منافذ السويتش المحدد."];
+            }
+        }
+
+        return errors.Count == 0 ? null : errors;
+    }
+
+    private static int? ParseInteger(object? value)
+    {
+        if (value is null) return null;
+        if (value is int integer) return integer;
+        return int.TryParse(value.ToString(), out var parsed) ? parsed : null;
     }
 
     private static bool TryResolve(string resource, out Resource resourceDefinition) =>
