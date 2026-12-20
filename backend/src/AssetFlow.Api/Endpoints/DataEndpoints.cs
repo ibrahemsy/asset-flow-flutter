@@ -61,12 +61,62 @@ public static class DataEndpoints
             }).OrderBy(item => item.name)))
             .RequireAuthorization();
 
+        endpoints.MapGet("/api/v1/meta/resources/{resource}/schema", SchemaAsync)
+            .RequireAuthorization();
+
         var group = endpoints.MapGroup("/api/v1/data").RequireAuthorization();
         group.MapGet("/{resource}", ListAsync);
         group.MapGet("/{resource}/{id}", GetAsync);
         group.MapPost("/{resource}", CreateAsync);
         group.MapPut("/{resource}/{id}", UpdateAsync);
         return endpoints;
+    }
+
+    private static async Task<IResult> SchemaAsync(
+        string resource, AssetFlowDbContext db, CancellationToken cancellationToken)
+    {
+        if (!TryResolve(resource, out var definition)) return Results.NotFound();
+        var connection = db.Database.GetDbConnection();
+        var openedHere = connection.State != System.Data.ConnectionState.Open;
+        if (openedHere) await connection.OpenAsync(cancellationToken);
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"PRAGMA table_info(\"{definition.Table}\");";
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            var columns = new List<object>();
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var name = reader.GetString(1);
+                if (name is "id" or "created_at" or "updated_at" or "data_json" or "details_json")
+                {
+                    columns.Add(new
+                    {
+                        name,
+                        type = reader.GetString(2),
+                        required = reader.GetInt64(3) == 1,
+                        primaryKey = reader.GetInt64(5) == 1,
+                        defaultValue = reader.IsDBNull(4) ? null : reader.GetString(4),
+                        system = true
+                    });
+                    continue;
+                }
+                columns.Add(new
+                {
+                    name,
+                    type = reader.GetString(2),
+                    required = reader.GetInt64(3) == 1,
+                    primaryKey = reader.GetInt64(5) == 1,
+                    defaultValue = reader.IsDBNull(4) ? null : reader.GetString(4),
+                    system = false
+                });
+            }
+            return Results.Ok(new { resource, writable = definition.Writable, columns });
+        }
+        finally
+        {
+            if (openedHere) await connection.CloseAsync();
+        }
     }
 
     private static async Task<IResult> ListAsync(
