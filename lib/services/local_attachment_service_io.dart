@@ -488,11 +488,12 @@ class LocalAttachmentService {
       await txn.delete('attachments', where: 'id = ?', whereArgs: [id]);
       absolute = resolved;
     });
-    if (absolute == null) return;
-    final file = File(absolute);
+    final deletedPath = absolute;
+    if (deletedPath == null) return;
+    final file = File(deletedPath);
     if (await file.exists()) await file.delete();
     for (final suffix in ['.encrypted-staging', '.plaintext-recovery']) {
-      final sidecar = File('$absolute$suffix');
+      final sidecar = File('$deletedPath$suffix');
       if (await sidecar.exists()) await sidecar.delete();
     }
   }
