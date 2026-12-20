@@ -26,8 +26,9 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
 
   List<Map<String, Object?>> _buildings = [], _floors = [], _rooms = [],
       _outlets = [], _devices = [], _switchPorts = [], _cables = [],
-      _stockItems = [], _warehouses = [], _lengthSummary = [];
+      _stockItems = [], _warehouses = [], _lengthSummary = [], _racks = [], _patchPanels = [];
   String? _buildingId, _floorId, _roomId, _outletId;
+  List<Map<String, Object?>> _racks = [], _patchPanels = [];
   String _usage = 'lan';
   String _connection = 'computer_to_outlet';
   String _endpointAType = 'device', _endpointBType = 'outlet_jack';
@@ -96,6 +97,8 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         _service.stockItems(actorId: widget.user.id, username: widget.user.username),
         _service.warehouses(actorId: widget.user.id, username: widget.user.username),
         _service.cableLengthSummary(actorId: widget.user.id, username: widget.user.username),
+        _service.racks(actorId: widget.user.id, username: widget.user.username),
+        _service.patchPanels(actorId: widget.user.id, username: widget.user.username),
       ]);
       if (!mounted) return;
       setState(() {
@@ -107,6 +110,8 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         _stockItems = values[5];
         _warehouses = values[6];
         _lengthSummary = values[7];
+        _racks = values[8];
+        _patchPanels = values[9];
         _buildingId = _buildings.any((x) => x['id'] == _buildingId)
             ? _buildingId : (_buildings.isEmpty ? null : _buildings.first['id']?.toString());
       });
@@ -493,6 +498,39 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     reason.dispose();
   }
 
+  Future<void> _addRackAndPanel() async {
+    final rackCode = TextEditingController(), rackName = TextEditingController();
+    final panelCode = TextEditingController(), panelName = TextEditingController();
+    final units = TextEditingController(text: '42'), ports = TextEditingController(text: '24');
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('إضافة Rack وPatch Panel'),
+      content: SizedBox(width: 440, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: rackCode, decoration: const InputDecoration(labelText: 'رمز الراك')),
+        TextField(controller: rackName, decoration: const InputDecoration(labelText: 'اسم الراك / موقعه')),
+        TextField(controller: units, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سعة الراك بوحدات U')),
+        const Divider(height: 24),
+        TextField(controller: panelCode, decoration: const InputDecoration(labelText: 'رمز Patch Panel')),
+        TextField(controller: panelName, decoration: const InputDecoration(labelText: 'اسم لوحة التوزيع')),
+        TextField(controller: ports, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'عدد المنافذ')),
+      ]))),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+      ],
+    ));
+    if (accepted == true) {
+      await _runSave(() async {
+        final rackId = await _service.createRack(code: rackCode.text, name: rackName.text,
+          buildingId: _buildingId, roomId: _roomId, rackUnits: int.parse(units.text),
+          actorId: widget.user.id, username: widget.user.username);
+        await _service.createPatchPanel(code: panelCode.text, name: panelName.text,
+          rackId: rackId, portsCount: int.parse(ports.text),
+          actorId: widget.user.id, username: widget.user.username);
+      }, 'تم إنشاء الراك ولوحة التوزيع ومنافذها.');
+    }
+    for (final c in [rackCode,rackName,panelCode,panelName,units,ports]) { c.dispose(); }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
@@ -516,6 +554,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
           OutlinedButton.icon(onPressed: _saving ? null : _addOutlet, icon: const Icon(Icons.settings_ethernet), label: const Text('نقطة شبكة')),
           OutlinedButton.icon(onPressed: _saving ? null : _addJack, icon: const Icon(Icons.cable), label: const Text('منفذ RJ45')),
           FilledButton.icon(onPressed: _saving ? null : _addCable, icon: const Icon(Icons.add_link), label: const Text('تسجيل كابل')),
+          OutlinedButton.icon(onPressed: _saving ? null : _addRackAndPanel, icon: const Icon(Icons.dns_outlined), label: const Text('Rack وPatch Panel')),
         ]),
         const SizedBox(height: 12),
         if (_buildings.isNotEmpty) Wrap(spacing: 10, runSpacing: 8, children: [
@@ -540,12 +579,13 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         ]),
         const SizedBox(height: 12),
         Expanded(child: DefaultTabController(
-          length: 3,
+          length: 4,
           child: Column(children: [
             const TabBar(tabs: [
               Tab(text: 'نقاط الشبكة والمخارج'),
               Tab(text: 'مسارات الكابلات'),
               Tab(text: 'تقرير أطوال الكابلات'),
+              Tab(text: 'Racks وPatch Panels'),
             ]),
             Expanded(child: TabBarView(children: [
               _outlets.isEmpty ? const Center(child: Text('لا توجد نقاط شبكة مسجلة.')) : ListView(
@@ -594,6 +634,29 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
                       trailing: Text('${(row['total_meters'] as num).toStringAsFixed(1)} م'),
                     ))).toList(),
                   ),
+              ),
+              _patchPanels.isEmpty
+                ? const Center(child: Text('لا توجد لوحات Patch Panel مسجلة بعد.'))
+                : ListView(children: _patchPanels.map((panel) => Card(child: ListTile(
+                    leading: const Icon(Icons.dns_outlined),
+                    title: Text('${panel['panel_code']} — ${panel['name']}'),
+                    subtitle: Text('الراك: ${panel['rack_code'] ?? 'غير محدد'} | المنافذ: ${panel['ports_count']} | الموضع U: ${panel['rack_unit'] ?? 'غير محدد'}'),
+                    trailing: TextButton(
+                      onPressed: () async {
+                        final ports = await _service.patchPanelPorts(panelId: panel['id'].toString(),
+                          actorId: widget.user.id, username: widget.user.username);
+                        if (!mounted) return;
+                        showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+                          title: Text('منافذ ${panel['panel_code']}'),
+                          content: SizedBox(width: 320, height: 360, child: ListView(children: ports.map((p) =>
+                            ListTile(dense: true, title: Text('Port ${p['port_number']}'),
+                              subtitle: Text(p['status'].toString()))).toList())),
+                          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق'))],
+                        ));
+                      },
+                      child: const Text('عرض المنافذ'),
+                    ),
+                  ))).toList()),
             ])),
           ]),
         )),

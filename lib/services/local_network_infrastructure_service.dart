@@ -141,6 +141,16 @@ class LocalNetworkInfrastructureService {
     return id;
   }
 
+  Future<List<Map<String, Object?>>> racks({required String actorId, required String username}) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireReader(txn, actorId: actorId, username: username);
+      return txn.rawQuery('''SELECT r.*, b.name AS building_name, rm.room_number FROM network_racks r
+        LEFT JOIN network_buildings b ON b.id=r.building_id LEFT JOIN network_rooms rm ON rm.id=r.room_id
+        ORDER BY r.rack_code COLLATE NOCASE''');
+    });
+  }
+
   Future<List<Map<String, Object?>>> patchPanels({required String actorId, required String username}) async {
     final db = await _database.database;
     return db.transaction((txn) async {
