@@ -8,7 +8,6 @@ import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:asset_flow_flutter/services/local_database.dart';
-import 'package:asset_flow_flutter/services/local_auth_service.dart';
 import 'package:asset_flow_flutter/services/local_attachment_crypto.dart';
 import 'package:asset_flow_flutter/services/local_attachment_service.dart';
 
@@ -61,12 +60,27 @@ void main() {
     // Exercise the real local attachment vault on both Android and iOS,
     // not only the SQLite engine: files must be encrypted with a derived
     // per-file key and remain readable only through the authenticated service.
-    final administrator = await LocalAuthService(database: localDatabase)
-        .createFirstAdministrator(
-      username: 'native.encryption.smoke',
-      displayName: 'Native Encryption Smoke Test',
-      password: 'StrongNativeRuntimePassword-2026!',
-    );
+    const administratorId = '3d12d7c0-4d5b-4f8e-8cf6-79cb1ff1d018';
+    const administratorUsername = 'native.encryption.smoke';
+    final authNow = DateTime.now().toUtc().toIso8601String();
+    // Attachment encryption is under test here. Seed a valid active operator
+    // row directly so this mobile smoke test does not also spend time running
+    // the production 600k-iteration password derivation twice.
+    await db.insert('app_users', {
+      'id': administratorId,
+      'username': administratorUsername,
+      'display_name': 'Native Encryption Smoke Test',
+      'password_hash': base64Encode(List<int>.filled(32, 0)),
+      'password_salt': base64Encode(List<int>.filled(16, 1)),
+      'password_iterations': 600000,
+      'role': 'director',
+      'is_active': 1,
+      'must_change_password': 1,
+      'failed_login_attempts': 0,
+      'locked_until': null,
+      'created_at': authNow,
+      'updated_at': authNow,
+    });
     final attachmentService = LocalAttachmentService(
       database: localDatabase,
       supportDirectoryProvider: () async => supportDirectory,
@@ -83,8 +97,8 @@ void main() {
       mimeType: 'text/plain',
       bytes: clearAttachment,
       expectedSha256: sha256.convert(clearAttachment).toString(),
-      actorId: administrator.id,
-      actorUsername: administrator.username,
+      actorId: administratorId,
+      actorUsername: administratorUsername,
     );
     final storedAttachment = await File(attachment.path).readAsBytes();
     expect(LocalAttachmentCrypto.isEncrypted(storedAttachment), isTrue);
