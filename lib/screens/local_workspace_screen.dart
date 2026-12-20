@@ -1325,8 +1325,27 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           employeeId:employee['id'].toString(),destinationDepartmentId:destination!,
           actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text.trim(),
         );
+        var centralMessage = '';
+        if (_centralApi != null) {
+          try {
+            await _centralApi!.transferEmployeeDepartment(
+              employeeId: employee['id'].toString(),
+              departmentId: destination!,
+              reason: reason.text.trim(),
+            );
+            final sync = await AssetFlowSyncService().synchronize(
+              _centralApi!,
+              onlyResources: {'departments', 'employees', 'employee-department-movements'},
+            );
+            centralMessage = sync.hasFailures
+                ? ' لكن تعذرت مزامنة بعض البيانات: ${sync.failures.take(2).join(' | ')}'
+                : ' وتم تسجيل الحركة على الخادم المركزي.';
+          } catch (error) {
+            centralMessage = ' حُفظ النقل محلياً، لكن لم يكتمل على الخادم المركزي: $error';
+          }
+        }
         await _reload();
-        _msg('تم نقل الموظف وتسجيل الحركة في تاريخه.');
+        _msg('تم نقل الموظف وتسجيل الحركة في تاريخه.$centralMessage');
       }catch(e){_msg('تعذر نقل الموظف: $e');}
     }
     reason.dispose();
@@ -1351,14 +1370,29 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     ));
     if(accepted==true){
       try{
+        final departmentId = _uuid.v4();
         await _departments.createDepartment(
-          id: _uuid.v4(),
+          id: departmentId,
           code: code.text.trim(),
           name: name.text.trim(),
           actorId: widget.user.id,
           actorUsername: widget.user.username,
         );
-        _msg('تم إنشاء القسم.');
+        var message = 'تم إنشاء القسم محلياً.';
+        if (_centralApi != null) {
+          try {
+            await _centralApi!.create('departments', {
+              'id': departmentId,
+              'code': code.text.trim(),
+              'name': name.text.trim(),
+              'is_active': 1,
+            });
+            message = 'تم إنشاء القسم محلياً وعلى الخادم المركزي.';
+          } catch (error) {
+            message = 'تم إنشاء القسم محلياً، وتعذرت إضافته مركزياً: $error';
+          }
+        }
+        _msg(message);
       }catch(e){_msg('تعذر إنشاء القسم: $e');}
     }
     code.dispose();name.dispose();
