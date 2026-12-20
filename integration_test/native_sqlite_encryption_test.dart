@@ -108,8 +108,8 @@ void main() {
     );
     final restoredAttachment = await attachmentService.readBytes(
       attachment,
-      actorId: administrator.id,
-      actorUsername: administrator.username,
+      actorId: administratorId,
+      actorUsername: administratorUsername,
     );
     expect(restoredAttachment, clearAttachment);
   });
