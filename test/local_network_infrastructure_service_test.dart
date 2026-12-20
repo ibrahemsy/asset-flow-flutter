@@ -319,6 +319,37 @@ void main() {
       throwsA(isA<StateError>()));
   });
 
+  test('treats patch panel front and rear as separate sides but prevents reusing a device port', () async {
+    final rackId = await infrastructure.createRack(code: 'RACK-SIDES', name: 'Side test rack',
+      actorId: admin.id, username: admin.username);
+    final panelId = await infrastructure.createPatchPanel(code: 'PP-SIDES', name: 'Side test panel',
+      rackId: rackId, portsCount: 2, actorId: admin.id, username: admin.username);
+    final ports = await infrastructure.patchPanelPorts(panelId: panelId, actorId: admin.id, username: admin.username);
+    final routeId = await infrastructure.createCableRoute(code: 'ROUTE-SIDES', name: 'Front and rear test',
+      actorId: admin.id, username: admin.username);
+    final deviceId = (await infrastructure.devices(actorId: admin.id, username: admin.username)).first['id'].toString();
+    await infrastructure.addCableRouteSegment(routeId: routeId, sequenceNumber: 1,
+      cableNumber: 'SEG-SIDE-01', fromType: 'device', fromId: deviceId, fromPort: 'NIC1',
+      toType: 'patch_panel_port', toId: ports[0]['id'].toString(), toPort: 'rear',
+      cableType: 'Cat6', lengthMeters: 20, lengthKind: 'actual',
+      actorId: admin.id, username: admin.username);
+    await infrastructure.addCableRouteSegment(routeId: routeId, sequenceNumber: 2,
+      cableNumber: 'SEG-SIDE-02', fromType: 'patch_panel_port', fromId: ports[0]['id'].toString(), fromPort: 'front',
+      toType: 'device', toId: deviceId, toPort: 'NIC2',
+      cableType: 'Cat6 patch cord', lengthMeters: 2, lengthKind: 'actual',
+      actorId: admin.id, username: admin.username);
+    await expectLater(infrastructure.addCableRouteSegment(routeId: routeId, sequenceNumber: 3,
+      cableNumber: 'SEG-SIDE-03', fromType: 'device', fromId: deviceId, fromPort: 'NIC1',
+      toType: 'patch_panel_port', toId: ports[1]['id'].toString(), toPort: 'rear',
+      cableType: 'Cat6', lengthMeters: 10, lengthKind: 'estimated',
+      actorId: admin.id, username: admin.username), throwsA(isA<StateError>()));
+    final segments = await infrastructure.cableRouteSegments(routeId: routeId,
+      actorId: admin.id, username: admin.username);
+    expect(segments, hasLength(2));
+    expect(segments.first['to_label'], contains('خلفي'));
+    expect(segments.last['from_label'], contains('أمامي'));
+  });
+
   test('rejects cable records with incompatible endpoints and non-positive lengths', () async {
     final location = await createLocation();
     await expectLater(
