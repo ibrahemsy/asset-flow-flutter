@@ -26,7 +26,7 @@ class LocalBackupService {
     required String actorId,
     required String actorUsername,
   }) async {
-    await _requireAdministrator(actorId, actorUsername);
+    await _requireAdministrator(actorId: actorId, actorUsername: actorUsername);
     final db = await _database.database;
     final tables = await _tableNames(db);
     final exported = <Map<String, Object?>>[];
@@ -71,7 +71,7 @@ class LocalBackupService {
     required String actorId,
     required String actorUsername,
   }) async {
-    await _requireAdministrator(actorId, actorUsername);
+    await _requireAdministrator(actorId: actorId, actorUsername: actorUsername);
     final selection = await FilePicker.pickFiles(
       dialogTitle: 'اختيار نسخة المتصفح للاستعادة',
       type: FileType.custom,
