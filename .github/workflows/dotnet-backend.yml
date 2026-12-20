@@ -383,6 +383,12 @@ jobs:
               "conditionOnReturn": "good"
           }, token)
           assert status == 201 and len(returned["items"]) == 2
+          with sqlite3.connect(path) as db:
+              state = db.execute(
+                  "SELECT status,device_id,assigned_employee_id FROM asset_accessories WHERE id=?",
+                  (custody_accessory_c["id"],)
+              ).fetchone()
+              assert state == ("attached", device_c["id"], None), state
           call("POST", "/api/v1/custody/handover", {
               "employeeToId": employee2["id"], "deviceIds": [device_e["id"]]
           }, token)
