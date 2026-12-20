@@ -90,7 +90,7 @@ class LocalDatabaseEncryptionCoordinator {
         );
       }
       await _keyStore.promotePendingKey();
-      return _openWritable(databasePath, key);
+      return await _openWritable(databasePath, key);
     } catch (error) {
       await database?.close();
       if (originalBytes != null) {
