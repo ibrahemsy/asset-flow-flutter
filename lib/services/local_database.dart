@@ -13,7 +13,7 @@ import 'local_database_key_store.dart';
 /// Local SQLite database for the Windows desktop edition.
 /// No network connection or hosted backend is required by this service.
 class LocalDatabase {
-  static const int _schemaVersion = 20;
+  static const int _schemaVersion = 21;
   LocalDatabase._()
       : _databasePathOverride = null,
         _encryptionEnabled = platform.isEncryptionSupported,
@@ -306,6 +306,7 @@ class LocalDatabase {
       )
     ''');
     await db.execute('CREATE INDEX attachments_entity_idx ON attachments(entity_type, entity_id)');
+    await _createAttachmentDeletionOutboxSchema(db);
     await db.execute('CREATE INDEX movements_device_date_idx ON movements(device_id, date)');
     await db.execute('CREATE INDEX maintenance_device_idx ON maintenance_tickets(device_id)');
     await db.execute('CREATE INDEX ports_switch_idx ON network_switch_ports(switch_id)');
@@ -326,6 +327,28 @@ class LocalDatabase {
   /// Structured offline cabling, outlets, room locations, and immutable link history.
   /// Endpoints are polymorphic so a cable can terminate at a device, outlet jack,
   /// or a physical switch port without duplicating device inventories.
+  Future<void> _createAttachmentDeletionOutboxSchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS attachment_deletion_outbox (
+        id TEXT PRIMARY KEY,
+        attachment_id TEXT NOT NULL UNIQUE,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        original_name TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        deleted_at TEXT NOT NULL,
+        actor_id TEXT,
+        actor_username TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        last_error TEXT
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS attachment_deletion_outbox_date_idx '
+      'ON attachment_deletion_outbox(deleted_at)',
+    );
+  }
+
   Future<void> _createNetworkCablingSchema(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS network_buildings (
@@ -649,6 +672,7 @@ class LocalDatabase {
       await addColumn('stock_movement_number', 'TEXT');
     }
     if (oldVersion < 20) await _createNetworkRouteSegmentHistorySchema(db);
+    if (oldVersion < 21) await _createAttachmentDeletionOutboxSchema(db);
     await db.execute('PRAGMA user_version = $newVersion');
   }
 
