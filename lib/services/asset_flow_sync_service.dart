@@ -42,8 +42,6 @@ class AssetFlowSyncService {
     _SyncResource('network-cable-route-segments', 'network_cable_route_segments', push: false),
     _SyncResource('network-cable-route-segment-history', 'network_cable_route_segment_history', push: false),
     _SyncResource('employee-department-movements', 'employee_department_movements', push: false),
-    _SyncResource('pending-requests', 'pending_requests', push: false),
-    _SyncResource('audit-logs', 'audit_logs', push: false),
     _SyncResource('device-components', 'device_components'),
     _SyncResource('device-component-movements', 'device_component_movements', push: false),
     _SyncResource('asset-type-definitions', 'asset_type_definitions'),
