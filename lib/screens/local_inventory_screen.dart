@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/asset_flow_api_client.dart';
 import 'package:uuid/uuid.dart';
 
 import '../services/local_auth_service.dart';
@@ -6,8 +7,9 @@ import '../services/local_inventory_service.dart';
 
 /// واجهة إدارة المخزون المحلي والمستودعات وسجل حركاتها.
 class LocalInventoryScreen extends StatefulWidget {
-  const LocalInventoryScreen({super.key, required this.user});
+  const LocalInventoryScreen({super.key, required this.user}, this.centralApi});
   final LocalUser user;
+  final AssetFlowApiClient? centralApi;
 
   @override
   State<LocalInventoryScreen> createState() => _LocalInventoryScreenState();
