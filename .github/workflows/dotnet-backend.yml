@@ -137,6 +137,59 @@ jobs:
           status, users = call("GET", "/api/v1/users/", token=token)
           assert status == 200 and len(users) == 1 and users[0]["role"] == "director"
 
+          # Approval requests must apply the approved mutation atomically on the central SQLite database.
+          approved_employee_id = "ci-approved-employee-001"
+          status, approval = call("POST", "/api/v1/approvals/", {
+              "requestType": "upsert",
+              "entityType": "employees",
+              "entityId": approved_employee_id,
+              "data": {
+                  "action": "upsert",
+                  "table": "employees",
+                  "values": {
+                      "employee_number": "CI-APPROVED-001",
+                      "full_name": "CI Approved Employee",
+                      "status": "active"
+                  },
+                  "details": "CI central approval"
+              }
+          }, token)
+          assert status == 201 and approval["id"]
+          status, pending_approvals = call("GET", "/api/v1/approvals/?limit=100", token=token)
+          assert status == 200 and any(x["id"] == approval["id"] and x["status"] == "pending" for x in pending_approvals)
+          status, reviewed_approval = call("POST", "/api/v1/approvals/" + approval["id"] + "/review", {
+              "decision": "approved", "reason": "CI approval execution"
+          }, token)
+          assert status == 200 and reviewed_approval["applied"] is True
+          status, approved_employee = call("GET", "/api/v1/data/employees/" + approved_employee_id, token=token)
+          assert status == 200 and approved_employee["full_name"] == "CI Approved Employee"
+
+          rejected_employee_id = "ci-rejected-employee-001"
+          status, rejected_request = call("POST", "/api/v1/approvals/", {
+              "requestType": "upsert",
+              "entityType": "employees",
+              "entityId": rejected_employee_id,
+              "data": {
+                  "action": "upsert",
+                  "table": "employees",
+                  "values": {
+                      "employee_number": "CI-REJECTED-001",
+                      "full_name": "CI Rejected Employee",
+                      "status": "active"
+                  }
+              }
+          }, token)
+          assert status == 201
+          status, rejected_result = call("POST", "/api/v1/approvals/" + rejected_request["id"] + "/review", {
+              "decision": "rejected", "reason": "CI rejection test"
+          }, token)
+          assert status == 200 and rejected_result["applied"] is False
+          try:
+              call("GET", "/api/v1/data/employees/" + rejected_employee_id, token=token)
+              raise AssertionError("Rejected approval unexpectedly created the employee.")
+          except AssertionError as error:
+              assert "returned HTTP 404" in str(error), f"expected missing employee after rejection, got: {error}"
+
           # Cable types/endpoints are validated; duplicate use of an installed endpoint is rejected.
           _, device_a = call("POST", "/api/v1/data/devices", {"name": "CI Workstation A"}, token)
           _, device_b = call("POST", "/api/v1/data/devices", {"name": "CI Workstation B"}, token)
