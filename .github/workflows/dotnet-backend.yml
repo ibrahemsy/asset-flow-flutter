@@ -402,6 +402,12 @@ jobs:
               "newAccessories": "شاحن جديد، حقيبة"
           }, token)
           assert status == 201 and len(replacement["items"]) == 2
+          with sqlite3.connect(path) as db:
+              state = db.execute(
+                  "SELECT status,device_id,assigned_employee_id FROM asset_accessories WHERE id=?",
+                  (custody_accessory_e["id"],)
+              ).fetchone()
+              assert state == ("attached", device_f["id"], employee2["id"]), state
           status, replacement_document = call("GET", "/api/v1/custody/" + replacement["id"], token=token)
           assert status == 200 and len(replacement_document["items"]) == 2
           replacement_items = {row["device_id"]: row for row in replacement_document["items"]}
