@@ -311,6 +311,33 @@ class AssetFlowApiClient {
         },
       ));
 
+  Future<Map<String, dynamic>> createRouteSegment(
+    String routeId, Map<String, Object?> segment
+  ) async =>
+      _asMap(await _send(
+        'POST',
+        '/api/v1/network/cable-routes/${Uri.encodeComponent(routeId)}/segments',
+        body: segment,
+      ));
+
+  Future<Map<String, dynamic>> removeRouteSegment(
+    String id, {
+    required String reason,
+    num recoveredLengthMeters = 0,
+    String? recoveredStockItemId,
+    String? recoveryWarehouseId,
+  }) async =>
+      _asMap(await _send(
+        'POST',
+        '/api/v1/network/cable-routes/segments/${Uri.encodeComponent(id)}/remove',
+        body: {
+          'reason': reason,
+          'recoveredLengthMeters': recoveredLengthMeters,
+          'recoveredStockItemId': recoveredLengthMeters > 0 ? recoveredStockItemId : null,
+          'recoveryWarehouseId': recoveredLengthMeters > 0 ? recoveryWarehouseId : null,
+        },
+      ));
+
   Future<List<Map<String, dynamic>>> inventoryBalances({
     String? warehouseId,
     String? itemId,
