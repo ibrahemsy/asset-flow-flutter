@@ -244,7 +244,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         );
         uploaded++;
       } catch (error) {
-        failures.add('\${attachment.originalName}: $error');
+        failures.add('${attachment.originalName}: $error');
       }
     }
     if (failures.isNotEmpty) {
