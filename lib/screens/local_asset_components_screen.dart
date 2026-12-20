@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/asset_flow_api_client.dart';
+import '../services/asset_flow_sync_service.dart';
 import '../services/local_auth_service.dart';
 import '../services/local_asset_component_service.dart';
 import '../services/local_repository.dart';
@@ -25,6 +26,12 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
     try {
       devices = await repo.all('devices', actorId: widget.user.id, actorUsername: widget.user.username);
       if (deviceId == null && devices.isNotEmpty) deviceId = devices.first['id'].toString();
+      if (widget.centralApi != null) {
+        final summary = await AssetFlowSyncService().synchronize(widget.centralApi!);
+        if (summary.hasFailures && mounted) {
+          message('بعض عناصر المزامنة لم تكتمل: ${summary.failures.take(3).join(' | ')}');
+        }
+      }
       parts = await service.components(deviceId: deviceId, actorId: widget.user.id, actorUsername: widget.user.username);
     } catch (e) { message('تعذر التحميل: $e'); }
     if (mounted) setState(() => loading = false);
@@ -38,7 +45,29 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
         DropdownButtonFormField<String>(value:type,isExpanded:true,items:LocalAssetComponentService.componentTypes.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>type=v??type)),
         for(final e in <String,TextEditingController>{'رقم القطعة':number,'اسم القطعة':name,'الموديل':model,'الرقم التسلسلي':serial,'سبب التسجيل':reason}.entries) Padding(padding:const EdgeInsets.only(top:8),child:TextField(controller:e.value,decoration:InputDecoration(labelText:e.key,border:const OutlineInputBorder()))),
       ]))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>number.text.trim().isEmpty||name.text.trim().isEmpty||reason.text.trim().isEmpty?null:Navigator.pop(ctx,true),child:const Text('حفظ'))])));
-    if(ok==true && deviceId!=null) { try { await service.register(id:DateTime.now().microsecondsSinceEpoch.toString(),number:number.text,deviceId:deviceId!,componentType:type,name:name.text,model:model.text,serialNumber:serial.text,actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text); await load(); } catch(e) { message('فشل التسجيل: $e'); } }
+    if(ok==true && deviceId!=null) {
+      try {
+        final id = DateTime.now().microsecondsSinceEpoch.toString();
+        final api = widget.centralApi;
+        if (api != null) {
+          await api.registerDeviceComponent(
+            id: id,
+            deviceId: deviceId!,
+            componentType: type,
+            name: name.text.trim(),
+            componentNumber: number.text.trim(),
+            model: model.text.trim().isEmpty ? null : model.text.trim(),
+            serialNumber: serial.text.trim().isEmpty ? null : serial.text.trim(),
+            initialStatus: 'in_stock',
+            reason: reason.text.trim(),
+          );
+          await AssetFlowSyncService().synchronize(api);
+        } else {
+          await service.register(id:id,number:number.text,deviceId:deviceId!,componentType:type,name:name.text,model:model.text,serialNumber:serial.text,actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text);
+        }
+        await load();
+      } catch(e) { message('فشل التسجيل: $e'); }
+    }
     for(final x in [number,name,model,serial,reason]) { x.dispose(); }
   }
   Future<void> act(Map<String,Object?> p,String action) async {
@@ -48,7 +77,26 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
       title:Text(action=='install'?'تركيب القطعة':action=='remove'?'فك القطعة':'استبدال القطعة'),
       content:Column(mainAxisSize:MainAxisSize.min,children:[Text(p['name'].toString()),if(action!='install')DropdownButtonFormField<String>(value:condition,items:const ['سليم','يحتاج فحص','متضرر','تالف'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??condition)),TextField(controller:reason,decoration:const InputDecoration(labelText:'سبب العملية'))]),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>reason.text.trim().isEmpty?null:Navigator.pop(ctx,true),child:const Text('تنفيذ'))])));
-    if(ok==true) { try { if(action=='install') await service.install(componentId:p['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text); else await service.remove(componentId:p['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text,condition:condition); await load(); } catch(e) { message('فشلت العملية: $e'); } }
+    if(ok==true) {
+      try {
+        final api = widget.centralApi;
+        if (api != null) {
+          await api.componentAction(
+            p['id'].toString(),
+            action: action,
+            deviceId: action == 'install' ? deviceId : null,
+            reason: reason.text.trim(),
+            condition: condition,
+          );
+          await AssetFlowSyncService().synchronize(api);
+        } else if(action=='install') {
+          await service.install(componentId:p['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text);
+        } else {
+          await service.remove(componentId:p['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text,condition:condition);
+        }
+        await load();
+      } catch(e) { message('فشلت العملية: $e'); }
+    }
     reason.dispose();
   }
 
@@ -70,7 +118,19 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
     )));
     if(ok==true){
       try{
-        await service.replace(oldComponentId:oldPart['id'].toString(),newComponentId:replacementId!,actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text.trim(),oldCondition:condition);
+        final api = widget.centralApi;
+        if (api != null) {
+          await api.componentAction(
+            oldPart['id'].toString(),
+            action: 'replace',
+            replacementComponentId: replacementId,
+            reason: reason.text.trim(),
+            condition: condition,
+          );
+          await AssetFlowSyncService().synchronize(api);
+        } else {
+          await service.replace(oldComponentId:oldPart['id'].toString(),newComponentId:replacementId!,actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text.trim(),oldCondition:condition);
+        }
         await load();
         message('تم استبدال المكوّن وتسجيل القطعتين في سجل الحركة.');
       }catch(e){message('فشل الاستبدال: $e');}
@@ -79,7 +139,11 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
   }
 
   Future<void> history(Map<String,Object?> p) async {
-    final rows=await service.history(p['id'].toString(), actorId: widget.user.id, actorUsername: widget.user.username); if(!mounted)return;
+    final api = widget.centralApi;
+    final rows = api != null
+        ? await api.componentHistory(p['id'].toString())
+        : await service.history(p['id'].toString(), actorId: widget.user.id, actorUsername: widget.user.username);
+    if(!mounted)return;
     await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:Text('سجل المكوّن: ${p['name']}'),content:SizedBox(width:500,child:ListView(shrinkWrap:true,children:rows.map((r)=>ListTile(title:Text('${r['movement_type']} — ${r['movement_number']}'),subtitle:Text('${r['created_at']} • ${r['reason']}'))).toList())),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]));
   }
   @override Widget build(BuildContext context) => Directionality(textDirection:TextDirection.rtl,child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[
