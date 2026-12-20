@@ -248,7 +248,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       }
     }
     if (failures.isNotEmpty) {
-      _msg('حُفظت المرفقات محلياً؛ رُفع $uploaded منها، وتعذر رفع ${failures.length}: ${failures.take(2).join(' | ')}');
+      _msg('حُفظت المرفقات محلياً؛ رُفع $uploaded منها، وتعذر رفع ${failures.length}: ${failures.take(2).join('، ')}');
     } else {
       _msg('تم حفظ ${attachments.length} مرفق ورفعه إلى الخادم المركزي.');
     }
@@ -1429,7 +1429,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             onlyResources: {'departments', 'employees', 'employee-department-movements'},
           );
           centralMessage = sync.hasFailures
-              ? ' نُفذت الحركة مركزياً، لكن تعذرت مزامنة بعض البيانات: ${sync.failures.take(2).join(' | ')}'
+              ? ' نُفذت الحركة مركزياً، لكن تعذرت مزامنة بعض البيانات: ${sync.failures.take(2).join('، ')}'
               : ' وتم تسجيل الحركة نفسها على الجهاز والخادم المركزي.';
         } else {
           await _departments.transferEmployee(
