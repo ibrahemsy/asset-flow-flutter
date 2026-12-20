@@ -52,7 +52,6 @@ class LocalAttachmentService {
   Future<Directory> _supportDirectory() => _supportDirectoryProvider();
 
   Future<List<LocalAttachment>> addFiles({
-
     required String entityType,
     required String entityId,
     required String actorId,
