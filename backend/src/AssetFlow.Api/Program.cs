@@ -56,7 +56,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             RoleClaimType = "role"
         };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("Administrator", policy => policy.RequireRole("director"));
+});
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
@@ -97,6 +100,7 @@ app.MapGet("/health/ready", async (AssetFlowDbContext db, CancellationToken canc
 }).WithName("Readiness");
 
 app.MapAuthEndpoints();
+app.MapUserEndpoints();
 app.MapDataEndpoints();
 app.MapApprovalEndpoints();
 
