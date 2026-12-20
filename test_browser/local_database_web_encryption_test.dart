@@ -89,6 +89,83 @@ void main() {
     await local.close();
   });
 
+  test('migrates a legacy plaintext IndexedDB database without data loss',
+      () async {
+    final name =
+        'asset_flow_web_legacy_${DateTime.now().microsecondsSinceEpoch}.db';
+    final encryptedPath = sqfliteFfiWebEncryptedDatabasePath(name);
+    final legacy = LocalDatabase.forTesting(
+      name,
+      enableEncryption: false,
+      initializeFactory: _initializeChromeTestFactory,
+    );
+
+    try {
+      final legacyDb = await legacy.database;
+      final now = DateTime.now().toUtc().toIso8601String();
+      await legacyDb.insert('devices', {
+        'id': 'legacy-browser-device',
+        'name': 'Legacy asset that must survive',
+        'status': 'available',
+        'created_at': now,
+        'updated_at': now,
+      });
+      await legacyDb.insert('app_settings', {
+        'key': 'legacy-web-setting',
+        'value': 'preserve-this-setting',
+        'updated_at': now,
+      });
+      await legacy.close();
+
+      final legacyBytes = await databaseFactory.readDatabaseBytes(name);
+      expect(legacyBytes, isNotEmpty);
+      expect(
+        String.fromCharCodes(legacyBytes.take(16)),
+        startsWith('SQLite format 3'),
+      );
+
+      final secureStore = _MemorySecureStore();
+      final keyStore = LocalDatabaseKeyStore(storage: secureStore);
+      final encrypted = LocalDatabase.forTesting(
+        encryptedPath,
+        enableEncryption: true,
+        keyStore: keyStore,
+        initializeFactory: _initializeChromeTestFactory,
+      );
+      final db = await encrypted.database;
+      final deviceRows = await db.query(
+        'devices',
+        where: 'id = ?',
+        whereArgs: ['legacy-browser-device'],
+      );
+      final settingRows = await db.query(
+        'app_settings',
+        where: 'key = ?',
+        whereArgs: ['legacy-web-setting'],
+      );
+      expect(deviceRows, hasLength(1));
+      expect(deviceRows.single['name'], 'Legacy asset that must survive');
+      expect(settingRows, hasLength(1));
+      expect(settingRows.single['value'], 'preserve-this-setting');
+      await encrypted.close();
+
+      final encryptedBytes = await databaseFactory.readDatabaseBytes(name);
+      expect(encryptedBytes, isNotEmpty);
+      expect(
+        String.fromCharCodes(encryptedBytes.take(16)),
+        isNot(startsWith('SQLite format 3')),
+      );
+      expect(
+        String.fromCharCodes(encryptedBytes),
+        isNot(contains('Legacy asset that must survive')),
+      );
+      expect(await keyStore.readActiveKey(), matches(RegExp(r'^[0-9a-f]{64}$')));
+    } finally {
+      await legacy.close();
+      await databaseFactory.deleteDatabase(encryptedPath);
+    }
+  });
+
   test('SQLite3MC encrypts IndexedDB and rejects the wrong key without data loss',
       () async {
     final name =
