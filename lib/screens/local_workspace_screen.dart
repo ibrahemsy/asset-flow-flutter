@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:uuid/uuid.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../services/local_auth_service.dart';
+import '../services/asset_flow_api_client.dart';
+import '../services/asset_flow_sync_service.dart';
 import '../services/local_repository.dart';
 import '../services/local_inventory_service.dart';
 import '../services/local_approval_service.dart';
@@ -151,6 +154,10 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   final _deviceSearchFocus = FocusNode(debugLabel: 'USB barcode search');
   final _employeeSearchController = TextEditingController();
   final _phoneSearchController = TextEditingController();
+  final _centralStorage = const FlutterSecureStorage();
+  AssetFlowApiClient? _centralApi;
+  bool _centralSyncing = false;
+  String? _centralSyncProgress;
   int _tab = 0;
   bool _loading = true;
   String? _error;
@@ -159,13 +166,14 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   bool get _canWrite => widget.user.role == 'director' || widget.user.role == 'technician';
 
   @override
-  void initState() { super.initState(); _reload(); }
+  void initState() { super.initState(); _reload(); _restoreCentralConnection(); }
   @override
   void dispose() {
     _deviceSearchController.dispose();
     _deviceSearchFocus.dispose();
     _employeeSearchController.dispose();
     _phoneSearchController.dispose();
+    _centralApi?.close();
     super.dispose();
   }
   Future<void> _reload() async {
@@ -201,6 +209,215 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     finally { if(mounted) setState(()=>_loading=false); }
   }
   void _msg(String s) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s))); }
+  Future<void> _restoreCentralConnection() async {
+    try {
+      final url = await _centralStorage.read(key: 'asset_flow.central_api_url');
+      if (url == null || url.trim().isEmpty) return;
+      final client = AssetFlowApiClient(baseUrl: url.trim());
+      if (!await client.isAuthenticated) {
+        await client.close();
+        return;
+      }
+      await client.currentUser();
+      if (!mounted) {
+        await client.close();
+        return;
+      }
+      await _centralApi?.close();
+      setState(() => _centralApi = client);
+    } catch (_) {
+      // Keep the local workspace usable while the central server is offline.
+    }
+  }
+
+  Future<void> _connectToCentralServer() async {
+    final savedUrl = await _centralStorage.read(key: 'asset_flow.central_api_url') ?? '';
+    final url = TextEditingController(text: savedUrl);
+    final username = TextEditingController(text: widget.user.username);
+    final displayName = TextEditingController(text: widget.user.displayName);
+    final password = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    var bootstrap = false;
+    try {
+      final credentials = await showDialog<({String url, String username, String displayName, String password, bool bootstrap})>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, refresh) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: AlertDialog(
+              title: const Text('ربط التطبيق بالخادم المركزي'),
+              content: SizedBox(
+                width: 480,
+                child: Form(
+                  key: formKey,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('أدخل عنوان خدمة .NET التي تستخدم قاعدة SQLite المركزية. بعد نجاح الدخول ستتم مزامنة السجلات المشتركة مع قاعدة الجهاز.'),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: url,
+                          textDirection: TextDirection.ltr,
+                          keyboardType: TextInputType.url,
+                          decoration: const InputDecoration(labelText: 'عنوان الخادم', hintText: 'https://server.example.com'),
+                          validator: (value) {
+                            final uri = Uri.tryParse(value?.trim() ?? '');
+                            return uri == null || !uri.hasAuthority || !['http', 'https'].contains(uri.scheme)
+                                ? 'أدخل عنوان HTTP أو HTTPS صحيحاً'
+                                : null;
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: username,
+                          textDirection: TextDirection.ltr,
+                          decoration: const InputDecoration(labelText: 'اسم مستخدم الخادم'),
+                          validator: (value) => value == null || value.trim().isEmpty ? 'اسم المستخدم مطلوب' : null,
+                        ),
+                        const SizedBox(height: 12),
+                        if (bootstrap) ...[
+                          TextFormField(
+                            controller: displayName,
+                            decoration: const InputDecoration(labelText: 'الاسم الظاهر للمدير الأول'),
+                            validator: (value) => value == null || value.trim().length < 2 ? 'أدخل الاسم الكامل' : null,
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        TextFormField(
+                          controller: password,
+                          obscureText: true,
+                          textDirection: TextDirection.ltr,
+                          decoration: const InputDecoration(labelText: 'كلمة مرور الخادم'),
+                          validator: (value) => value == null || value.length < 10 ? 'كلمة المرور يجب ألا تقل عن 10 أحرف' : null,
+                        ),
+                        const SizedBox(height: 12),
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          value: bootstrap,
+                          onChanged: (value) => refresh(() => bootstrap = value == true),
+                          title: const Text('إنشاء المدير الأول على الخادم'),
+                          subtitle: const Text('فعّل هذا الخيار في أول تهيئة فقط، عندما لا توجد حسابات مركزية بعد.'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+                FilledButton(
+                  onPressed: () {
+                    if (!formKey.currentState!.validate()) return;
+                    Navigator.pop(dialogContext, (
+                      url: url.text.trim(),
+                      username: username.text.trim(),
+                      displayName: displayName.text.trim(),
+                      password: password.text,
+                      bootstrap: bootstrap,
+                    ));
+                  },
+                  child: const Text('اتصال ومزامنة'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (credentials == null) return;
+
+      final client = AssetFlowApiClient(baseUrl: credentials.url);
+      try {
+        if (credentials.bootstrap) {
+          await client.bootstrap(
+            username: credentials.username,
+            displayName: credentials.displayName,
+            password: credentials.password,
+          );
+        } else {
+          await client.signIn(username: credentials.username, password: credentials.password);
+        }
+        await client.currentUser();
+        await _centralStorage.write(key: 'asset_flow.central_api_url', value: credentials.url);
+        await _centralApi?.close();
+        if (!mounted) {
+          await client.close();
+          return;
+        }
+        setState(() => _centralApi = client);
+        await _syncWithCentralServer();
+      } catch (error) {
+        await client.close();
+        _msg('تعذر الاتصال بالخادم المركزي: $error');
+      }
+    } finally {
+      url.dispose();
+      username.dispose();
+      displayName.dispose();
+      password.dispose();
+    }
+  }
+
+  Future<void> _syncWithCentralServer() async {
+    final api = _centralApi;
+    if (api == null) {
+      await _connectToCentralServer();
+      return;
+    }
+    if (_centralSyncing) return;
+    setState(() { _centralSyncing = true; _centralSyncProgress = 'بدء المزامنة'; });
+    try {
+      final result = await AssetFlowSyncService().synchronize(
+        api,
+        onProgress: (resource, completed, total) {
+          if (mounted) setState(() => _centralSyncProgress = '$resource ($completed/$total)');
+        },
+      );
+      if (!mounted) return;
+      final summary = StringBuffer()
+        ..writeln('اكتملت دورة المزامنة مع الخادم المركزي.')
+        ..writeln('أُرسلت إلى الخادم: ${result.pushed}')
+        ..writeln('استُقبلت إلى هذا الجهاز: ${result.pulled}')
+        ..writeln('دون تغيير: ${result.unchanged}')
+        ..writeln('تجاوزت لأسباب الحماية أو قواعد العمل: ${result.skipped}');
+      if (result.failures.isNotEmpty) {
+        summary.writeln('عمليات لم تكتمل (${result.failures.length}):');
+        for (final failure in result.failures.take(8)) {
+          summary.writeln('• $failure');
+        }
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: Text(result.hasFailures ? 'اكتملت المزامنة مع ملاحظات' : 'اكتملت المزامنة'),
+            content: SizedBox(
+              width: 520,
+              child: SingleChildScrollView(child: SelectableText(summary.toString())),
+            ),
+            actions: [
+              FilledButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('موافق')),
+            ],
+          ),
+        ),
+      );
+      await _reload();
+    } catch (error) {
+      _msg('فشلت المزامنة: $error');
+    } finally {
+      if (mounted) setState(() { _centralSyncing = false; _centralSyncProgress = null; });
+    }
+  }
+
+  Future<void> _disconnectCentralServer() async {
+    await _centralApi?.signOut();
+    await _centralApi?.close();
+    await _centralStorage.delete(key: 'asset_flow.central_api_url');
+    if (mounted) setState(() => _centralApi = null);
+    _msg('تم فصل الاتصال المركزي. بيانات قاعدة هذا الجهاز لم تُحذف.');
+  }
+
   Future<void> _changePassword() async {
     final current = TextEditingController();
     final next = TextEditingController();
@@ -1383,9 +1600,23 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     final tabs = localWorkspaceTabsForRole(widget.user.role);
     return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
       appBar:AppBar(title:const Text('نظام إدارة الأصول والعهدة'),actions:[
+        if (_centralSyncing)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Center(child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, semanticsLabel: _centralSyncProgress))),
+          ),
+        if (_centralApi != null)
+          IconButton(
+            onPressed: _centralSyncing ? null : _syncWithCentralServer,
+            tooltip: _centralSyncing ? (_centralSyncProgress ?? 'المزامنة جارية') : 'مزامنة مع الخادم المركزي',
+            icon: const Icon(Icons.sync),
+          ),
         if(widget.user.role=='viewer')IconButton(onPressed:_requestNewRecord,tooltip:'طلب إضافة سجل للموافقة',icon:const Icon(Icons.post_add_outlined)),
         IconButton(onPressed:_reload,tooltip:'تحديث',icon:const Icon(Icons.refresh)),
         PopupMenuButton<String>(onSelected:(v)async{
+          if(v=='centralConnect') await _connectToCentralServer();
+          if(v=='centralSync') await _syncWithCentralServer();
+          if(v=='centralDisconnect') await _disconnectCentralServer();
           if(v=='logout')widget.onLogout();
           if(v=='password')await _changePassword();
           if(v=='recovery')await _setBackupPassword();
@@ -1431,6 +1662,9 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           }
         },itemBuilder:(_)=>[
           PopupMenuItem(enabled:false,child:Text('${widget.user.displayName} — ${widget.user.username}')),
+          const PopupMenuItem(value:'centralConnect',child:Text('ربط أو تغيير الخادم المركزي')),
+          if (_centralApi != null) const PopupMenuItem(value:'centralSync',child:Text('مزامنة البيانات مع الخادم')),
+          if (_centralApi != null) const PopupMenuItem(value:'centralDisconnect',child:Text('فصل الخادم المركزي')),
           const PopupMenuItem(value:'password',child:Text('تغيير كلمة المرور')),
           if(_admin)const PopupMenuItem(value:'recovery',child:Text('إعداد كلمة المرور الاحتياطية')),
           if(_admin)const PopupMenuItem(value:'backup',child:Text('نسخ احتياطي محلي')),
