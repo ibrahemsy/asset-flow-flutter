@@ -11,7 +11,7 @@ public static class ApprovalEndpoints
     private static readonly IReadOnlyDictionary<string, HashSet<string>> AllowedColumns =
         new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase)
         {
-            ["employees"] = ["employee_number", "full_name", "department", "job_title", "phone", "email", "status", "data_json"],
+            ["employees"] = ["employee_number", "full_name", "department", "department_id", "job_title", "phone", "email", "status", "data_json"],
             ["devices"] = ["asset_number", "barcode", "serial_number", "name", "category", "status", "location", "assigned_employee", "data_json"],
             ["custody_cards"] = ["card_number", "employee_name", "status", "data_json"],
             ["maintenance_tickets"] = ["ticket_number", "device_id", "status", "report_date", "data_json"],
