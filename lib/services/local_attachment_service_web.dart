@@ -60,10 +60,10 @@ class LocalAttachmentService {
     for (final picked in selection.files) {
       final bytes = picked.bytes;
       if (bytes == null || bytes.isEmpty) {
-        throw StateError('تعذر قراءة محتوى الملف \${picked.name} من المتصفح.');
+        throw StateError('تعذر قراءة محتوى الملف ${picked.name} من المتصفح.');
       }
       if (bytes.length > _maximumAttachmentBytes) {
-        throw ArgumentError('حجم المرفق \${picked.name} يتجاوز 25 ميغابايت.');
+        throw ArgumentError('حجم المرفق ${picked.name} يتجاوز 25 ميغابايت.');
       }
       final id = _uuid.v4();
       final digest = sha256.convert(bytes).toString();
@@ -234,7 +234,7 @@ class LocalAttachmentService {
         entityType: row['entity_type'].toString(),
         entityId: row['entity_id'].toString(),
         originalName: row['original_name'].toString(),
-        path: '$_blobPrefix\${row['id']}',
+        path: '$_blobPrefix${row['id']}',
         sizeBytes: (row['size_bytes'] as num).toInt(),
         sha256: row['sha256'].toString(),
       );
