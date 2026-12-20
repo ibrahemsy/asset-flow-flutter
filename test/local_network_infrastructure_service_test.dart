@@ -322,6 +322,63 @@ void main() {
       throwsA(isA<StateError>()));
   });
 
+  test('issues exact measured stock length for an individual route segment atomically', () async {
+    final location = await createLocation();
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('warehouses', {'id':'route-stock-wh','code':'WH-ROUTE','name':'Route stock',
+      'warehouse_type':'main','is_active':1,'data_json':'{}','created_at':now,'updated_at':now});
+    await db.insert('stock_items', {'id':'route-cat6','item_code':'ROUTE-CAT6','name':'Cat6 cable',
+      'category':'كابلات شبكات','unit':'متر','track_serial':0,'minimum_quantity':0,
+      'compatibility_json':'[]','data_json':'{}','is_active':1,'created_at':now,'updated_at':now});
+    await db.insert('stock_balances', {'id':'route-cat6-balance','warehouse_id':'route-stock-wh',
+      'item_id':'route-cat6','quantity':100,'reserved_quantity':15,'updated_at':now});
+    final routeId = await infrastructure.createCableRoute(code:'ROUTE-STOCK-01',name:'Stock-linked route',
+      actorId:admin.id,username:admin.username);
+    final segmentId = await infrastructure.addCableRouteSegment(routeId:routeId,sequenceNumber:1,
+      cableNumber:'ROUTE-CAB-STOCK-01',fromType:'device',fromId:'computer-1',fromPort:'NIC3',
+      toType:'outlet_jack',toId:location['jack']!,cableType:'Cat6',lengthMeters:12.5,lengthKind:'actual',
+      stockItemId:'route-cat6',stockWarehouseId:'route-stock-wh',
+      actorId:admin.id,username:admin.username);
+    final balance = (await db.query('stock_balances',where:'id=?',whereArgs:['route-cat6-balance'])).single;
+    expect(balance['quantity'],87.5);
+    expect(balance['reserved_quantity'],15);
+    final movement = (await db.query('stock_movements',where:'reference_number=?',
+      whereArgs:['ROUTE-CAB-STOCK-01'])).single;
+    expect(movement['quantity'],12.5);
+    expect(movement['movement_type'],'issue');
+    final details = jsonDecode(movement['data_json'] as String) as Map<String,dynamic>;
+    expect(details['route_id'],routeId);
+    expect(details['segment_id'],segmentId);
+    final segment = (await infrastructure.cableRouteSegments(routeId:routeId,
+      actorId:admin.id,username:admin.username)).single;
+    expect(segment['stock_item_id'],'route-cat6');
+    expect(segment['stock_movement_number'],movement['movement_number']);
+  });
+
+  test('rolls back route segment and stock issue when cable stock is insufficient', () async {
+    final location = await createLocation();
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('warehouses', {'id':'route-empty-wh','code':'WH-EMPTY','name':'Empty stock',
+      'warehouse_type':'main','is_active':1,'data_json':'{}','created_at':now,'updated_at':now});
+    await db.insert('stock_items', {'id':'route-empty-cat6','item_code':'EMPTY-CAT6','name':'Cat6 cable',
+      'category':'كابلات شبكات','unit':'متر','track_serial':0,'minimum_quantity':0,
+      'compatibility_json':'[]','data_json':'{}','is_active':1,'created_at':now,'updated_at':now});
+    await db.insert('stock_balances', {'id':'route-empty-balance','warehouse_id':'route-empty-wh',
+      'item_id':'route-empty-cat6','quantity':4,'reserved_quantity':1,'updated_at':now});
+    final routeId = await infrastructure.createCableRoute(code:'ROUTE-STOCK-02',name:'Insufficient stock route',
+      actorId:admin.id,username:admin.username);
+    await expectLater(infrastructure.addCableRouteSegment(routeId:routeId,sequenceNumber:1,
+      cableNumber:'ROUTE-CAB-STOCK-02',fromType:'device',fromId:'computer-1',fromPort:'NIC4',
+      toType:'outlet_jack',toId:location['jack']!,cableType:'Cat6',lengthMeters:5,lengthKind:'actual',
+      stockItemId:'route-empty-cat6',stockWarehouseId:'route-empty-wh',
+      actorId:admin.id,username:admin.username),throwsA(isA<StateError>()));
+    expect((await db.query('network_cable_route_segments',where:'route_id=?',whereArgs:[routeId])),isEmpty);
+    expect((await db.query('stock_balances',where:'id=?',whereArgs:['route-empty-balance'])).single['quantity'],4);
+    expect((await db.query('stock_movements',where:'reference_number=?',whereArgs:['ROUTE-CAB-STOCK-02'])),isEmpty);
+  });
+
   test('treats patch panel front and rear as separate sides but prevents reusing a device port', () async {
     final rackId = await infrastructure.createRack(code: 'RACK-SIDES', name: 'Side test rack',
       actorId: admin.id, username: admin.username);
