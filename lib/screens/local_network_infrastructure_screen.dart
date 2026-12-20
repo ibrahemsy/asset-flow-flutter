@@ -826,7 +826,6 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
                       trailing: Text('${(row['total_meters'] as num).toStringAsFixed(1)} م'),
                     ))).toList(),
                   ),
-              ),
               _patchPanels.isEmpty
                 ? const Center(child: Text('لا توجد لوحات Patch Panel مسجلة بعد.'))
                 : ListView(children: [
