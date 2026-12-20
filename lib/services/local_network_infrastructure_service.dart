@@ -380,15 +380,47 @@ class LocalNetworkInfrastructureService {
         SELECT o.id AS outlet_id, o.outlet_number, o.label, o.status AS outlet_status,
           r.room_number, r.name AS room_name, f.floor_number, b.building_code,
           b.name AS building_name, j.id AS jack_id, j.jack_number, j.usage_type,
-          j.network_name, j.vlan_id, j.switch_id, j.switch_port_number, j.status AS jack_status
+          j.network_name, j.vlan_id, j.switch_id, j.switch_port_number, s.switch_number, j.status AS jack_status
         FROM network_outlets o
         JOIN network_rooms r ON r.id=o.room_id
         JOIN network_floors f ON f.id=r.floor_id
         JOIN network_buildings b ON b.id=f.building_id
         LEFT JOIN network_outlet_jacks j ON j.outlet_id=o.id
+        LEFT JOIN network_switches s ON s.id=j.switch_id
         ORDER BY b.building_code, f.floor_number, r.room_number, o.outlet_number, j.jack_number
       ''');
     });
+  }
+
+  Future<String> _endpointLabel(Transaction txn, String type, String id, String? port) async {
+    if (type == 'device') {
+      final rows = await txn.query('devices', columns: ['name', 'asset_number'],
+        where: 'id = ?', whereArgs: [id], limit: 1);
+      if (rows.isEmpty) return 'جهاز غير معروف';
+      final asset = rows.first['asset_number']?.toString();
+      return '${rows.first['name']}${asset == null || asset.isEmpty ? '' : ' — $asset'}${port == null || port.isEmpty ? '' : ' / $port'}';
+    }
+    if (type == 'switch_port') {
+      final rows = await txn.rawQuery('''
+        SELECT s.switch_number, s.name, p.port_number
+        FROM network_switch_ports p JOIN network_switches s ON s.id=p.switch_id
+        WHERE p.id = ? LIMIT 1
+      ''', [id]);
+      if (rows.isEmpty) return 'منفذ سويتش غير معروف';
+      return '${rows.first['switch_number']} — منفذ ${rows.first['port_number']}';
+    }
+    final rows = await txn.rawQuery('''
+      SELECT b.building_code, r.room_number, o.outlet_number, j.jack_number
+      FROM network_outlet_jacks j
+      JOIN network_outlets o ON o.id=j.outlet_id
+      JOIN network_rooms r ON r.id=o.room_id
+      JOIN network_floors f ON f.id=r.floor_id
+      JOIN network_buildings b ON b.id=f.building_id
+      WHERE j.id = ? LIMIT 1
+    ''', [id]);
+    if (rows.isEmpty) return 'مقبس شبكة غير معروف';
+    final side = type == 'outlet_back' ? 'الجهة الخلفية' : 'واجهة المقبس';
+    return '$side — ${rows.first['building_code']} / غرفة ${rows.first['room_number']} / نقطة ${rows.first['outlet_number']} / RJ45 ${rows.first['jack_number']}';
   }
 
   Future<List<Map<String, Object?>>> cables({
@@ -398,7 +430,21 @@ class LocalNetworkInfrastructureService {
     final db = await _database.database;
     return db.transaction((txn) async {
       await _requireReader(txn, actorId: actorId, username: username);
-      return txn.query('network_cables', orderBy: 'cable_number COLLATE NOCASE');
+      final rows = await txn.query('network_cables', orderBy: 'cable_number COLLATE NOCASE');
+      final result = <Map<String, Object?>>[];
+      for (final row in rows) {
+        final item = Map<String, Object?>.from(row);
+        item['endpoint_a_label'] = await _endpointLabel(
+          txn, row['endpoint_a_type'].toString(), row['endpoint_a_id'].toString(),
+          row['endpoint_a_port']?.toString(),
+        );
+        item['endpoint_b_label'] = await _endpointLabel(
+          txn, row['endpoint_b_type'].toString(), row['endpoint_b_id'].toString(),
+          row['endpoint_b_port']?.toString(),
+        );
+        result.add(item);
+      }
+      return result;
     });
   }
 
