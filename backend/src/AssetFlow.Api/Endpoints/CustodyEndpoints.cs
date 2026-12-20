@@ -142,17 +142,23 @@ public static class CustodyEndpoints
                     ("$fromName", employeeFrom?.FullName), ("$toName", employeeTo?.FullName),
                     ("$date", now.ToString("O")), ("$notes", request.Notes),
                     ("$issuer", actorName), ("$receiver", employeeTo?.FullName ?? employeeFrom?.FullName),
-                    ("$data", JsonSerializer.Serialize(new { operation, actorId, actorName })),
+                    ("$data", JsonSerializer.Serialize(new
+                    {
+                        operation, actorId, actorName, request.Accessories,
+                        request.AccessoriesByDevice, request.OldAccessories, request.NewAccessories
+                    })),
                     ("$created", now.ToString("O")), ("$fromId", employeeFrom?.Id), ("$toId", employeeTo?.Id));
 
                 var itemResults = new List<object>();
                 if (operation == "replacement")
                 {
                     await ApplyDeviceAsync(connection, transaction, devices[0], documentId, documentNumber,
-                        "replacement_return", null, request.ConditionOnReturn ?? "returned", request.Notes,
+                        "replacement_return", null, request.ConditionOnReturn ?? "returned",
+                        request.OldAccessories ?? request.Accessories, request.Notes,
                         actorId, actorName, now, ct);
                     await ApplyDeviceAsync(connection, transaction, devices[1], documentId, documentNumber,
-                        "replacement_handover", toEmployee, request.ConditionOnIssue ?? "issued", request.Notes,
+                        "replacement_handover", toEmployee, request.ConditionOnIssue ?? "issued",
+                        request.NewAccessories ?? request.Accessories, request.Notes,
                         actorId, actorName, now, ct);
                     itemResults.Add(new { deviceId = devices[0].Id, action = "replacement_return" });
                     itemResults.Add(new { deviceId = devices[1].Id, action = "replacement_handover" });
@@ -172,10 +178,13 @@ public static class CustodyEndpoints
                             "handover" or "transfer" => toEmployee,
                             _ => null
                         };
+                        var deviceAccessories = request.AccessoriesByDevice is not null &&
+                            request.AccessoriesByDevice.TryGetValue(device.Id, out var specificAccessories)
+                                ? specificAccessories : request.Accessories;
                         await ApplyDeviceAsync(connection, transaction, device, documentId, documentNumber,
                             action, assignedEmployee,
                             operation == "return" ? (request.ConditionOnReturn ?? "returned") : (request.ConditionOnIssue ?? "issued"),
-                            request.Notes, actorId, actorName, now, ct);
+                            deviceAccessories, request.Notes, actorId, actorName, now, ct);
                         itemResults.Add(new { deviceId = device.Id, action });
                     }
                 }
@@ -298,7 +307,7 @@ public static class CustodyEndpoints
     private static async Task ApplyDeviceAsync(
         DbConnection connection, DbTransaction transaction, DeviceRecord device,
         string documentId, string documentNumber, string action, EmployeeRecord? employee,
-        string? condition, string? notes, string? actorId, string actorName,
+        string? condition, string? accessories, string? notes, string? actorId, string actorName,
         DateTimeOffset now, CancellationToken ct)
     {
         var assigned = employee is not null;
@@ -316,17 +325,19 @@ public static class CustodyEndpoints
         await ExecuteAsync(connection, transaction, """
             INSERT INTO custody_document_items
             (id, document_id, device_id, asset_number, device_name, serial_number, barcode, action, condition, accessories, notes)
-            VALUES($id,$document,$device,$assetNumber,$name,$serial,$barcode,$action,$condition,'[]',$notes);
+            VALUES($id,$document,$device,$assetNumber,$name,$serial,$barcode,$action,$condition,$accessories,$notes);
             """, ct,
             ("$id", Guid.NewGuid().ToString("D")), ("$document", documentId), ("$device", device.Id),
             ("$assetNumber", device.AssetNumber), ("$name", device.Name), ("$serial", device.SerialNumber),
-            ("$barcode", device.Barcode), ("$action", action), ("$condition", condition), ("$notes", notes));
+            ("$barcode", device.Barcode), ("$action", action), ("$condition", condition),
+            ("$accessories", accessories ?? ""), ("$notes", notes));
 
         var movementData = JsonSerializer.Serialize(new
         {
             employee = employee?.FullName,
             employee_id = employee?.Id,
             condition,
+            accessories,
             reason = notes,
             document_id = documentId,
             document_number = documentNumber,
@@ -516,4 +527,8 @@ public sealed record CustodyRequest(
     string? ConditionOnReturn,
     string? OldDeviceId,
     string? NewDeviceId,
-    string? Notes);
+    string? Notes,
+    string? Accessories = null,
+    Dictionary<string, string>? AccessoriesByDevice = null,
+    string? OldAccessories = null,
+    string? NewAccessories = null);
