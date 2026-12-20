@@ -14,7 +14,7 @@ import 'local_database_key_store.dart';
 /// Local SQLite database for the Windows desktop edition.
 /// No network connection or hosted backend is required by this service.
 class LocalDatabase {
-  static const int _schemaVersion = 19;
+  static const int _schemaVersion = 20;
   LocalDatabase._()
       : _databasePathOverride = null,
         _encryptionEnabled = Platform.isWindows,
@@ -265,6 +265,7 @@ class LocalDatabase {
 
     await _createNetworkCablingSchema(db);
     await _createPatchPanelRouteSchema(db);
+    await _createNetworkRouteSegmentHistorySchema(db);
 
     await db.execute('''
       CREATE TABLE pending_requests (
@@ -561,6 +562,21 @@ class LocalDatabase {
     await db.execute('CREATE INDEX IF NOT EXISTS network_route_segments_route_idx ON network_cable_route_segments(route_id, sequence_number)');
   }
 
+  Future<void> _createNetworkRouteSegmentHistorySchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS network_cable_route_segment_history (
+        id TEXT PRIMARY KEY, segment_id TEXT NOT NULL,
+        action TEXT NOT NULL CHECK(action IN ('remove','recover_stock')),
+        old_data_json TEXT NOT NULL DEFAULT '{}', new_data_json TEXT NOT NULL DEFAULT '{}',
+        reason TEXT NOT NULL, stock_movement_number TEXT, actor_id TEXT,
+        actor_username TEXT NOT NULL, created_at TEXT NOT NULL,
+        FOREIGN KEY(segment_id) REFERENCES network_cable_route_segments(id) ON DELETE RESTRICT,
+        FOREIGN KEY(actor_id) REFERENCES app_users(id) ON DELETE SET NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_route_segment_history_idx ON network_cable_route_segment_history(segment_id, created_at)');
+  }
+
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       await db.execute('''
@@ -645,6 +661,7 @@ class LocalDatabase {
       await addColumn('stock_warehouse_id', 'TEXT REFERENCES warehouses(id) ON DELETE RESTRICT');
       await addColumn('stock_movement_number', 'TEXT');
     }
+    if (oldVersion < 20) await _createNetworkRouteSegmentHistorySchema(db);
     await db.execute('PRAGMA user_version = $newVersion');
   }
 

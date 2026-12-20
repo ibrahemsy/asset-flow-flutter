@@ -324,6 +324,58 @@ class LocalNetworkInfrastructureService {
     });
   }
 
+  Future<void> removeCableRouteSegment({
+    required String segmentId, required String reason,
+    double recoveredLengthMeters = 0, String? recoveredStockItemId,
+    String? recoveryWarehouseId, required String actorId, required String username,
+  }) async {
+    if (!recoveredLengthMeters.isFinite || recoveredLengthMeters < 0) throw ArgumentError('طول الكابل المسترجع غير صالح.');
+    if ((recoveredLengthMeters > 0) != (recoveredStockItemId != null && recoveryWarehouseId != null)) {
+      throw ArgumentError('حدد صنف الكابل والمستودع معاً عند تسجيل الاسترجاع.');
+    }
+    final cleanReason = _requiredText(reason, 'سبب إزالة الكابل');
+    final now = DateTime.now().toUtc().toIso8601String();
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireOperator(txn, actorId: actorId, username: username);
+      final rows = await txn.query('network_cable_route_segments', where: 'id = ?', whereArgs: [segmentId], limit: 1);
+      if (rows.isEmpty) throw StateError('مقطع الكابل غير موجود.');
+      final old = Map<String,Object?>.from(rows.single);
+      if (old['status'] == 'removed') throw StateError('سبق تسجيل إزالة هذا المقطع؛ لا يمكن تكرار الإزالة أو الاسترجاع.');
+      final segmentLength = (old['length_m'] as num).toDouble();
+      if (recoveredLengthMeters > segmentLength) throw ArgumentError('الطول المسترجع يتجاوز طول المقطع المسجل.');
+      String? recoveryMovementNumber;
+      if (recoveredLengthMeters > 0) {
+        if (old['length_kind'] != 'actual') throw StateError('لا يمكن استرجاع كابل من مقطع ذي طول تقديري.');
+        final originalStockItemId = old['stock_item_id']?.toString();
+        if (originalStockItemId != null && originalStockItemId != recoveredStockItemId) throw StateError('يجب إرجاع الكابل إلى صنف المخزون نفسه الذي صُرف منه.');
+        final itemRows = await txn.query('stock_items', columns: ['id','unit'], where: 'id = ? AND is_active = 1', whereArgs: [recoveredStockItemId], limit: 1);
+        if (itemRows.isEmpty) throw StateError('صنف الكابل المسترجع غير موجود أو غير نشط.');
+        final unit = itemRows.single['unit']?.toString().trim().toLowerCase() ?? '';
+        if (!{'متر','m','meter','meters'}.contains(unit)) throw StateError('وحدة صنف الكابل المسترجع يجب أن تكون المتر.');
+        final warehouseRows = await txn.query('warehouses', columns: ['id'], where: 'id = ? AND is_active = 1', whereArgs: [recoveryWarehouseId], limit: 1);
+        if (warehouseRows.isEmpty) throw StateError('مستودع الاستلام غير موجود أو غير نشط.');
+        var balances = await txn.query('stock_balances', where: 'item_id = ? AND warehouse_id = ?', whereArgs: [recoveredStockItemId, recoveryWarehouseId], limit: 1);
+        if (balances.isEmpty) {
+          await txn.insert('stock_balances', {'id': _uuid.v4(), 'item_id': recoveredStockItemId, 'warehouse_id': recoveryWarehouseId, 'quantity': 0, 'reserved_quantity': 0, 'updated_at': now});
+          balances = await txn.query('stock_balances', where: 'item_id = ? AND warehouse_id = ?', whereArgs: [recoveredStockItemId, recoveryWarehouseId], limit: 1);
+        }
+        final balance = balances.single;
+        recoveryMovementNumber = await _nextStockMovementNumber(txn);
+        await txn.rawUpdate('UPDATE stock_balances SET quantity = quantity + ?, updated_at = ? WHERE id = ?', [recoveredLengthMeters, now, balance['id']]);
+        await txn.insert('stock_movements', {'id': _uuid.v4(), 'movement_number': recoveryMovementNumber, 'movement_type': 'receipt', 'item_id': recoveredStockItemId, 'source_warehouse_id': null, 'destination_warehouse_id': recoveryWarehouseId, 'quantity': recoveredLengthMeters, 'reference_number': old['cable_number'], 'reason': 'استرجاع كابل من إزالة مقطع شبكة', 'actor_id': actorId, 'actor_username': username, 'data_json': jsonEncode({'segment_id': segmentId, 'recovery_action': 'network_cable_segment_removal', 'original_issue_movement': old['stock_movement_number']}), 'created_at': now});
+      }
+      final previousData = jsonDecode(old['data_json']?.toString() ?? '{}');
+      final metadata = previousData is Map ? Map<String,dynamic>.from(previousData) : <String,dynamic>{};
+      metadata.addAll({'removed_at': now, 'removal_reason': cleanReason, 'recovered_length_m': recoveredLengthMeters, 'recovery_stock_item_id': recoveredLengthMeters > 0 ? recoveredStockItemId : null, 'recovery_warehouse_id': recoveredLengthMeters > 0 ? recoveryWarehouseId : null, 'recovery_movement_number': recoveryMovementNumber});
+      final updatedData = jsonEncode(metadata);
+      final updated = {...old, 'status': 'removed', 'data_json': updatedData};
+      await txn.update('network_cable_route_segments', {'status':'removed','data_json':updatedData}, where: 'id = ?', whereArgs: [segmentId]);
+      await txn.insert('network_cable_route_segment_history', {'id':_uuid.v4(), 'segment_id':segmentId, 'action':'remove', 'old_data_json':jsonEncode(old), 'new_data_json':jsonEncode(updated), 'reason':cleanReason, 'stock_movement_number':recoveryMovementNumber, 'actor_id':actorId, 'actor_username':username, 'created_at':now});
+      await _audit(txn, actorId:actorId, username:username, action:'remove_network_cable_route_segment', entityType:'network_cable_route_segments', entityId:segmentId, details:{'cable_number':old['cable_number'], 'reason':cleanReason, 'recovered_length_m':recoveredLengthMeters, 'recovery_movement_number':recoveryMovementNumber});
+    });
+  }
+
   Future<String> createBuilding({
     required String code,
     required String name,
