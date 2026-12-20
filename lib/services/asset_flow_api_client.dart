@@ -8,6 +8,11 @@ import 'package:http/http.dart' as http;
 /// The base URL is supplied at build/runtime; no environment-specific URL or
 /// credential is embedded in the application bundle.
 class AssetFlowApiClient {
+  /// Optional deployment URL injected at build time. It contains no
+  /// credentials; each installation still authenticates its own user.
+  static const String configuredBaseUrl =
+      String.fromEnvironment('ASSETFLOW_API_BASE_URL');
+
   AssetFlowApiClient({
     required this.baseUrl,
     http.Client? httpClient,
