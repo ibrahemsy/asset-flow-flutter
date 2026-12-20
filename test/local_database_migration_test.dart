@@ -156,7 +156,7 @@ void main() {
     final upgraded = await activeDatabase.database;
 
     final version = await upgraded.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 21);
+    expect(version.single.values.single, 22);
 
     
     final assigned = (await upgraded.query('devices', where: "id = ?", whereArgs: ['legacy-device-1'])).single;
@@ -283,7 +283,7 @@ void main() {
     activeDatabase = LocalDatabase.forTesting(databasePath);
     final upgraded = await activeDatabase.database;
 
-    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 21);
+    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 22);
     final unique = (await upgraded.query(
       'movements',
       where: 'id = ?',
@@ -414,7 +414,7 @@ void main() {
     activeDatabase = LocalDatabase.forTesting(databasePath);
     final upgraded = await activeDatabase.database;
 
-    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 21);
+    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 22);
     final columns = await upgraded.rawQuery('PRAGMA table_info(stock_item_serials)');
     expect(columns.map((row) => row['name']), contains('assigned_employee_id'));
 
@@ -437,7 +437,7 @@ void main() {
     );
   });
 
-  test('encrypted local database uses the current schema version 21', () async {
+  test('encrypted local database uses the current schema version 22', () async {
     activeDatabase = LocalDatabase.forTesting(
       databasePath,
       enableEncryption: true,
@@ -446,7 +446,7 @@ void main() {
 
     final encrypted = await activeDatabase.database;
     final version = await encrypted.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 21);
+    expect(version.single.values.single, 22);
 
     final deviceColumns = await encrypted.rawQuery('PRAGMA table_info(devices)');
     expect(
