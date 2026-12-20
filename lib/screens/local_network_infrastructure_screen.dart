@@ -26,9 +26,9 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
 
   List<Map<String, Object?>> _buildings = [], _floors = [], _rooms = [],
       _outlets = [], _devices = [], _switchPorts = [], _cables = [],
-      _stockItems = [], _warehouses = [], _lengthSummary = [], _racks = [], _patchPanels = [];
+      _stockItems = [], _warehouses = [], _lengthSummary = [], _racks = [], _patchPanels = [], _routes = [];
   String? _buildingId, _floorId, _roomId, _outletId;
-  List<Map<String, Object?>> _racks = [], _patchPanels = [];
+  List<Map<String, Object?>> _racks = [], _patchPanels = [], _routes = [];
   String _usage = 'lan';
   String _connection = 'computer_to_outlet';
   String _endpointAType = 'device', _endpointBType = 'outlet_jack';
@@ -99,6 +99,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         _service.cableLengthSummary(actorId: widget.user.id, username: widget.user.username),
         _service.racks(actorId: widget.user.id, username: widget.user.username),
         _service.patchPanels(actorId: widget.user.id, username: widget.user.username),
+        _service.cableRoutes(actorId: widget.user.id, username: widget.user.username),
       ]);
       if (!mounted) return;
       setState(() {
@@ -112,6 +113,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         _lengthSummary = values[7];
         _racks = values[8];
         _patchPanels = values[9];
+        _routes = values[10];
         _buildingId = _buildings.any((x) => x['id'] == _buildingId)
             ? _buildingId : (_buildings.isEmpty ? null : _buildings.first['id']?.toString());
       });
@@ -498,6 +500,32 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     reason.dispose();
   }
 
+  Future<void> _addRoute() async {
+    final code = TextEditingController(), name = TextEditingController(), description = TextEditingController();
+    String usage = 'lan';
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+      title: const Text('إنشاء مسار تمديد شبكي'),
+      content: SizedBox(width: 420, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: code, decoration: const InputDecoration(labelText: 'رقم المسار')),
+        TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم المسار')),
+        TextField(controller: description, decoration: const InputDecoration(labelText: 'الوصف / من أين إلى أين')),
+        DropdownButtonFormField<String>(value: usage, decoration: const InputDecoration(labelText: 'الاستخدام'),
+          items: _usageLabels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+          onChanged: (v) => setDialog(() => usage = v ?? 'lan')),
+      ])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إنشاء')),
+      ],
+    )));
+    if (accepted == true) {
+      await _runSave(() => _service.createCableRoute(code: code.text, name: name.text,
+        description: description.text, usageType: usage,
+        actorId: widget.user.id, username: widget.user.username), 'تم إنشاء المسار. أضف مقاطعه بالترتيب من واجهة إدارة المسارات.');
+    }
+    for (final x in [code,name,description]) { x.dispose(); }
+  }
+
   Future<void> _addRackAndPanel() async {
     final rackCode = TextEditingController(), rackName = TextEditingController();
     final panelCode = TextEditingController(), panelName = TextEditingController();
@@ -555,6 +583,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
           OutlinedButton.icon(onPressed: _saving ? null : _addJack, icon: const Icon(Icons.cable), label: const Text('منفذ RJ45')),
           FilledButton.icon(onPressed: _saving ? null : _addCable, icon: const Icon(Icons.add_link), label: const Text('تسجيل كابل')),
           OutlinedButton.icon(onPressed: _saving ? null : _addRackAndPanel, icon: const Icon(Icons.dns_outlined), label: const Text('Rack وPatch Panel')),
+          OutlinedButton.icon(onPressed: _saving ? null : _addRoute, icon: const Icon(Icons.route_outlined), label: const Text('مسار تمديد')),
         ]),
         const SizedBox(height: 12),
         if (_buildings.isNotEmpty) Wrap(spacing: 10, runSpacing: 8, children: [
@@ -637,26 +666,37 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
               ),
               _patchPanels.isEmpty
                 ? const Center(child: Text('لا توجد لوحات Patch Panel مسجلة بعد.'))
-                : ListView(children: _patchPanels.map((panel) => Card(child: ListTile(
-                    leading: const Icon(Icons.dns_outlined),
-                    title: Text('${panel['panel_code']} — ${panel['name']}'),
-                    subtitle: Text('الراك: ${panel['rack_code'] ?? 'غير محدد'} | المنافذ: ${panel['ports_count']} | الموضع U: ${panel['rack_unit'] ?? 'غير محدد'}'),
-                    trailing: TextButton(
-                      onPressed: () async {
-                        final ports = await _service.patchPanelPorts(panelId: panel['id'].toString(),
-                          actorId: widget.user.id, username: widget.user.username);
-                        if (!mounted) return;
-                        showDialog<void>(context: context, builder: (ctx) => AlertDialog(
-                          title: Text('منافذ ${panel['panel_code']}'),
-                          content: SizedBox(width: 320, height: 360, child: ListView(children: ports.map((p) =>
-                            ListTile(dense: true, title: Text('Port ${p['port_number']}'),
-                              subtitle: Text(p['status'].toString()))).toList())),
-                          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق'))],
-                        ));
-                      },
-                      child: const Text('عرض المنافذ'),
-                    ),
-                  ))).toList()),
+                : ListView(children: [
+                    const ListTile(title: Text('لوحات التوزيع Patch Panel', style: TextStyle(fontWeight: FontWeight.bold))),
+                    ..._patchPanels.map((panel) => Card(child: ListTile(
+                      leading: const Icon(Icons.dns_outlined),
+                      title: Text('${panel['panel_code']} — ${panel['name']}'),
+                      subtitle: Text('الراك: ${panel['rack_code'] ?? 'غير محدد'} | المنافذ: ${panel['ports_count']} | الموضع U: ${panel['rack_unit'] ?? 'غير محدد'}'),
+                      trailing: TextButton(
+                        onPressed: () async {
+                          final ports = await _service.patchPanelPorts(panelId: panel['id'].toString(),
+                            actorId: widget.user.id, username: widget.user.username);
+                          if (!mounted) return;
+                          showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+                            title: Text('منافذ ${panel['panel_code']}'),
+                            content: SizedBox(width: 320, height: 360, child: ListView(children: ports.map((p) =>
+                              ListTile(dense: true, title: Text('Port ${p['port_number']}'),
+                                subtitle: Text(p['status'].toString()))).toList())),
+                            actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق'))],
+                          ));
+                        },
+                        child: const Text('عرض المنافذ'),
+                      ),
+                    ))),
+                    const Divider(),
+                    const ListTile(title: Text('مسارات التمديد', style: TextStyle(fontWeight: FontWeight.bold))),
+                    ..._routes.map((route) => Card(child: ListTile(
+                      leading: const Icon(Icons.route_outlined),
+                      title: Text('${route['route_code']} — ${route['name']}'),
+                      subtitle: Text('المقاطع: ${route['segment_count']} | فعلي: ${route['actual_meters']} م | تقديري: ${route['estimated_meters']} م | ${_usageLabels[route['usage_type']] ?? route['usage_type']}'),
+                    ))),
+                    if (_routes.isEmpty) const ListTile(title: Text('لا توجد مسارات تمديد مسجلة.')),
+                  ]),
             ])),
           ]),
         )),
