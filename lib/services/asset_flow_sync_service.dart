@@ -324,9 +324,9 @@ class AssetFlowSyncService {
       if (id.isEmpty) continue;
       final remote = remoteById[id];
       if (remote != null) {
-        final sameEntity = remote['entityType']?.toString().toLowerCase() ==
+        final sameEntity = remote['entity_type']?.toString().toLowerCase() ==
                 local['entity_type']?.toString().toLowerCase() &&
-            remote['entityId']?.toString() == local['entity_id']?.toString();
+            remote['entity_id']?.toString() == local['entity_id']?.toString();
         final sameDigest = remote['sha256']?.toString().toLowerCase() ==
             local['sha256']?.toString().toLowerCase();
         if (!sameEntity || !sameDigest) {
@@ -380,11 +380,11 @@ class AssetFlowSyncService {
     for (final remote in remoteRows) {
       final id = remote['id']?.toString() ?? '';
       if (id.isEmpty || localById.containsKey(id)) continue;
-      final entityType = remote['entityType']?.toString().toLowerCase() ?? '';
-      final entityId = remote['entityId']?.toString() ?? '';
+      final entityType = remote['entity_type']?.toString().toLowerCase() ?? '';
+      final entityId = remote['entity_id']?.toString() ?? '';
       final table = _attachmentEntityTables[entityType];
       if (table == null || entityId.isEmpty) {
-        warnings.add('تجاوز مرفق مركزي ذو نوع سجل غير مدعوم: ${remote['originalName'] ?? id}.');
+        warnings.add('تجاوز مرفق مركزي ذو نوع سجل غير مدعوم: ${remote['original_name'] ?? id}.');
         continue;
       }
       if (!(localEntityIds[entityType]?.contains(entityId) ?? false)) {
@@ -398,8 +398,8 @@ class AssetFlowSyncService {
           id: id,
           entityType: entityType,
           entityId: entityId,
-          originalName: remote['originalName']?.toString() ?? 'attachment',
-          mimeType: remote['mimeType']?.toString() ?? 'application/octet-stream',
+          originalName: remote['original_name']?.toString() ?? 'attachment',
+          mimeType: remote['mime_type']?.toString() ?? 'application/octet-stream',
           bytes: bytes,
           expectedSha256: remote['sha256']?.toString() ?? '',
           actorId: actorId,
@@ -407,7 +407,7 @@ class AssetFlowSyncService {
         );
         pulled++;
       } catch (error) {
-        failures.add('تنزيل المرفق ${remote['originalName'] ?? id}: $error');
+        failures.add('تنزيل المرفق ${remote['original_name'] ?? id}: $error');
       }
     }
 
