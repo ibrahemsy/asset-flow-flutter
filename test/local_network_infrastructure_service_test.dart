@@ -355,6 +355,9 @@ void main() {
       actorId:admin.id,username:admin.username)).single;
     expect(segment['stock_item_id'],'route-cat6');
     expect(segment['stock_movement_number'],movement['movement_number']);
+    final route = (await infrastructure.cableRoutes(actorId:admin.id,username:admin.username)).singleWhere((row)=>row['id']==routeId);
+    expect(route['issued_meters'],12.5);
+    expect(route['issued_segment_count'],1);
   });
 
   test('rolls back route segment and stock issue when cable stock is insufficient', () async {
