@@ -357,7 +357,9 @@ class AssetFlowSyncService {
     Map<String, Object?> local,
   ) async {
     final status = local['status']?.toString() ?? 'in_stock';
-    await api.registerDeviceComponent(
+    final initialStatus = status == 'in_stock' ? 'in_stock' : 'installed';
+    final created = await api.registerDeviceComponent(
+      id: local['id']?.toString(),
       deviceId: local['device_id']?.toString() ?? '',
       componentType: local['component_type']?.toString() ?? 'other',
       name: local['name']?.toString() ?? 'Component',
@@ -367,10 +369,23 @@ class AssetFlowSyncService {
       serialNumber: local['serial_number']?.toString(),
       partNumber: local['part_number']?.toString(),
       condition: local['condition']?.toString(),
-      initialStatus: status == 'installed' ? 'installed' : 'in_stock',
+      initialStatus: initialStatus,
       specifications: _decodeMap(local['specifications_json']),
       reason: 'Synchronized component registration',
     );
+    final id = created['id'].toString();
+    if (status == 'removed') {
+      await api.componentAction(id, action: 'remove', reason: 'Synchronized component removal');
+    } else if (status == 'retired') {
+      await api.componentAction(id, action: 'retire', reason: 'Synchronized component retirement');
+    } else if (status == 'maintenance' || status == 'damaged') {
+      await api.componentAction(
+        id,
+        action: 'condition_update',
+        condition: status == 'maintenance' ? 'maintenance' : 'damaged',
+        reason: 'Synchronized component condition',
+      );
+    }
   }
 
   Future<void> _syncComponent(
