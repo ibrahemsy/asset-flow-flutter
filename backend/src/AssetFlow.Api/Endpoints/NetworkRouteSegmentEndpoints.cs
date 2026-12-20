@@ -350,10 +350,10 @@ public static class NetworkRouteSegmentEndpoints
         await using var reader = await command.ExecuteReaderAsync(ct);
         return await reader.ReadAsync(ct)
             ? new RouteSegment(reader.GetString(0), reader.GetString(1), reader.GetInt32(2),
-                reader.GetString(3), reader.GetString(4), reader.GetString(5), Nullable(reader, 6),
-                reader.GetString(7), reader.GetString(8), Nullable(reader, 9), reader.GetString(10),
+                reader.GetString(3), reader.GetString(4), reader.GetString(5), ReadNullable(reader, 6),
+                reader.GetString(7), reader.GetString(8), ReadNullable(reader, 9), reader.GetString(10),
                 Convert.ToDecimal(reader.GetValue(11)), reader.GetString(12), reader.GetString(13),
-                Nullable(reader, 14), Nullable(reader, 15), Nullable(reader, 16))
+                ReadNullable(reader, 14), ReadNullable(reader, 15), ReadNullable(reader, 16))
             : null;
     }
 
@@ -479,7 +479,7 @@ public static class NetworkRouteSegmentEndpoints
         return await command.ExecuteNonQueryAsync(ct);
     }
 
-    private static async Task<int> ExecuteAsync(
+    private static Task<int> ExecuteAsync(
         DbConnection c, DbTransaction tx, string sql, CancellationToken ct,
         (string Name, object? Value) value) =>
         ExecuteAsync(c, tx, sql, ct, new[] { value });
@@ -497,6 +497,12 @@ public static class NetworkRouteSegmentEndpoints
         await tx.RollbackAsync();
         return result;
     }
+
+    private static string BuildStockMovementNumber(DateTimeOffset now) =>
+        "STK-" + now.ToString("yyyyMMdd") + "-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+
+    private static string? ReadNullable(DbDataReader reader, int ordinal) =>
+        reader.IsDBNull(ordinal) ? null : Convert.ToString(reader.GetValue(ordinal));
 
     private static bool CanWrite(HttpContext context) =>
         context.User.IsInRole("director") || context.User.IsInRole("technician");
