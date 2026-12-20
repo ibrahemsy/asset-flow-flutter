@@ -1,0 +1,240 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+
+/// Authenticated, platform-neutral HTTP client for the shared Asset Flow API.
+/// The base URL is supplied at build/runtime; no environment-specific URL or
+/// credential is embedded in the application bundle.
+class AssetFlowApiClient {
+  AssetFlowApiClient({
+    required this.baseUrl,
+    http.Client? httpClient,
+    FlutterSecureStorage? secureStorage,
+    this.timeout = const Duration(seconds: 25),
+  })  : _http = httpClient ?? http.Client(),
+        _storage = secureStorage ?? const FlutterSecureStorage();
+
+  static const String _tokenKey = 'asset_flow.api.access_token';
+  final String baseUrl;
+  final http.Client _http;
+  final FlutterSecureStorage _storage;
+  final Duration timeout;
+
+  bool get isConfigured {
+    final uri = Uri.tryParse(baseUrl.trim());
+    return uri != null &&
+        (uri.scheme == 'https' || uri.scheme == 'http') &&
+        uri.host.isNotEmpty;
+  }
+
+  Future<bool> get isAuthenticated async =>
+      (await _storage.read(key: _tokenKey))?.isNotEmpty == true;
+
+  Future<void> close() async => _http.close();
+
+  Future<Map<String, dynamic>> bootstrap({
+    required String username,
+    required String displayName,
+    required String password,
+  }) async {
+    final result = await _send(
+      'POST',
+      '/api/v1/auth/bootstrap',
+      body: {
+        'username': username,
+        'displayName': displayName,
+        'password': password,
+      },
+      authenticated: false,
+    );
+    await _saveToken(result);
+    return result;
+  }
+
+  Future<Map<String, dynamic>> signIn({
+    required String username,
+    required String password,
+  }) async {
+    final result = await _send(
+      'POST',
+      '/api/v1/auth/login',
+      body: {'username': username, 'password': password},
+      authenticated: false,
+    );
+    await _saveToken(result);
+    return result;
+  }
+
+  Future<Map<String, dynamic>> currentUser() async =>
+      _asMap(await _send('GET', '/api/v1/auth/me'));
+
+  Future<void> signOut() => _storage.delete(key: _tokenKey);
+
+  Future<List<Map<String, dynamic>>> resources() async {
+    final result = await _send('GET', '/api/v1/meta/resources');
+    if (result is! List) throw const AssetFlowApiException('Invalid resources response.');
+    return result.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> list(
+    String resource, {
+    int limit = 100,
+    int offset = 0,
+  }) async {
+    final result = _asMap(await _send(
+      'GET',
+      '/api/v1/data/${Uri.encodeComponent(resource)}?limit=$limit&offset=$offset',
+    ));
+    final rows = result['items'];
+    if (rows is! List) throw const AssetFlowApiException('Invalid list response.');
+    return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<Map<String, dynamic>> get(String resource, String id) async =>
+      _asMap(await _send(
+        'GET',
+        '/api/v1/data/${Uri.encodeComponent(resource)}/${Uri.encodeComponent(id)}',
+      ));
+
+  Future<Map<String, dynamic>> create(
+    String resource,
+    Map<String, Object?> values,
+  ) async =>
+      _asMap(await _send(
+        'POST',
+        '/api/v1/data/${Uri.encodeComponent(resource)}',
+        body: values,
+      ));
+
+  Future<Map<String, dynamic>> update(
+    String resource,
+    String id,
+    Map<String, Object?> values,
+  ) async =>
+      _asMap(await _send(
+        'PUT',
+        '/api/v1/data/${Uri.encodeComponent(resource)}/${Uri.encodeComponent(id)}',
+        body: values,
+      ));
+
+  Future<List<Map<String, dynamic>>> users() async {
+    final result = await _send('GET', '/api/v1/users/');
+    if (result is! List) throw const AssetFlowApiException('Invalid users response.');
+    return result.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<Map<String, dynamic>> createUser({
+    required String username,
+    required String displayName,
+    required String password,
+    required String role,
+  }) async =>
+      _asMap(await _send('POST', '/api/v1/users/', body: {
+        'username': username,
+        'displayName': displayName,
+        'password': password,
+        'role': role,
+      }));
+
+  Future<List<Map<String, dynamic>>> approvals({int limit = 100}) async {
+    final result = await _send('GET', '/api/v1/approvals/?limit=$limit');
+    if (result is! List) throw const AssetFlowApiException('Invalid approvals response.');
+    return result.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<Map<String, dynamic>> createApproval({
+    required String requestType,
+    required String entityType,
+    String? entityId,
+    Map<String, Object?> data = const {},
+  }) async =>
+      _asMap(await _send('POST', '/api/v1/approvals/', body: {
+        'requestType': requestType,
+        'entityType': entityType,
+        'entityId': entityId,
+        'data': data,
+      }));
+
+  Future<Map<String, dynamic>> reviewApproval(
+    String id, {
+    required String decision,
+    String? reason,
+  }) async =>
+      _asMap(await _send(
+        'POST',
+        '/api/v1/approvals/${Uri.encodeComponent(id)}/review',
+        body: {'decision': decision, 'reason': reason},
+      ));
+
+  Future<dynamic> _send(
+    String method,
+    String path, {
+    Map<String, Object?>? body,
+    bool authenticated = true,
+  }) async {
+    if (!isConfigured) throw const AssetFlowApiException('Asset Flow API URL is not configured.');
+    final base = Uri.parse(baseUrl.trim().endsWith('/')
+        ? baseUrl.trim().substring(0, baseUrl.trim().length - 1)
+        : baseUrl.trim());
+    final uri = base.resolve(path.startsWith('/') ? path.substring(1) : path);
+    final headers = <String, String>{'Accept': 'application/json'};
+    if (body != null) headers['Content-Type'] = 'application/json';
+    if (authenticated) {
+      final token = await _storage.read(key: _tokenKey);
+      if (token == null || token.isEmpty) throw const AssetFlowApiException('Authentication is required.', statusCode: 401);
+      headers['Authorization'] = 'Bearer $token';
+    }
+
+    late http.Response response;
+    final encodedBody = body == null ? null : jsonEncode(body);
+    switch (method) {
+      case 'GET':
+        response = await _http.get(uri, headers: headers).timeout(timeout);
+      case 'POST':
+        response = await _http.post(uri, headers: headers, body: encodedBody).timeout(timeout);
+      case 'PUT':
+        response = await _http.put(uri, headers: headers, body: encodedBody).timeout(timeout);
+      default:
+        throw AssetFlowApiException('Unsupported HTTP method: $method');
+    }
+
+    dynamic payload;
+    if (response.body.trim().isNotEmpty) {
+      try {
+        payload = jsonDecode(response.body);
+      } on FormatException {
+        payload = response.body;
+      }
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final message = payload is Map
+          ? (payload['message'] ?? payload['title'] ?? payload['detail'] ?? 'Request failed').toString()
+          : (payload?.toString().isNotEmpty == true ? payload.toString() : 'Request failed');
+      if (response.statusCode == 401) await signOut();
+      throw AssetFlowApiException(message, statusCode: response.statusCode, payload: payload);
+    }
+    return payload;
+  }
+
+  Future<void> _saveToken(Map<String, dynamic> result) async {
+    final token = result['accessToken'];
+    if (token is! String || token.isEmpty)
+      throw const AssetFlowApiException('The API did not return an access token.');
+    await _storage.write(key: _tokenKey, value: token);
+  }
+
+  Map<String, dynamic> _asMap(dynamic value) {
+    if (value is! Map) throw const AssetFlowApiException('Invalid API object response.');
+    return Map<String, dynamic>.from(value);
+  }
+}
+
+class AssetFlowApiException implements Exception {
+  const AssetFlowApiException(this.message, {this.statusCode, this.payload});
+  final String message;
+  final int? statusCode;
+  final Object? payload;
+  @override
+  String toString() => statusCode == null ? message : '$message (HTTP $statusCode)';
+}
