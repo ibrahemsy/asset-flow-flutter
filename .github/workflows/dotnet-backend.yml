@@ -317,6 +317,27 @@ jobs:
           _, device_d = call("POST", "/api/v1/data/devices", {"name": "CI Custody Device D"}, token)
           _, device_e = call("POST", "/api/v1/data/devices", {"name": "CI Replacement Device E"}, token)
           _, device_f = call("POST", "/api/v1/data/devices", {"name": "CI Replacement Device F"}, token)
+
+          # Accessories physically attached to an asset must follow its custody owner.
+          _, custody_accessory_c = call("POST", "/api/v1/data/asset-accessories", {
+              "accessory_number": "CI-CUSTODY-ACC-C",
+              "name": "CI Custody Power Adapter C",
+              "category": "power_adapter"
+          }, token)
+          _, custody_accessory_e = call("POST", "/api/v1/data/asset-accessories", {
+              "accessory_number": "CI-CUSTODY-ACC-E",
+              "name": "CI Replacement Dock E",
+              "category": "dock"
+          }, token)
+          status, attached_c = call("POST", "/api/v1/accessories/" + custody_accessory_c["id"] + "/actions", {
+              "action": "attach", "deviceId": device_c["id"], "reason": "CI custody attachment"
+          }, token)
+          assert status == 200 and attached_c["status"] == "attached"
+          status, attached_e = call("POST", "/api/v1/accessories/" + custody_accessory_e["id"] + "/actions", {
+              "action": "attach", "deviceId": device_e["id"], "reason": "CI replacement attachment"
+          }, token)
+          assert status == 200 and attached_e["status"] == "attached"
+
           status, handover = call("POST", "/api/v1/custody/handover", {
               "employeeToId": employee["id"],
               "deviceIds": [device_c["id"], device_d["id"]],
@@ -378,6 +399,16 @@ jobs:
               assert assigned[device_e["id"]] == (None, "available")
               assert assigned[device_f["id"]] == (employee2["id"], "assigned")
 
+              accessory_states = {
+                  row[0]: (row[1], row[2], row[3])
+                  for row in db.execute(
+                      "SELECT id, status, device_id, assigned_employee_id FROM asset_accessories WHERE id IN (?, ?)",
+                      (custody_accessory_c["id"], custody_accessory_e["id"])
+                  )
+              }
+              assert accessory_states[custody_accessory_c["id"]] == ("attached", device_c["id"], None)
+              assert accessory_states[custody_accessory_e["id"]] == ("attached", device_f["id"], employee2["id"])
+
               movement_counts = {
                   row[0]: row[1]
                   for row in db.execute(
@@ -427,10 +458,27 @@ jobs:
                   )
               }
               assert after_assigned == assigned, (assigned, after_assigned)
+              accessory_states_after_rejections = {
+                  row[0]: (row[1], row[2], row[3])
+                  for row in db.execute(
+                      "SELECT id, status, device_id, assigned_employee_id FROM asset_accessories WHERE id IN (?, ?)",
+                      (custody_accessory_c["id"], custody_accessory_e["id"])
+                  )
+              }
+              assert accessory_states_after_rejections == accessory_states
               assert db.execute("SELECT COUNT(*) FROM custody_documents").fetchone()[0] == custody_document_count
               assert db.execute(
                   "SELECT COUNT(*) FROM movements WHERE reference_number LIKE 'HND-%' OR reference_number LIKE 'TRF-%' OR reference_number LIKE 'RET-%' OR reference_number LIKE 'RPL-%'"
               ).fetchone()[0] == custody_movement_count
+
+          status, custody_c_history = call(
+              "GET", "/api/v1/accessories/" + custody_accessory_c["id"] + "/history", token=token
+          )
+          assert status == 200 and len(custody_c_history) == 4, custody_c_history
+          status, custody_e_history = call(
+              "GET", "/api/v1/accessories/" + custody_accessory_e["id"] + "/history", token=token
+          )
+          assert status == 200 and len(custody_e_history) == 3, custody_e_history
 
           # Inventory receipt, transfer, issue and adjustment preserve quantity totals.
           _, warehouse_a = call("POST", "/api/v1/data/warehouses", {
