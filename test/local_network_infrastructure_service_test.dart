@@ -379,6 +379,10 @@ void main() {
     final history = await db.query('network_cable_route_segment_history',where:'segment_id=?',whereArgs:[segmentId]);
     expect(history.length,1);
     expect(history.single['stock_movement_number'],receipts.single['movement_number']);
+    final visibleHistory = await infrastructure.cableRouteSegmentHistory(segmentId:segmentId,actorId:admin.id,username:admin.username);
+    expect(visibleHistory,hasLength(1));
+    expect(visibleHistory.single['reason'],'إعادة تمديد المكتب');
+    expect(visibleHistory.single['stock_movement_number'],receipts.single['movement_number']);
     final routeSummary = (await infrastructure.cableRoutes(actorId:admin.id,username:admin.username)).single;
     expect(routeSummary['active_segment_count'],0);
     expect(routeSummary['removed_segment_count'],1);
