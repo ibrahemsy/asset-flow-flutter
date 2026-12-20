@@ -101,6 +101,11 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
         meta['technician'],
         meta['diagnosis'],
         meta['work_done'],
+        meta['service_provider'],
+        meta['invoice_reference'],
+        meta['failure_category'],
+        meta['parts_used'],
+
       ];
       return fields.any((value) =>
           value?.toString().toLowerCase().contains(query) ?? false);
@@ -162,6 +167,15 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
       'work_done': TextEditingController(text: oldMeta['work_done']?.toString() ?? ''),
       'parts_used': TextEditingController(text: oldMeta['parts_used']?.toString() ?? ''),
       'completion_date': TextEditingController(text: oldMeta['completion_date']?.toString() ?? ''),
+      'service_provider': TextEditingController(text: oldMeta['service_provider']?.toString() ?? ''),
+      'invoice_reference': TextEditingController(text: oldMeta['invoice_reference']?.toString() ?? ''),
+      'failure_category': TextEditingController(text: oldMeta['failure_category']?.toString() ?? ''),
+      'labor_cost': TextEditingController(text: oldMeta['labor_cost']?.toString() ?? ''),
+      'parts_cost': TextEditingController(text: oldMeta['parts_cost']?.toString() ?? ''),
+      'currency': TextEditingController(text: oldMeta['currency']?.toString() ?? ''),
+      'downtime_hours': TextEditingController(text: oldMeta['downtime_hours']?.toString() ?? ''),
+      'warranty_action': TextEditingController(text: oldMeta['warranty_action']?.toString() ?? ''),
+      'next_maintenance_date': TextEditingController(text: oldMeta['next_maintenance_date']?.toString() ?? ''),
       'notes': TextEditingController(text: oldMeta['notes']?.toString() ?? ''),
     };
     final formKey = GlobalKey<FormState>();
@@ -237,6 +251,15 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
                   _field(controllers['diagnosis']!, 'التشخيص / العطل', maxLines: 3),
                   _field(controllers['work_done']!, 'الإجراء المنفذ / الإصلاح', maxLines: 3),
                   _field(controllers['parts_used']!, 'قطع التبديل والملحقات', maxLines: 2),
+                  _field(controllers['service_provider']!, 'الجهة / مركز الصيانة'),
+                  _field(controllers['invoice_reference']!, 'رقم الفاتورة أو أمر العمل'),
+                  _field(controllers['failure_category']!, 'تصنيف العطل'),
+                  _field(controllers['labor_cost']!, 'تكلفة أجور الصيانة', keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: _nonNegativeNumber),
+                  _field(controllers['parts_cost']!, 'تكلفة قطع التبديل', keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: _nonNegativeNumber),
+                  _field(controllers['currency']!, 'رمز العملة'),
+                  _field(controllers['downtime_hours']!, 'مدة توقف الجهاز بالساعات', keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: _nonNegativeNumber),
+                  _field(controllers['warranty_action']!, 'إجراء الضمان / التغطية'),
+                  _field(controllers['next_maintenance_date']!, 'موعد الصيانة القادمة YYYY-MM-DD'),
                   _field(controllers['completion_date']!, 'تاريخ الإنجاز YYYY-MM-DD'),
                   _field(controllers['notes']!, 'ملاحظات إضافية', maxLines: 3),
                 ],
@@ -271,10 +294,18 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
           'work_done': controllers['work_done']!.text.trim(),
           'parts_used': controllers['parts_used']!.text.trim(),
           'completion_date': controllers['completion_date']!.text.trim(),
+          'service_provider': controllers['service_provider']!.text.trim(),
+          'invoice_reference': controllers['invoice_reference']!.text.trim(),
+          'failure_category': controllers['failure_category']!.text.trim(),
+          'labor_cost': controllers['labor_cost']!.text.trim(),
+          'parts_cost': controllers['parts_cost']!.text.trim(),
+          'currency': controllers['currency']!.text.trim(),
+          'downtime_hours': controllers['downtime_hours']!.text.trim(),
+          'warranty_action': controllers['warranty_action']!.text.trim(),
+          'next_maintenance_date': controllers['next_maintenance_date']!.text.trim(),
           'notes': controllers['notes']!.text.trim(),
           'origin': 'local_maintenance_workflow',
         };
-        meta.remove('cost');
         await _repo.save(
           'maintenance_tickets',
           id: row?['id']?.toString() ?? const Uuid().v4(),
@@ -310,6 +341,16 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
     for (final controller in controllers.values) {
       controller.dispose();
     }
+  }
+
+  String? _nonNegativeNumber(String? value) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return null;
+    final number = double.tryParse(text);
+    if (number == null || !number.isFinite || number < 0) {
+      return 'أدخل رقماً صحيحاً صفرياً أو موجباً.';
+    }
+    return null;
   }
 
   Widget _field(
@@ -354,6 +395,22 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
         'قطع التبديل: ${meta['parts_used']}',
       if ((meta['completion_date']?.toString().trim().isNotEmpty ?? false))
         'تاريخ الإنجاز: ${meta['completion_date']}',
+      if ((meta['service_provider']?.toString().trim().isNotEmpty ?? false))
+        'مركز الصيانة: ${meta['service_provider']}',
+      if ((meta['invoice_reference']?.toString().trim().isNotEmpty ?? false))
+        'الفاتورة / أمر العمل: ${meta['invoice_reference']}',
+      if ((meta['failure_category']?.toString().trim().isNotEmpty ?? false))
+        'تصنيف العطل: ${meta['failure_category']}',
+      if ((meta['labor_cost']?.toString().trim().isNotEmpty ?? false))
+        'أجور الصيانة: ${meta['labor_cost']} ${_value(meta['currency'])}',
+      if ((meta['parts_cost']?.toString().trim().isNotEmpty ?? false))
+        'تكلفة القطع: ${meta['parts_cost']} ${_value(meta['currency'])}',
+      if ((meta['downtime_hours']?.toString().trim().isNotEmpty ?? false))
+        'مدة التوقف بالساعات: ${meta['downtime_hours']}',
+      if ((meta['warranty_action']?.toString().trim().isNotEmpty ?? false))
+        'إجراء الضمان: ${meta['warranty_action']}',
+      if ((meta['next_maintenance_date']?.toString().trim().isNotEmpty ?? false))
+        'الصيانة القادمة: ${meta['next_maintenance_date']}',
       if ((meta['notes']?.toString().trim().isNotEmpty ?? false))
         'ملاحظات: ${meta['notes']}',
     ];
