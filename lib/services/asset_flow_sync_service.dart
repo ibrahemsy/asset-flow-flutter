@@ -44,11 +44,11 @@ class AssetFlowSyncService {
     _SyncResource('audit-logs', 'audit_logs', push: false),
     _SyncResource('device-components', 'device_components', push: false),
     _SyncResource('device-component-movements', 'device_component_movements', push: false),
-    _SyncResource('asset-accessories', 'asset_accessories', push: false),
-    _SyncResource('accessory-movements', 'accessory_movements', push: false),
     _SyncResource('asset-type-definitions', 'asset_type_definitions'),
     _SyncResource('warehouses', 'warehouses'),
     _SyncResource('stock-items', 'stock_items'),
+    _SyncResource('asset-accessories', 'asset_accessories', push: false),
+    _SyncResource('accessory-movements', 'accessory_movements', push: false),
     _SyncResource('stock-balances', 'stock_balances', push: false),
     _SyncResource('stock-movements', 'stock_movements', push: false),
     _SyncResource('stock-item-compatibility', 'stock_item_compatibility'),
@@ -266,7 +266,7 @@ class AssetFlowSyncService {
   }
 
   Future<void> _upsert(
-    TransactionExecutor executor,
+    DatabaseExecutor executor,
     String table,
     Map<String, Object?> row,
   ) async {
