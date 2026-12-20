@@ -33,6 +33,8 @@ dependencies:
 
   # Local utilities
   uuid: ^4.5.1
+  http: ^1.7.0
+  sqflite_common_ffi_web: ^1.3.2
 
 dev_dependencies:
   flutter_test:
