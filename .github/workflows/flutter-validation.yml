@@ -2,10 +2,10 @@ name: Local Windows validation
 
 on:
   push:
-    branches: [feature/local-only-sqlite, feature/local-sqlite-encryption-integration, fix/employee-linked-custody-and-asset-metadata, fix/employees-updated-at-sqlite, fix/sidebar-scroll-navigation, fix/fresh-start-windows-reset, feature/local-backup-password-recovery, feature/local-backup-e2e-tests, feature/employee-identity-detail-fix]
+    branches: [feature/local-only-sqlite, feature/local-sqlite-encryption-integration, fix/employee-linked-custody-and-asset-metadata, fix/employees-updated-at-sqlite, fix/sidebar-scroll-navigation, fix/fresh-start-windows-reset, feature/local-backup-password-recovery, feature/local-backup-e2e-tests, feature/employee-identity-detail-fix, feature/network-outlet-cabling-management]
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
-    branches: [main, fix/sidebar-scroll-navigation, fix/fresh-start-windows-reset, feature/local-backup-e2e-tests]
+    branches: [main, fix/sidebar-scroll-navigation, fix/fresh-start-windows-reset, feature/local-backup-e2e-tests, feature/employee-identity-detail-fix]
   workflow_dispatch:
 
 concurrency:
