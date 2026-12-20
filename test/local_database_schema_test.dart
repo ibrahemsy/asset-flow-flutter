@@ -63,6 +63,13 @@ void main() {
       'telecom_networks',
       'network_switches',
       'network_switch_ports',
+      'network_buildings',
+      'network_floors',
+      'network_rooms',
+      'network_outlets',
+      'network_outlet_jacks',
+      'network_cables',
+      'network_cable_history',
       'pending_requests',
       'audit_logs',
       'attachments',
@@ -96,6 +103,15 @@ void main() {
         'movements_device_date_idx',
         'maintenance_device_idx',
         'ports_switch_idx',
+        'network_floors_building_idx',
+        'network_rooms_floor_idx',
+        'network_outlets_room_idx',
+        'network_jacks_outlet_idx',
+        'network_jacks_switch_idx',
+        'network_cables_endpoint_a_idx',
+        'network_cables_endpoint_b_idx',
+        'network_cables_status_idx',
+        'network_cable_history_cable_date_idx',
         'pending_status_date_idx',
         'audit_created_at_idx',
         'employee_department_history_idx',
@@ -123,6 +139,34 @@ void main() {
         'custody_items_device_idx',
       }),
     );
+  });
+
+  test('version 16 databases migrate to the outlet and cable schema v17', () async {
+    final db = await database.database;
+    await db.execute('DROP TRIGGER IF EXISTS network_cable_no_double_connection_insert');
+    await db.execute('DROP TRIGGER IF EXISTS network_cable_no_double_connection_update');
+    await db.execute('DROP TABLE network_cable_history');
+    await db.execute('DROP TABLE network_cables');
+    await db.execute('DROP TABLE network_outlet_jacks');
+    await db.execute('DROP TABLE network_outlets');
+    await db.execute('DROP TABLE network_rooms');
+    await db.execute('DROP TABLE network_floors');
+    await db.execute('DROP TABLE network_buildings');
+    await db.execute('PRAGMA user_version = 16');
+    await database.close();
+
+    final upgraded = await database.database;
+    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 17);
+    final tables = (await upgraded.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    )).map((row) => row['name'].toString()).toSet();
+    expect(tables, containsAll({
+      'network_buildings', 'network_floors', 'network_rooms',
+      'network_outlets', 'network_outlet_jacks', 'network_cables',
+      'network_cable_history',
+    }));
+    expect(await upgraded.rawQuery('PRAGMA integrity_check'), isNotEmpty);
+    expect((await upgraded.rawQuery('PRAGMA integrity_check')).single.values.single, 'ok');
   });
 
   test('fresh SQLite schema passes integrity and foreign-key checks', () async {
