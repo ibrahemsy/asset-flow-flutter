@@ -100,6 +100,52 @@ class _WebRootState extends State<WebRoot> {
     }
   }
 
+  Future<void> custody() async {
+    final client = api;
+    if (client == null) return;
+    setState(() { busy = true; error = null; });
+    try {
+      final results = await Future.wait([
+        client.list('employees', limit: 500),
+        client.list('devices', limit: 500),
+      ]);
+      if (!mounted) return;
+      final values = await showDialog<Map<String, Object?>>(
+        context: context,
+        builder: (_) => CustodyEditor(employees: results[0], devices: results[1]),
+      );
+      if (values == null) return;
+      final operation = values['operation'] as String;
+      final fromId = values['employeeFromId'] as String?;
+      final toId = values['employeeToId'] as String?;
+      final notes = values['notes'] as String?;
+      final ids = (values['deviceIds'] as List?)?.cast<String>() ?? const <String>[];
+      if (operation == 'handover') {
+        await client.handoverAssets(employeeToId: toId!, deviceIds: ids, conditionOnIssue: values['condition'] as String?, notes: notes);
+      } else if (operation == 'return') {
+        await client.returnAssets(employeeFromId: fromId!, deviceIds: ids, conditionOnReturn: values['returnCondition'] as String?, notes: notes);
+      } else if (operation == 'transfer') {
+        await client.transferAssets(employeeFromId: fromId!, employeeToId: toId!, deviceIds: ids, conditionOnIssue: values['condition'] as String?, notes: notes);
+      } else {
+        await client.replaceAsset(
+          employeeToId: toId!,
+          oldDeviceId: values['oldDeviceId'] as String,
+          newDeviceId: values['newDeviceId'] as String,
+          conditionOnIssue: values['condition'] as String?,
+          conditionOnReturn: values['returnCondition'] as String?,
+          notes: notes,
+        );
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تنفيذ معاملة العهدة وحفظ المحضر في قاعدة البيانات المشتركة.')));
+      await load();
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> logout() async {
     await api?.signOut();
     await api?.close();
@@ -244,6 +290,8 @@ class _WebRootState extends State<WebRoot> {
                         Text(resourceName(selected ?? ''), style: Theme.of(context).textTheme.titleLarge),
                         Wrap(spacing: 8, children: [
                           OutlinedButton.icon(onPressed: busy ? null : load, icon: const Icon(Icons.refresh), label: const Text('تحديث')),
+                          if (selected == 'devices' || selected == 'custody-documents')
+                            OutlinedButton.icon(onPressed: busy ? null : custody, icon: const Icon(Icons.assignment_ind_outlined), label: const Text('معاملة عهدة')),
                           if (canWrite) FilledButton.icon(onPressed: busy ? null : () => edit(), icon: const Icon(Icons.add), label: const Text('إضافة سجل')),
                         ]),
                       ],
@@ -415,3 +463,175 @@ class _RecordEditorState extends State<RecordEditor> {
     ],
   );
 }
+
+class CustodyEditor extends StatefulWidget {
+  const CustodyEditor({super.key, required this.employees, required this.devices});
+  final List<Map<String, dynamic>> employees;
+  final List<Map<String, dynamic>> devices;
+  @override
+  State<CustodyEditor> createState() => _CustodyEditorState();
+}
+
+class _CustodyEditorState extends State<CustodyEditor> {
+  final _formKey = GlobalKey<FormState>();
+  final _notes = TextEditingController();
+  String _operation = 'handover';
+  String? _fromId;
+  String? _toId;
+  String? _oldDeviceId;
+  String? _newDeviceId;
+  String _condition = 'good';
+  String _returnCondition = 'good';
+  final Set<String> _selectedDevices = {};
+
+  @override
+  void dispose() { _notes.dispose(); super.dispose(); }
+
+  String _employeeName(Map<String, dynamic> e) =>
+      (e['full_name'] ?? e['employee_number'] ?? e['id']).toString();
+
+  String _deviceName(Map<String, dynamic> d) =>
+      [d['asset_number'], d['name'], d['serial_number']]
+          .where((v) => v != null && v.toString().isNotEmpty)
+          .join(' — ');
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+    if (_operation != 'replacement' && _selectedDevices.isEmpty) return;
+    if (_operation == 'replacement' && (_oldDeviceId == null || _newDeviceId == null || _oldDeviceId == _newDeviceId)) return;
+    Navigator.of(context).pop(<String, Object?>{
+      'operation': _operation,
+      'employeeFromId': _fromId,
+      'employeeToId': _toId,
+      'deviceIds': _selectedDevices.toList(),
+      'oldDeviceId': _oldDeviceId,
+      'newDeviceId': _newDeviceId,
+      'condition': _condition,
+      'returnCondition': _returnCondition,
+      'notes': _notes.text.trim(),
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final normalAction = _operation != 'replacement';
+    return AlertDialog(
+      title: const Text('معاملة العهدة'),
+      content: SizedBox(
+        width: 620,
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DropdownButtonFormField<String>(
+                  value: _operation,
+                  decoration: const InputDecoration(labelText: 'نوع المعاملة'),
+                  items: const [
+                    DropdownMenuItem(value: 'handover', child: Text('تسليم عهدة')),
+                    DropdownMenuItem(value: 'return', child: Text('إرجاع عهدة')),
+                    DropdownMenuItem(value: 'transfer', child: Text('نقل عهدة بين موظفين')),
+                    DropdownMenuItem(value: 'replacement', child: Text('استبدال جهاز')),
+                  ],
+                  onChanged: (v) => setState(() { _operation = v ?? 'handover'; _selectedDevices.clear(); }),
+                ),
+                const SizedBox(height: 12),
+                if (_operation == 'return' || _operation == 'transfer')
+                  DropdownButtonFormField<String>(
+                    value: _fromId,
+                    decoration: const InputDecoration(labelText: 'الموظف الحالي'),
+                    items: widget.employees.map((e) => DropdownMenuItem(value: e['id'].toString(), child: Text(_employeeName(e)))).toList(),
+                    onChanged: (v) => setState(() => _fromId = v),
+                    validator: (v) => v == null ? 'اختر الموظف الحالي' : null,
+                  ),
+                if (_operation != 'return') ...[
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: _toId,
+                    decoration: InputDecoration(labelText: _operation == 'handover' ? 'الموظف المستلم' : 'الموظف الجديد'),
+                    items: widget.employees.map((e) => DropdownMenuItem(value: e['id'].toString(), child: Text(_employeeName(e)))).toList(),
+                    onChanged: (v) => setState(() => _toId = v),
+                    validator: (v) => v == null ? 'اختر الموظف' : null,
+                  ),
+                ],
+                const SizedBox(height: 14),
+                if (normalAction) ...[
+                  Text('حدد الأجهزة (' + _selectedDevices.length.toString() + ')', style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 6),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 260),
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: widget.devices.map((d) {
+                        final id = d['id'].toString();
+                        final selected = _selectedDevices.contains(id);
+                        return CheckboxListTile(
+                          dense: true,
+                          value: selected,
+                          title: Text(_deviceName(d)),
+                          subtitle: Text((d['status'] ?? '').toString()),
+                          onChanged: (v) => setState(() {
+                            if (v == true) { _selectedDevices.add(id); } else { _selectedDevices.remove(id); }
+                          }),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ] else ...[
+                  DropdownButtonFormField<String>(
+                    value: _oldDeviceId,
+                    decoration: const InputDecoration(labelText: 'الجهاز المستبدل / المُعاد'),
+                    items: widget.devices.map((d) => DropdownMenuItem(value: d['id'].toString(), child: Text(_deviceName(d)))).toList(),
+                    onChanged: (v) => setState(() => _oldDeviceId = v),
+                    validator: (v) => v == null ? 'اختر الجهاز القديم' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: _newDeviceId,
+                    decoration: const InputDecoration(labelText: 'الجهاز البديل / الجديد'),
+                    items: widget.devices.map((d) => DropdownMenuItem(value: d['id'].toString(), child: Text(_deviceName(d)))).toList(),
+                    onChanged: (v) => setState(() => _newDeviceId = v),
+                    validator: (v) => v == null ? 'اختر الجهاز البديل' : null,
+                  ),
+                ],
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: _condition,
+                  decoration: const InputDecoration(labelText: 'حالة الجهاز المسلم'),
+                  items: const [
+                    DropdownMenuItem(value: 'good', child: Text('سليم')),
+                    DropdownMenuItem(value: 'needs_inspection', child: Text('يحتاج إلى فحص')),
+                    DropdownMenuItem(value: 'damaged', child: Text('متضرر')),
+                  ],
+                  onChanged: (v) => setState(() => _condition = v ?? 'good'),
+                ),
+                if (_operation == 'return' || _operation == 'replacement') ...[
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: _returnCondition,
+                    decoration: const InputDecoration(labelText: 'حالة الجهاز المرتجع'),
+                    items: const [
+                      DropdownMenuItem(value: 'good', child: Text('سليم')),
+                      DropdownMenuItem(value: 'needs_inspection', child: Text('يحتاج إلى فحص')),
+                      DropdownMenuItem(value: 'damaged', child: Text('متضرر')),
+                    ],
+                    onChanged: (v) => setState(() => _returnCondition = v ?? 'good'),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                TextField(controller: _notes, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'ملاحظات')),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('إلغاء')),
+        FilledButton(onPressed: _submit, child: const Text('تنفيذ المعاملة')),
+      ],
+    );
+  }
+}
+
