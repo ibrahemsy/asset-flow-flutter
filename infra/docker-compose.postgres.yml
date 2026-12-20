@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: asset-flow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: assetflow
+      POSTGRES_USER: assetflow
+      POSTGRES_PASSWORD: ${ASSETFLOW_DB_PASSWORD:?Set ASSETFLOW_DB_PASSWORD in your environment}
+    ports:
+      - "5432:5432"
+    volumes:
+      - assetflow_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U assetflow -d assetflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+volumes:
+  assetflow_postgres_data:
