@@ -170,6 +170,74 @@ class AssetFlowApiClient {
         body: {'decision': decision, 'reason': reason},
       ));
 
+  Future<List<Map<String, dynamic>>> deviceComponents({
+    String? deviceId,
+    String? status,
+  }) async {
+    final query = <String, String>{};
+    if (deviceId != null) query['deviceId'] = deviceId;
+    if (status != null) query['status'] = status;
+    final suffix = query.isEmpty ? '' : '?${Uri(queryParameters: query).query}';
+    final result = await _send('GET', '/api/v1/components/$suffix');
+    if (result is! List) throw const AssetFlowApiException('Invalid device components response.');
+    return result.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<Map<String, dynamic>> registerDeviceComponent({
+    required String deviceId,
+    required String componentType,
+    required String name,
+    String? componentNumber,
+    String? manufacturer,
+    String? model,
+    String? serialNumber,
+    String? partNumber,
+    String? condition,
+    String? initialStatus,
+    Map<String, Object?> specifications = const {},
+    String? reason,
+  }) async =>
+      _asMap(await _send('POST', '/api/v1/components/', body: {
+        'deviceId': deviceId,
+        'componentType': componentType,
+        'name': name,
+        'componentNumber': componentNumber,
+        'manufacturer': manufacturer,
+        'model': model,
+        'serialNumber': serialNumber,
+        'partNumber': partNumber,
+        'condition': condition,
+        'initialStatus': initialStatus,
+        'specifications': specifications,
+        'reason': reason,
+      }));
+
+  Future<List<Map<String, dynamic>>> componentHistory(String id) async {
+    final result = await _send('GET', '/api/v1/components/${Uri.encodeComponent(id)}/history');
+    if (result is! List) throw const AssetFlowApiException('Invalid component history response.');
+    return result.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<Map<String, dynamic>> componentAction(
+    String id, {
+    required String action,
+    required String reason,
+    String? deviceId,
+    String? replacementComponentId,
+    String? condition,
+  }) async =>
+      _asMap(await _send(
+        'POST',
+        '/api/v1/components/${Uri.encodeComponent(id)}/actions',
+        body: {
+          'action': action,
+          'reason': reason,
+          'deviceId': deviceId,
+          'replacementComponentId': replacementComponentId,
+          'condition': condition,
+        },
+      ));
+
   Future<List<Map<String, dynamic>>> accessories({
     String? status,
     String? deviceId,
