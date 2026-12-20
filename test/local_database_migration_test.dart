@@ -283,7 +283,7 @@ void main() {
     activeDatabase = LocalDatabase.forTesting(databasePath);
     final upgraded = await activeDatabase.database;
 
-    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 17);
+    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 19);
     final unique = (await upgraded.query(
       'movements',
       where: 'id = ?',
@@ -446,7 +446,7 @@ void main() {
 
     final encrypted = await activeDatabase.database;
     final version = await encrypted.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 17);
+    expect(version.single.values.single, 19);
 
     final deviceColumns = await encrypted.rawQuery('PRAGMA table_info(devices)');
     expect(
