@@ -291,33 +291,21 @@ class AssetFlowSyncService {
         if (row['id'] != null) row['id'].toString(): row,
     };
 
-    final localGroups = <String, List<Map<String, Object?>>>{};
-    for (final row in localRows) {
-      final type = row['entity_type']?.toString() ?? '';
-      final entityId = row['entity_id']?.toString() ?? '';
-      if (type.isEmpty || entityId.isEmpty) continue;
-      final key = '$type\u0000$entityId';
-      localGroups.putIfAbsent(key, () => []).add(Map<String, Object?>.from(row));
-    }
-
     final localFilesById = <String, LocalAttachment>{};
-    for (final group in localGroups.values) {
-      if (group.isEmpty) continue;
-      final first = group.first;
+    for (final row in localRows) {
+      final id = row['id']?.toString() ?? '';
+      if (id.isEmpty) continue;
       try {
-        final items = await localService.list(
-          entityType: first['entity_type'].toString(),
-          entityId: first['entity_id'].toString(),
+        final item = await localService.byId(
+          id: id,
           actorId: actorId,
           actorUsername: actorUsername,
         );
-        for (final item in items) {
-          localFilesById[item.id] = item;
-        }
+        if (item != null) localFilesById[id] = item;
       } catch (error) {
         warnings.add(
-          'تعذر فحص مرفقات ${first['entity_type']}/${first['entity_id']} محلياً؛ '
-          'ستُحاول المزامنة إصلاحها من الخادم عند تطابق البصمة: $error',
+          'تعذر فحص المرفق ${row['original_name'] ?? id} محلياً؛ '
+          'ستُحاول المزامنة استعادته من الخادم عند تطابق البصمة: $error',
         );
       }
     }
@@ -338,7 +326,22 @@ class AssetFlowSyncService {
           );
           continue;
         }
-        if (!localFilesById.containsKey(id)) {
+        var localFileVerified = false;
+        final localItem = localFilesById[id];
+        if (localItem != null) {
+          try {
+            await localService.readBytes(
+              localItem,
+              actorId: actorId,
+              actorUsername: actorUsername,
+            );
+            localFileVerified = true;
+          } catch (_) {
+            // Continue below and repair this individual file from the central
+            // copy, but only after the server metadata digest has matched.
+          }
+        }
+        if (!localFileVerified) {
           try {
             final bytes = await api.downloadAttachmentBytes(id);
             await localService.importBytes(
