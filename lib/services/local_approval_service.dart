@@ -15,7 +15,7 @@ class LocalApprovalService {
   static const _uuid = Uuid();
 
   static const Map<String, Set<String>> _columns = {
-    'employees': {'employee_number','full_name','department','job_title','phone','email','status','data_json'},
+    'employees': {'employee_number','full_name','department','department_id','job_title','phone','email','status','data_json'},
     'devices': {'asset_number','barcode','serial_number','name','category','status','location','assigned_employee','data_json'},
     'custody_cards': {'card_number','employee_name','status','data_json'},
     'maintenance_tickets': {'ticket_number','device_id','status','report_date','data_json'},
