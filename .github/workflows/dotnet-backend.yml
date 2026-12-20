@@ -137,8 +137,8 @@ jobs:
           try:
               call("POST", "/api/v1/network/cables", cable_request, token)
               raise AssertionError("duplicate installed cable endpoint was accepted")
-          except urllib.error.HTTPError as error:
-              assert error.code == 409, f"expected cable endpoint conflict, got HTTP {error.code}"
+          except AssertionError as error:
+              assert "returned HTTP 409" in str(error), f"expected cable endpoint conflict, got: {error}"
 
           # Multi-device issue, transfer, return, and single-device replacement are atomic workflows.
           _, employee2 = call("POST", "/api/v1/data/employees", {
