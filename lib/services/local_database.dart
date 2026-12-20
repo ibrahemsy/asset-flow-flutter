@@ -7,11 +7,13 @@ import 'local_database_platform_stub.dart'
     if (dart.library.js_interop) 'local_database_platform_web.dart' as platform;
 
 import 'local_database_encryption_coordinator_stub.dart'
-    if (dart.library.io) 'local_database_encryption_coordinator.dart';
+    if (dart.library.io) 'local_database_encryption_coordinator.dart'
+    if (dart.library.js_interop) 'local_database_encryption_coordinator_web.dart';
 import 'local_database_key_store.dart';
 
-/// Encrypted local SQLite database for native platforms. No network
-/// connection or hosted backend is required by this service.
+/// Encrypted local SQLite database. Native platforms use SQLite3MC
+/// filesystem encryption; Web uses SQLite3MC's encrypted IndexedDB VFS.
+/// No hosted database service is required at runtime.
 class LocalDatabase {
   static const int _schemaVersion = 22;
   LocalDatabase._()
