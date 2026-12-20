@@ -11,7 +11,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: asset-flow-flutter-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.sha || github.sha }}
+  # Keep push and pull_request in separate groups, but supersede older commits
+  # on the same branch/event so obsolete six-job matrices do not fill the queue.
+  group: asset-flow-flutter-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 env:
