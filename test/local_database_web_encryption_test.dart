@@ -34,8 +34,8 @@ Future<void> _initializeChromeTestFactory() async {
   // Flutter Web build serves the contents of web/ at the site root.
   databaseFactory = createDatabaseFactoryFfiWeb(
     options: SqfliteFfiWebOptions(
-      sqlite3WasmUri: Uri.parse('/web/sqlite3mc.wasm'),
-      sharedWorkerUri: Uri.parse('/web/sqflite_sw.js?wasm=sqlite3mc'),
+      sqlite3WasmUri: Uri.parse('sqlite3mc.wasm'),
+      sharedWorkerUri: Uri.parse('sqflite_sw.js?wasm=sqlite3mc'),
     ),
   );
 }
