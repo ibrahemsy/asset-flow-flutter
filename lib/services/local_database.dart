@@ -1,36 +1,41 @@
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:flutter/foundation.dart';
-import 'package:sqflite/sqflite.dart' as sqflite;
+import 'package:sqflite/sqflite.dart';
 
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'local_database_platform_stub.dart'
+    if (dart.library.io) 'local_database_platform_io.dart'
+    if (dart.library.js_interop) 'local_database_platform_web.dart' as platform;
 
-import 'local_database_encryption_coordinator.dart';
+import 'local_database_encryption_coordinator_stub.dart'
+    if (dart.library.io) 'local_database_encryption_coordinator.dart'
+    if (dart.library.js_interop) 'local_database_encryption_coordinator_web.dart';
 import 'local_database_key_store.dart';
 
-/// Local SQLite database for the Windows desktop edition.
-/// No network connection or hosted backend is required by this service.
+/// Encrypted local SQLite database. Native platforms use SQLite3MC
+/// filesystem encryption; Web uses SQLite3MC's encrypted IndexedDB VFS.
+/// No hosted database service is required at runtime.
 class LocalDatabase {
-  static const int _schemaVersion = 20;
+  static const int _schemaVersion = 22;
   LocalDatabase._()
       : _databasePathOverride = null,
-        _encryptionEnabled = Platform.isWindows,
-        _keyStore = LocalDatabaseKeyStore();
+        _encryptionEnabled = platform.isEncryptionSupported,
+        _keyStore = LocalDatabaseKeyStore(),
+        _initializeFactoryOverride = null;
 
   LocalDatabase.forTesting(
     String databasePath, {
     bool enableEncryption = false,
     LocalDatabaseKeyStore? keyStore,
+    Future<void> Function()? initializeFactory,
   })  : _databasePathOverride = databasePath,
         _encryptionEnabled = enableEncryption,
-        _keyStore = keyStore ?? LocalDatabaseKeyStore();
+        _keyStore = keyStore ?? LocalDatabaseKeyStore(),
+        _initializeFactoryOverride = initializeFactory;
 
   final String? _databasePathOverride;
   final bool _encryptionEnabled;
   final LocalDatabaseKeyStore _keyStore;
+  final Future<void> Function()? _initializeFactoryOverride;
 
   bool get encryptionEnabled => _encryptionEnabled;
 
@@ -59,33 +64,27 @@ class LocalDatabase {
   }
 
   Future<Database> _open() async {
-    if (_databasePathOverride != null ||
-        defaultTargetPlatform == TargetPlatform.windows ||
-        defaultTargetPlatform == TargetPlatform.linux) {
-      sqfliteFfiInit();
-      databaseFactory = databaseFactoryFfi;
-    } else {
-      // Android/iOS use the native SQLite plugin; Windows/Linux stay FFI-only.
-      databaseFactory = sqflite.databaseFactory;
-    }
+    final initializeFactory =
+        _initializeFactoryOverride ?? platform.initializeDatabaseFactory;
+    await initializeFactory();
 
-    final filePath = _databasePathOverride ??
-        p.join(
-          (await getApplicationSupportDirectory()).path,
-          'data',
-          'asset_flow.sqlite3',
-        );
-    final dataDirectory = Directory(p.dirname(filePath));
-    if (!await dataDirectory.exists()) {
-      await dataDirectory.create(recursive: true);
-    }
+    final filePath = _databasePathOverride ?? await platform.defaultDatabasePath();
+    await platform.ensureDatabaseDirectory(filePath);
+
     Future<void> configure(Database db) async {
       await db.execute('PRAGMA foreign_keys = ON');
-      await db.execute('PRAGMA journal_mode = WAL');
+      // The encrypted IndexedDB VFS is not a conventional filesystem and
+      // does not support the native WAL journaling mode.
+      if (!platform.isWebPlatform) {
+        await db.execute('PRAGMA journal_mode = WAL');
+      }
       await db.execute('PRAGMA busy_timeout = 5000');
     }
 
     if (_encryptionEnabled) {
+      if (!platform.isEncryptionSupported) {
+        throw UnsupportedError('Encrypted SQLite is not supported on this platform.');
+      }
       final coordinator = LocalDatabaseEncryptionCoordinator(
         databaseFactory: databaseFactory,
         keyStore: _keyStore,
@@ -319,6 +318,8 @@ class LocalDatabase {
       )
     ''');
     await db.execute('CREATE INDEX attachments_entity_idx ON attachments(entity_type, entity_id)');
+    await _createAttachmentDeletionOutboxSchema(db);
+    await _createCustodyOperationOutboxSchema(db);
     await db.execute('CREATE INDEX movements_device_date_idx ON movements(device_id, date)');
     await db.execute('CREATE INDEX maintenance_device_idx ON maintenance_tickets(device_id)');
     await db.execute('CREATE INDEX ports_switch_idx ON network_switch_ports(switch_id)');
@@ -339,6 +340,53 @@ class LocalDatabase {
   /// Structured offline cabling, outlets, room locations, and immutable link history.
   /// Endpoints are polymorphic so a cable can terminate at a device, outlet jack,
   /// or a physical switch port without duplicating device inventories.
+  Future<void> _createAttachmentDeletionOutboxSchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS attachment_deletion_outbox (
+        id TEXT PRIMARY KEY,
+        attachment_id TEXT NOT NULL UNIQUE,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        original_name TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        deleted_at TEXT NOT NULL,
+        actor_id TEXT,
+        actor_username TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        last_error TEXT
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS attachment_deletion_outbox_date_idx '
+      'ON attachment_deletion_outbox(deleted_at)',
+    );
+  }
+
+  Future<void> _createCustodyOperationOutboxSchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS custody_operation_outbox (
+        operation_id TEXT PRIMARY KEY,
+        document_id TEXT NOT NULL,
+        document_number TEXT NOT NULL,
+        document_type TEXT NOT NULL CHECK (document_type IN ('handover','return','transfer','replacement')),
+        request_json TEXT NOT NULL,
+        actor_id TEXT NOT NULL,
+        actor_username TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        last_error TEXT
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS custody_operation_outbox_created_idx '
+      'ON custody_operation_outbox(created_at)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS custody_operation_outbox_document_idx '
+      'ON custody_operation_outbox(document_id)',
+    );
+  }
+
   Future<void> _createNetworkCablingSchema(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS network_buildings (
@@ -662,6 +710,8 @@ class LocalDatabase {
       await addColumn('stock_movement_number', 'TEXT');
     }
     if (oldVersion < 20) await _createNetworkRouteSegmentHistorySchema(db);
+    if (oldVersion < 21) await _createAttachmentDeletionOutboxSchema(db);
+    if (oldVersion < 22) await _createCustodyOperationOutboxSchema(db);
     await db.execute('PRAGMA user_version = $newVersion');
   }
 
