@@ -157,6 +157,54 @@ void main() {
     );
   });
 
+  test('local deletion persists a durable tombstone for central replay', () async {
+    final bytes = <int>[10, 20, 30, 40];
+    final digest = sha256.convert(bytes).toString();
+    const attachmentId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+    final item = await attachments.importBytes(
+      id: attachmentId,
+      entityType: 'device',
+      entityId: 'device-delete-test',
+      originalName: 'delete-me.bin',
+      mimeType: 'application/octet-stream',
+      bytes: bytes,
+      expectedSha256: digest,
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+
+    await attachments.delete(
+      attachmentId,
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+    await attachments.delete(
+      attachmentId,
+      actorId: director.id,
+      actorUsername: director.username,
+    );
+
+    final db = await database.database;
+    expect(
+      await db.query('attachments', where: 'id = ?', whereArgs: [attachmentId]),
+      isEmpty,
+    );
+    final tombstones = await db.query(
+      'attachment_deletion_outbox',
+      where: 'attachment_id = ?',
+      whereArgs: [attachmentId],
+    );
+    expect(tombstones, hasLength(1));
+    expect(tombstones.single['entity_type'], 'device');
+    expect(tombstones.single['entity_id'], 'device-delete-test');
+    expect(tombstones.single['original_name'], 'delete-me.bin');
+    expect(tombstones.single['sha256'], digest);
+    expect(tombstones.single['actor_id'], director.id);
+    expect(tombstones.single['actor_username'], director.username);
+    expect(await File(item.path).exists(), isFalse);
+  });
+
   test('inactive technician cannot mutate local attachments', () async {
     await auth.setUserActive(
       actingAdministratorId: director.id,
