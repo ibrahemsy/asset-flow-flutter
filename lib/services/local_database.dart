@@ -19,19 +19,23 @@ class LocalDatabase {
   LocalDatabase._()
       : _databasePathOverride = null,
         _encryptionEnabled = platform.isEncryptionSupported,
-        _keyStore = LocalDatabaseKeyStore();
+        _keyStore = LocalDatabaseKeyStore(),
+        _initializeFactoryOverride = null;
 
   LocalDatabase.forTesting(
     String databasePath, {
     bool enableEncryption = false,
     LocalDatabaseKeyStore? keyStore,
+    Future<void> Function()? initializeFactory,
   })  : _databasePathOverride = databasePath,
         _encryptionEnabled = enableEncryption,
-        _keyStore = keyStore ?? LocalDatabaseKeyStore();
+        _keyStore = keyStore ?? LocalDatabaseKeyStore(),
+        _initializeFactoryOverride = initializeFactory;
 
   final String? _databasePathOverride;
   final bool _encryptionEnabled;
   final LocalDatabaseKeyStore _keyStore;
+  final Future<void> Function()? _initializeFactoryOverride;
 
   bool get encryptionEnabled => _encryptionEnabled;
 
@@ -60,7 +64,9 @@ class LocalDatabase {
   }
 
   Future<Database> _open() async {
-    await platform.initializeDatabaseFactory();
+    final initializeFactory =
+        _initializeFactoryOverride ?? platform.initializeDatabaseFactory;
+    await initializeFactory();
 
     final filePath = _databasePathOverride ?? await platform.defaultDatabasePath();
     await platform.ensureDatabaseDirectory(filePath);
