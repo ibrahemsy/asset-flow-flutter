@@ -37,6 +37,7 @@ void main() {
       expect(titles, isNot(contains('سجل التدقيق')));
       expect(titles, isNot(contains('طلبات الموافقة')));
       expect(titles, isNot(contains('إدارة المستخدمين')));
+      expect(titles, isNot(contains('إعدادات النظام')));
       expect(titles, contains('نقاط الشبكة والكابلات'));
       expect(titles, hasLength(17));
     });
@@ -60,6 +61,7 @@ void main() {
       expect(titles, isNot(contains('إدارة المستخدمين')));
       expect(titles, isNot(contains('المكونات الداخلية للأصول')));
       expect(titles, isNot(contains('المستودعات والمخزون')));
+      expect(titles, isNot(contains('إعدادات النظام')));
       expect(titles, hasLength(15));
     });
 
