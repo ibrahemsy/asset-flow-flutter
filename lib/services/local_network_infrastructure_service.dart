@@ -24,7 +24,7 @@ class LocalNetworkInfrastructureService {
     'device_to_device',
     'other',
   };
-  static const endpointTypes = <String>{'device', 'outlet_jack', 'switch_port'};
+  static const endpointTypes = <String>{'device', 'outlet_jack', 'outlet_back', 'switch_port'};
   static const usageTypes = <String>{
     'lan', 'internet', 'shared', 'ip_phone', 'cctv', 'private', 'spare', 'other',
   };
@@ -245,7 +245,7 @@ class LocalNetworkInfrastructureService {
     if (id.trim().isEmpty) throw ArgumentError('يجب تحديد طرفي الكابل.');
     final table = switch (type) {
       'device' => 'devices',
-      'outlet_jack' => 'network_outlet_jacks',
+      'outlet_jack' || 'outlet_back' => 'network_outlet_jacks',
       'switch_port' => 'network_switch_ports',
       _ => throw ArgumentError('نوع طرف الكابل غير مدعوم.'),
     };
@@ -261,7 +261,7 @@ class LocalNetworkInfrastructureService {
     final pair = {a, b};
     return switch (kind) {
       'computer_to_outlet' => pair.length == 2 && pair.containsAll({'device', 'outlet_jack'}),
-      'outlet_to_switch' => pair.length == 2 && pair.containsAll({'outlet_jack', 'switch_port'}),
+      'outlet_to_switch' => pair.length == 2 && pair.containsAll({'outlet_back', 'switch_port'}),
       'switch_to_switch' => a == 'switch_port' && b == 'switch_port',
       'switch_to_hub' || 'hub_to_switch' =>
         pair.length == 2 && pair.containsAll({'switch_port', 'device'}),
