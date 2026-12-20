@@ -730,23 +730,23 @@ class _InventoryMovementEditorState extends State<InventoryMovementEditor> {
   }
 
   String _itemLabel(Map<String, dynamic> row) =>
-      '\${row['item_code'] ?? ''} — \${row['name'] ?? ''} (\${row['unit'] ?? ''})';
+      '${row['item_code'] ?? ''} — ${row['name'] ?? ''} (${row['unit'] ?? ''})';
 
   String _warehouseLabel(Map<String, dynamic> row) =>
-      '\${row['code'] ?? ''} — \${row['name'] ?? ''}';
+      '${row['code'] ?? ''} — ${row['name'] ?? ''}';
 
   void _submit() {
     if (!_key.currentState!.validate()) return;
     final quantity = num.tryParse(_quantity.text.trim().replaceAll(',', '.'));
     if (quantity == null || quantity <= 0) return;
     final serials = _serials.text
-        .split(RegExp(r'[\\r\\n,;]+'))
+        .split(RegExp(r'[\r\n,;]+'))
         .map((x) => x.trim())
         .where((x) => x.isNotEmpty)
         .toSet()
         .toList();
     if (_serials.text.trim().isNotEmpty && serials.length != _serials.text
-        .split(RegExp(r'[\\r\\n,;]+')).where((x) => x.trim().isNotEmpty).length) {
+        .split(RegExp(r'[\r\n,;]+')).where((x) => x.trim().isNotEmpty).length) {
       return;
     }
     Navigator.of(context).pop(<String, Object?>{
