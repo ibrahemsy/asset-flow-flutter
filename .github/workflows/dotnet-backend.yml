@@ -236,6 +236,24 @@ jobs:
           status, serials = call("GET", "/api/v1/inventory/items/" + serial_item["id"] + "/serials", token=token)
           serial_status = {row["serial_number"]: row["status"] for row in serials}
           assert serial_status == {"CI-SN-001": "issued", "CI-SN-002": "available"}
+          status, serial_return = call("POST", "/api/v1/inventory/movements", {
+              "movementType": "return", "itemId": serial_item["id"], "quantity": 1,
+              "destinationWarehouseId": warehouse_b["id"], "reason": "CI serial return",
+              "serialNumbers": ["CI-SN-001"]
+          }, token)
+          assert status == 201
+          status, serials = call("GET", "/api/v1/inventory/items/" + serial_item["id"] + "/serials", token=token)
+          returned = {row["serial_number"]: row for row in serials}
+          assert returned["CI-SN-001"]["status"] == "available"
+          assert returned["CI-SN-001"]["warehouse_id"] == warehouse_b["id"]
+          assert returned["CI-SN-001"]["assigned_device_id"] is None
+          assert returned["CI-SN-001"]["assigned_employee_id"] is None
+          with sqlite3.connect(path) as db:
+              transfer_rows = db.execute(
+                  "SELECT movement_type FROM stock_movements WHERE movement_number=? ORDER BY movement_type",
+                  (transfer_stock["movementNumber"],)
+              ).fetchall()
+              assert {row[0] for row in transfer_rows} == {"transfer_in", "transfer_out"}
 
           # Accessories: attach, replace, detach, issue to employee, return to warehouse.
           _, accessory_old = call("POST", "/api/v1/data/asset-accessories", {
@@ -302,7 +320,43 @@ jobs:
           status, component_history = call("GET", "/api/v1/components/" + component_new["id"] + "/history", token=token)
           assert status == 200 and len(component_history) >= 3
 
-          print("Verified authentication, SQLite schema, employee CRUD, cables, custody, inventory, accessories and component lifecycle.")
+          # Route segments use physical endpoints and can return measured cable length to stock.
+          _, device_g = call("POST", "/api/v1/data/devices", {"name": "CI Route Device G"}, token)
+          _, device_h = call("POST", "/api/v1/data/devices", {"name": "CI Route Device H"}, token)
+          _, route = call("POST", "/api/v1/data/network-cable-routes", {
+              "route_code": "CI-ROUTE-001", "name": "CI Cable Route", "usage_type": "lan"
+          }, token)
+          _, meter_item = call("POST", "/api/v1/data/stock-items", {
+              "item_code": "CI-METER-001", "name": "CI Cat6 Meter", "category": "cable",
+              "unit": "متر", "track_serial": 0
+          }, token)
+          status, meter_receipt = call("POST", "/api/v1/inventory/movements", {
+              "movementType": "receipt", "itemId": meter_item["id"], "quantity": 20,
+              "destinationWarehouseId": warehouse_a["id"], "reason": "CI measured cable receipt"
+          }, token)
+          assert status == 201
+          status, segment = call("POST", "/api/v1/network/cable-routes/" + route["id"] + "/segments", {
+              "sequenceNumber": 1, "cableNumber": "CI-ROUTE-CABLE-001",
+              "fromType": "device", "fromId": device_g["id"], "fromPort": "LAN1",
+              "toType": "device", "toId": device_h["id"], "toPort": "LAN1",
+              "cableType": "Cat6", "lengthMeters": 7, "lengthKind": "actual",
+              "status": "installed", "stockItemId": meter_item["id"],
+              "stockWarehouseId": warehouse_a["id"]
+          }, token)
+          assert status == 201
+          status, meter_balances = call("GET", "/api/v1/inventory/balances?itemId=" + meter_item["id"], token=token)
+          assert abs(next(x["quantity"] for x in meter_balances if x["warehouse_id"] == warehouse_a["id"]) - 13) < 0.001
+          status, removed_segment = call("POST", "/api/v1/network/cable-routes/segments/" + segment["id"] + "/remove", {
+              "reason": "CI route cable removal", "recoveredLengthMeters": 6,
+              "recoveredStockItemId": meter_item["id"], "recoveryWarehouseId": warehouse_b["id"]
+          }, token)
+          assert status == 200 and removed_segment["status"] == "removed"
+          status, meter_balances = call("GET", "/api/v1/inventory/balances?itemId=" + meter_item["id"], token=token)
+          meter_quantities = {x["warehouse_id"]: x["quantity"] for x in meter_balances}
+          assert abs(meter_quantities[warehouse_a["id"]] - 13) < 0.001
+          assert abs(meter_quantities[warehouse_b["id"]] - 6) < 0.001
+
+          print("Verified authentication, SQLite schema, employee CRUD, direct cables, route segments and recovery, custody, inventory, accessories and components.")
           PY
       - name: Print API logs on failure
         if: failure()
