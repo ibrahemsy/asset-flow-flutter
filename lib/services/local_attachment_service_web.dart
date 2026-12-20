@@ -122,20 +122,46 @@ class LocalAttachmentService {
       whereArgs: [id],
       limit: 1,
     );
+    final name = _safeFileName(originalName);
+    final digest = sha256.convert(bytes).toString();
     if (existing.isNotEmpty) {
       final row = existing.first;
       if (row['entity_type'] != type || row['entity_id'] != entity) {
         throw StateError('Attachment ID already belongs to a different record.');
       }
-      final current = await _readRowBytes(row);
-      if (sha256.convert(current).toString() != expectedSha256.toLowerCase()) {
-        throw const FormatException('The existing browser attachment does not match the remote file.');
+      if (row['sha256']?.toString().toLowerCase() != digest) {
+        throw const FormatException('The existing browser attachment has a different SHA-256 digest.');
       }
-      return _fromRow(row);
+      try {
+        final current = await _readRowBytes(row);
+        if (sha256.convert(current).toString() == digest) return _fromRow(row);
+      } catch (_) {
+        // A matching metadata row with a corrupt/missing blob is repaired
+        // from the authenticated server bytes after their SHA-256 check.
+      }
+      await db.update(
+        'attachments',
+        {
+          'original_name': name,
+          'relative_path': _blobPrefix + base64Encode(bytes),
+          'mime_type': mimeType,
+          'size_bytes': bytes.length,
+          'sha256': digest,
+        },
+        where: 'id = ? AND entity_type = ? AND entity_id = ?',
+        whereArgs: [id, type, entity],
+      );
+      return LocalAttachment(
+        id: id,
+        entityType: type,
+        entityId: entity,
+        originalName: name,
+        path: '$_blobPrefix$id',
+        sizeBytes: bytes.length,
+        sha256: digest,
+      );
     }
 
-    final name = _safeFileName(originalName);
-    final digest = sha256.convert(bytes).toString();
     await db.insert('attachments', {
       'id': id,
       'entity_type': type,
