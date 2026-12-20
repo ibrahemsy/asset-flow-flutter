@@ -1,8 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import '../services/local_auth_service.dart';
 import '../services/local_repository.dart';
 import '../services/local_custody_service.dart';
@@ -84,10 +84,19 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
     final body=_rows.map((row)=>'<tr>'+row.map((v)=>'<td>'+esc(v)+'</td>').join()+'</tr>').join();
     final html='<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>تقرير Asset Flow</title><style>body{font-family:Tahoma,Arial;margin:24px;color:#172033}h1{text-align:center}p{color:#444}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #667085;padding:7px;text-align:right}th{background:#e9eef5}@media print{button{display:none}body{margin:12mm}}</style><body><button onclick="window.print()">طباعة</button><h1>تقرير إدارة الأصول والعهدة</h1><p>نوع التقرير: '+esc(_type)+' | تاريخ الإنشاء: '+esc(DateTime.now().toLocal().toString())+'</p><p>عدد السجلات المعروضة: '+_rows.length.toString()+'</p><table><thead><tr>'+headers+'</tr></thead><tbody>'+body+'</tbody></table></body></html>';
     try {
-      final path=await FilePicker.saveFile(dialogTitle:'حفظ التقرير للطباعة',fileName:'asset_flow_'+_type+'_report.html',type:FileType.custom,allowedExtensions:['html']);
+      final path=await FilePicker.saveFile(
+        dialogTitle:'حفظ التقرير للطباعة',
+        fileName:'asset_flow_'+_type+'_report.html',
+        type:FileType.custom,
+        allowedExtensions:['html'],
+        bytes:Uint8List.fromList(utf8.encode(html)),
+      );
       if(path==null)return;
-      await File(path).writeAsString(html,flush:true);
-      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تم حفظ التقرير. افتح ملف HTML ثم اختر طباعة أو Ctrl+P: '+path)));
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content:Text(kIsWeb
+          ? 'تم تنزيل تقرير HTML. افتحه في المتصفح ثم اختر طباعة.'
+          : 'تم حفظ التقرير. افتح ملف HTML ثم اختر طباعة أو Ctrl+P: '+path),
+      ));
     } catch(e) {
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر حفظ التقرير للطباعة: '+e.toString())));
     }
