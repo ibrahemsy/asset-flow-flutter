@@ -33,9 +33,13 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
     try{
       if (widget.centralApi != null) {
         final sync = await AssetFlowSyncService().synchronize(widget.centralApi!);
-        if (sync.hasFailures && mounted) {
+        if (sync.hasAlerts && mounted) {
+          final details = [
+            ...sync.warnings.take(2),
+            ...sync.failures.take(2),
+          ].join(' | ');
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('بعض بيانات التقارير لم تكتمل مزامنتها: ${sync.failures.take(3).join(' | ')}'),
+            content: Text('تنبيهات مزامنة بيانات التقارير: $details'),
           ));
         }
       }
