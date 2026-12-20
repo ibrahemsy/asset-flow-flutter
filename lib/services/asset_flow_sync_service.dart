@@ -360,7 +360,6 @@ class AssetFlowSyncService {
     final initialStatus = status == 'in_stock' ? 'in_stock' : 'installed';
     final created = await api.registerDeviceComponent(
       id: local['id']?.toString(),
-      id: local['id']?.toString(),
       deviceId: local['device_id']?.toString() ?? '',
       componentType: local['component_type']?.toString() ?? 'other',
       name: local['name']?.toString() ?? 'Component',
