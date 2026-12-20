@@ -244,6 +244,13 @@ jobs:
               "action": "replace", "replacementAccessoryId": accessory_new["id"], "reason": "CI replace"
           }, token)
           assert status == 200 and replaced_accessory["replacementAccessoryId"] == accessory_new["id"]
+          with sqlite3.connect(path) as db:
+              db.row_factory = sqlite3.Row
+              replacement_state = dict(db.execute(
+                  "SELECT id,status,device_id,assigned_employee,assigned_employee_id FROM asset_accessories WHERE id=?",
+                  (accessory_new["id"],)
+              ).fetchone())
+              print("Accessory replacement DB state:", replacement_state)
           status, detached = call("POST", "/api/v1/accessories/" + accessory_new["id"] + "/actions", {
               "action": "detach", "reason": "CI detach"
           }, token)
