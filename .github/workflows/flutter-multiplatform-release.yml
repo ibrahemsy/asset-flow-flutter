@@ -1,0 +1,148 @@
+name: Flutter multi-platform release
+
+on:
+  push:
+    branches: [feature/android-apk-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.3
+
+jobs:
+  validate:
+    name: Analyze and test Flutter application
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+          pub-cache: true
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Static analysis
+        run: flutter analyze --no-fatal-infos
+      - name: Unit and widget tests
+        timeout-minutes: 30
+        run: flutter test --reporter expanded --concurrency 2 --timeout 2m
+
+  android:
+    name: Build Android APK
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+          pub-cache: true
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Build release APK
+        run: flutter build apk --release --obfuscate --split-debug-info=build/symbols/android
+      - name: Verify and checksum APK
+        shell: bash
+        run: |
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK"
+          mkdir -p dist
+          cp "$APK" "dist/AssetFlow-Android-Universal.apk"
+          sha256sum dist/AssetFlow-Android-Universal.apk | tee dist/SHA256SUMS.txt
+      - name: Upload Android package
+        uses: actions/upload-artifact@v4
+        with:
+          name: asset-flow-android-apk
+          path: |
+            dist/AssetFlow-Android-Universal.apk
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  windows:
+    name: Build Windows desktop
+    needs: validate
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+          pub-cache: true
+      - name: Enable Windows desktop
+        run: flutter config --enable-windows-desktop
+      - name: Generate Windows runner
+        run: flutter create --platforms=windows --org com.ibrahemsy --project-name asset_flow_flutter --no-pub .
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Build Windows release
+        run: flutter build windows --release --obfuscate --split-debug-info=build/symbols/windows
+      - name: Prepare Windows distribution
+        shell: pwsh
+        run: |
+          $source = "build/windows/x64/runner/Release"
+          if (!(Test-Path "$source/*.exe")) { throw "Windows executable was not produced." }
+          Get-ChildItem -Path $source -Recurse -File -Include *.pdb,*.ilk,*.map | Remove-Item -Force
+          $licenseDestination = Join-Path $source "licenses/sqlite3mc"
+          New-Item -ItemType Directory -Force -Path $licenseDestination | Out-Null
+          Copy-Item "third_party/sqlite3mc/LICENSE" -Destination $licenseDestination -Force
+          Copy-Item "third_party/sqlite3mc/LICENSE.spdx" -Destination $licenseDestination -Force
+          Copy-Item "third_party/sqlite3mc/THIRD_PARTY_NOTICES.md" -Destination $licenseDestination -Force
+          Copy-Item "third_party/sqlite3mc/UPSTREAM_VERSION.md" -Destination $licenseDestination -Force
+          Copy-Item "third_party/sqlite3mc/licenses" -Destination $licenseDestination -Recurse -Force
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          Compress-Archive -Path "$source/*" -DestinationPath "dist/AssetFlow-Windows-x64.zip" -Force
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw "Inno Setup compiler was not installed." }
+          & $iscc /DAppVersion=1.0.0 packaging/windows/AssetFlow.iss
+          if (!(Test-Path "dist/AssetFlow-Setup.exe")) { throw "Installer executable was not produced." }
+      - name: Checksum Windows packages
+        shell: pwsh
+        run: |
+          Get-FileHash dist/AssetFlow-Windows-x64.zip -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  AssetFlow-Windows-x64.zip" } | Set-Content dist/SHA256SUMS.txt
+          Get-FileHash dist/AssetFlow-Setup.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  AssetFlow-Setup.exe" } | Add-Content dist/SHA256SUMS.txt
+      - name: Upload Windows packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: asset-flow-windows-desktop-x64
+          path: |
+            dist/AssetFlow-Windows-x64.zip
+            dist/AssetFlow-Setup.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
