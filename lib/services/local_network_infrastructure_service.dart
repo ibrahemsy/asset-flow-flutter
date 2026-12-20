@@ -524,6 +524,8 @@ class LocalNetworkInfrastructureService {
       await _requireOperator(txn, actorId: actorId, username: username);
       await _validateEndpoint(txn, endpointAType, endpointAId, endpointAPort);
       await _validateEndpoint(txn, endpointBType, endpointBId, endpointBPort);
+      final duplicateNumber = await txn.rawQuery('''SELECT id FROM network_cable_route_segments WHERE lower(cable_number)=lower(?) LIMIT 1''', [cableNumber.trim()]);
+      if (duplicateNumber.isNotEmpty) throw StateError('رقم الكابل مستخدم مسبقاً ضمن مسار تمديد.');
       await _ensureEndpointAvailable(txn, endpointAType, endpointAId, endpointAPort);
       await _ensureEndpointAvailable(txn, endpointBType, endpointBId, endpointBPort);
       String? stockMovementNumber;
@@ -704,7 +706,8 @@ class LocalNetworkInfrastructureService {
         FROM network_patch_panel_ports pp JOIN network_patch_panels p ON p.id=pp.panel_id
         WHERE pp.id=? LIMIT 1''', [id]);
       if (rows.isEmpty) return 'منفذ Patch Panel غير معروف';
-      return '${rows.first['panel_code']} — منفذ ${rows.first['port_number']}';
+      final side = port == 'rear' ? 'خلفي' : (port == 'front' ? 'أمامي' : '');
+      return '${rows.first['panel_code']} — منفذ ${rows.first['port_number']} ${side.isEmpty ? '' : '($side)'}';
     }
     final rows = await txn.rawQuery('''
       SELECT b.building_code, r.room_number, o.outlet_number, j.jack_number

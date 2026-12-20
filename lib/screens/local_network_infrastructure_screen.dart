@@ -509,6 +509,8 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     final number = TextEditingController(text: 'CAB-SEG-${DateTime.now().millisecondsSinceEpoch}');
     final length = TextEditingController();
     final cableType = TextEditingController(text: 'Cat6');
+    final fromDevicePort = TextEditingController(text: 'LAN1');
+    final toDevicePort = TextEditingController(text: 'LAN1');
     String fromType = 'outlet_back', toType = 'patch_panel_port';
     String? fromId, toId;
     String? fromSide, toSide;
@@ -539,12 +541,14 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
             ]),
             const SizedBox(height: 8),
             endpoint(fromType,fromRows,fromId,(v)=>setDialog(()=>fromId=v)),
+            if (fromType == 'device') TextField(controller: fromDevicePort, decoration: const InputDecoration(labelText: 'منفذ الجهاز (مثلاً LAN1 أو NIC1)')),
             if (fromType == 'patch_panel_port') DropdownButtonFormField<String>(initialValue: fromSide,
               decoration: const InputDecoration(labelText: 'جهة منفذ Patch Panel (من)'),
               items: const [DropdownMenuItem(value:'rear',child:Text('الخلفية — الكابل القادم من الغرفة')),DropdownMenuItem(value:'front',child:Text('الأمامية — Patch Cord'))],
               onChanged:(v)=>setDialog(()=>fromSide=v)),
             const SizedBox(height: 8),
             endpoint(toType,toRows,toId,(v)=>setDialog(()=>toId=v)),
+            if (toType == 'device') TextField(controller: toDevicePort, decoration: const InputDecoration(labelText: 'منفذ الجهاز (مثلاً LAN1 أو NIC1)')),
             if (toType == 'patch_panel_port') DropdownButtonFormField<String>(initialValue: toSide,
               decoration: const InputDecoration(labelText: 'جهة منفذ Patch Panel (إلى)'),
               items: const [DropdownMenuItem(value:'rear',child:Text('الخلفية — الكابل القادم من الغرفة')),DropdownMenuItem(value:'front',child:Text('الأمامية — Patch Cord'))],
@@ -566,13 +570,13 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
       await _runSave(() async {
         if (fromId == null || toId == null) throw StateError('اختر طرفي المقطع أولاً.');
         await _service.addCableRouteSegment(routeId: routeId, sequenceNumber: nextSequence,
-          cableNumber: number.text, fromType: fromType, fromId: fromId!, fromPort: fromType == 'patch_panel_port' ? fromSide : (fromType == 'device' ? 'LAN1' : null),
-          toType: toType, toId: toId!, toPort: toType == 'patch_panel_port' ? toSide : (toType == 'device' ? 'LAN1' : null),
+          cableNumber: number.text, fromType: fromType, fromId: fromId!, fromPort: fromType == 'patch_panel_port' ? fromSide : (fromType == 'device' ? fromDevicePort.text.trim() : null),
+          toType: toType, toId: toId!, toPort: toType == 'patch_panel_port' ? toSide : (toType == 'device' ? toDevicePort.text.trim() : null),
           cableType: cableType.text, lengthMeters: double.parse(length.text), lengthKind: lengthKind,
           actorId: widget.user.id, username: widget.user.username);
       }, 'تم حفظ مقطع المسار.');
     }
-    number.dispose(); length.dispose(); cableType.dispose();
+    number.dispose(); length.dispose(); cableType.dispose(); fromDevicePort.dispose(); toDevicePort.dispose();
   }
 
   Future<void> _manageRoute(Map<String,Object?> route) async {
