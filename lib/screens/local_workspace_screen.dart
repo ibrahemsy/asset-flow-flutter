@@ -176,6 +176,31 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     _centralApi?.close();
     super.dispose();
   }
+  Future<bool> _syncCentralResources(Set<String> resources) async {
+    final api = _centralApi;
+    if (api == null) return true;
+    try {
+      final result = await AssetFlowSyncService().synchronize(api, onlyResources: resources);
+      if (result.hasFailures) {
+        _msg('تم الحفظ على الجهاز، لكن بعض البيانات لم تصل إلى الخادم: ${result.failures.take(3).join(' | ')}');
+        return false;
+      }
+      return true;
+    } catch (error) {
+      _msg('تم الحفظ على الجهاز، وتعذرت المزامنة المركزية: $error');
+      return false;
+    }
+  }
+
+  Set<String> _centralResourcesForTable(String table) => switch (table) {
+    'employees' => {'departments', 'employees'},
+    'devices' => {'devices'},
+    'phone_directory' => {'phone-directory'},
+    'telecom_networks' => {'telecom-networks'},
+    'network_switches' => {'network-switches'},
+    _ => {},
+  };
+
   Future<void> _reload() async {
     setState(() { _loading = true; _error = null; });
     try {
@@ -1100,7 +1125,11 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           actorUsername:widget.user.username,
           values:baseValues,
         );
-        _msg('تم حفظ الأصل في SQLite على هذا الجهاز.'); await _reload();
+        final synced = await _syncCentralResources({'devices'});
+        _msg(synced && _centralApi != null
+            ? 'تم حفظ الأصل ومزامنته مع الخادم المركزي.'
+            : 'تم حفظ الأصل في SQLite على هذا الجهاز.');
+        await _reload();
       } catch(e) {_msg('فشل الحفظ: $e');}
     }
     for(final c in fields.values){c.dispose();}
