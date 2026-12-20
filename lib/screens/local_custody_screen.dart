@@ -9,7 +9,7 @@ import '../services/local_auth_service.dart';
 import '../utils/local_custody_document_html.dart';
 
 class LocalCustodyScreen extends StatefulWidget {
-  const LocalCustodyScreen({super.key,required this.user}, this.centralApi});
+  const LocalCustodyScreen({super.key, required this.user, this.centralApi});
   final LocalUser user;
   final AssetFlowApiClient? centralApi;
   @override
