@@ -177,6 +177,7 @@ public static class InventoryEndpoints
                 {
                     "adjustment_in" => "adjustment_in",
                     "adjustment_out" => "adjustment_out",
+                    "transfer" => "transfer_out",
                     _ => kind
                 };
                 await ExecuteAsync(connection, tx, """
