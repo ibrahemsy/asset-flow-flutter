@@ -350,7 +350,9 @@ jobs:
           }, token)
           assert status == 200 and attached_e["status"] == "attached"
 
-          status, handover = call("POST", "/api/v1/custody/handover", {
+          handover_operation_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+          handover_request = {
+              "operationId": handover_operation_id,
               "employeeToId": employee["id"],
               "deviceIds": [device_c["id"], device_d["id"]],
               "conditionOnIssue": "good",
@@ -359,8 +361,22 @@ jobs:
                   device_c["id"]: "شاحن 65W، فأرة",
                   device_d["id"]: "كابل HDMI"
               }
-          }, token)
+          }
+          status, handover = call("POST", "/api/v1/custody/handover", handover_request, token)
           assert status == 201 and len(handover["items"]) == 2
+          # The same stable operation ID and payload must return the original
+          # document rather than generating another document or accessory movement.
+          status, replayed_handover = call("POST", "/api/v1/custody/handover", handover_request, token)
+          assert status == 200 and replayed_handover["id"] == handover["id"]
+          assert replayed_handover["documentNumber"] == handover["documentNumber"]
+          assert replayed_handover["replayed"] is True
+          conflicting_handover = dict(handover_request)
+          conflicting_handover["notes"] = "Different request with a reused ID"
+          try:
+              call("POST", "/api/v1/custody/handover", conflicting_handover, token)
+              raise AssertionError("A reused custody operation ID with a different payload unexpectedly succeeded.")
+          except AssertionError as error:
+              assert "returned HTTP 409" in str(error), f"expected idempotency conflict 409, got: {error}"
           with sqlite3.connect(path) as db:
               state = db.execute(
                   "SELECT status,device_id,assigned_employee_id FROM asset_accessories WHERE id=?",
