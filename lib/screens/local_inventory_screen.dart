@@ -8,7 +8,7 @@ import '../services/local_inventory_service.dart';
 
 /// واجهة إدارة المخزون المحلي والمستودعات وسجل حركاتها.
 class LocalInventoryScreen extends StatefulWidget {
-  const LocalInventoryScreen({super.key, required this.user}, this.centralApi});
+  const LocalInventoryScreen({super.key, required this.user, this.centralApi});
   final LocalUser user;
   final AssetFlowApiClient? centralApi;
 
