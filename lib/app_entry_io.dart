@@ -16,7 +16,7 @@ import 'services/local_database_key_store.dart';
 import 'services/fresh_start_reset.dart';
 import 'utils/app_theme.dart';
 
-Future<void> runAppIo(List<String> args) async {
+Future<void> start(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   String? startupError;
   try {
