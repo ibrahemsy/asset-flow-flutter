@@ -89,8 +89,12 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     try {
       if (widget.centralApi != null) {
         final sync = await AssetFlowSyncService().synchronize(widget.centralApi!);
-        if (sync.hasFailures && mounted) {
-          _message('تعذر تحديث بعض عناصر الشبكة من الخادم: ${sync.failures.take(3).join(' | ')}');
+        if (sync.hasAlerts && mounted) {
+          final details = [
+            ...sync.warnings.take(2),
+            ...sync.failures.take(2),
+          ].join(' | ');
+          _message('تنبيهات تحديث عناصر الشبكة: $details');
         }
       }
       final values = await Future.wait([
