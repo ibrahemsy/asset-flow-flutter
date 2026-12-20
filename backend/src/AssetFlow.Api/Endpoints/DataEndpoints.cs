@@ -3,6 +3,8 @@ using System.Text.Json;
 using AssetFlow.Api.Data;
 using Microsoft.Data.Sqlite;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace AssetFlow.Api.Endpoints;
 
 public static class DataEndpoints
