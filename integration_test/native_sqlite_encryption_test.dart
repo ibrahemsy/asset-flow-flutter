@@ -1,10 +1,16 @@
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:asset_flow_flutter/services/local_database.dart';
+import 'package:asset_flow_flutter/services/local_auth_service.dart';
+import 'package:asset_flow_flutter/services/local_attachment_crypto.dart';
+import 'package:asset_flow_flutter/services/local_attachment_service.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -51,5 +57,46 @@ void main() {
       (bytes, chunk) => bytes..addAll(chunk),
     );
     expect(String.fromCharCodes(header), isNot(startsWith('SQLite format 3')));
+
+    // Exercise the real local attachment vault on both Android and iOS,
+    // not only the SQLite engine: files must be encrypted with a derived
+    // per-file key and remain readable only through the authenticated service.
+    final administrator = await LocalAuthService(database: localDatabase)
+        .createFirstAdministrator(
+      username: 'native.encryption.smoke',
+      displayName: 'Native Encryption Smoke Test',
+      password: 'StrongNativeRuntimePassword-2026!',
+    );
+    final attachmentService = LocalAttachmentService(
+      database: localDatabase,
+      supportDirectoryProvider: () async => supportDirectory,
+    );
+    final clearAttachment = utf8.encode(
+      'Asset Flow native attachment encryption verification marker',
+    );
+    const attachmentId = 'a4dc8e83-9a18-45ee-9c88-98f7b86542d1';
+    final attachment = await attachmentService.importBytes(
+      id: attachmentId,
+      entityType: 'device',
+      entityId: 'native-encryption-smoke-device',
+      originalName: 'encryption-probe.txt',
+      mimeType: 'text/plain',
+      bytes: clearAttachment,
+      expectedSha256: sha256.convert(clearAttachment).toString(),
+      actorId: administrator.id,
+      actorUsername: administrator.username,
+    );
+    final storedAttachment = await File(attachment.path).readAsBytes();
+    expect(LocalAttachmentCrypto.isEncrypted(storedAttachment), isTrue);
+    expect(
+      String.fromCharCodes(storedAttachment),
+      isNot(contains('Asset Flow native attachment encryption verification marker')),
+    );
+    final restoredAttachment = await attachmentService.readBytes(
+      attachment,
+      actorId: administrator.id,
+      actorUsername: administrator.username,
+    );
+    expect(restoredAttachment, clearAttachment);
   });
 }
