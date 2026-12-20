@@ -1,5 +1,6 @@
 import 'dart:convert';
 import '../services/asset_flow_api_client.dart';
+import '../services/asset_flow_sync_service.dart';
 import 'package:flutter/material.dart';
 
 import '../services/local_auth_service.dart';
@@ -86,6 +87,12 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
   Future<void> _load() async {
     if (mounted) setState(() => _loading = true);
     try {
+      if (widget.centralApi != null) {
+        final sync = await AssetFlowSyncService().synchronize(widget.centralApi!);
+        if (sync.hasFailures && mounted) {
+          _message('تعذر تحديث بعض عناصر الشبكة من الخادم: ${sync.failures.take(3).join(' | ')}');
+        }
+      }
       final values = await Future.wait([
         _service.buildings(actorId: widget.user.id, username: widget.user.username),
         _service.outlets(actorId: widget.user.id, username: widget.user.username),
@@ -457,20 +464,44 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     ));
     if (accepted == true) {
       await _runSave(() async {
-        await _service.createCable(
-          cableNumber: _cableNumber.text,
-          connectionType: connection,
-          endpointAType: aType, endpointAId: aId!,
-          endpointAPort: aType == 'device' ? _endpointAPort.text : null,
-          endpointBType: bType, endpointBId: bId!,
-          endpointBPort: bType == 'device' ? _endpointBPort.text : null,
-          cableType: _cableType.text,
-          lengthMeters: double.parse(_length.text.trim().replaceAll(',', '.')),
-          lengthKind: lengthKind, usageType: usage,
-          stockItemId: issueFromStock ? selectedStockItemId : null,
-          stockWarehouseId: issueFromStock ? selectedWarehouseId : null,
-          actorId: widget.user.id, username: widget.user.username,
-        );
+        final amount = double.parse(_length.text.trim().replaceAll(',', '.'));
+        final central = widget.centralApi;
+        if (central != null) {
+          await central.createNetworkCable({
+            'id': DateTime.now().microsecondsSinceEpoch.toString(),
+            'cableNumber': _cableNumber.text.trim(),
+            'connectionType': connection,
+            'endpointAType': aType,
+            'endpointAId': aId!,
+            'endpointAPort': aType == 'device' ? _endpointAPort.text.trim() : null,
+            'endpointBType': bType,
+            'endpointBId': bId!,
+            'endpointBPort': bType == 'device' ? _endpointBPort.text.trim() : null,
+            'cableType': _cableType.text.trim(),
+            'lengthMeters': amount,
+            'lengthKind': lengthKind,
+            'usageType': usage,
+            'status': 'installed',
+            'stockItemId': issueFromStock ? selectedStockItemId : null,
+            'stockWarehouseId': issueFromStock ? selectedWarehouseId : null,
+            'notes': null,
+          });
+        } else {
+          await _service.createCable(
+            cableNumber: _cableNumber.text,
+            connectionType: connection,
+            endpointAType: aType, endpointAId: aId!,
+            endpointAPort: aType == 'device' ? _endpointAPort.text : null,
+            endpointBType: bType, endpointBId: bId!,
+            endpointBPort: bType == 'device' ? _endpointBPort.text : null,
+            cableType: _cableType.text,
+            lengthMeters: amount,
+            lengthKind: lengthKind, usageType: usage,
+            stockItemId: issueFromStock ? selectedStockItemId : null,
+            stockWarehouseId: issueFromStock ? selectedWarehouseId : null,
+            actorId: widget.user.id, username: widget.user.username,
+          );
+        }
       }, 'تم تسجيل الكابل وحفظ أطرافه وطوله.');
     }
   }
@@ -493,10 +524,28 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
       ],
     ));
     if (accepted == true) {
-      await _runSave(() => _service.updateCableStatus(
-        cableId: cable['id'].toString(), status: status, reason: reason.text,
-        actorId: widget.user.id, username: widget.user.username,
-      ), 'تم تحديث حالة الكابل وحفظ الحركة التاريخية.');
+      await _runSave(() async {
+        final central = widget.centralApi;
+        if (central != null) {
+          if (status == 'removed') {
+            await central.removeNetworkCable(
+              cable['id'].toString(),
+              reason: reason.text.trim().isEmpty ? 'إزالة الكابل من الخدمة' : reason.text.trim(),
+              recoverStock: true,
+            );
+          } else {
+            await central.updateNetworkCable(cable['id'].toString(), {
+              'status': status,
+              'notes': reason.text.trim(),
+            });
+          }
+        } else {
+          await _service.updateCableStatus(
+            cableId: cable['id'].toString(), status: status, reason: reason.text,
+            actorId: widget.user.id, username: widget.user.username,
+          );
+        }
+      }, 'تم تحديث حالة الكابل وحفظ الحركة التاريخية.');
     }
     reason.dispose();
   }
