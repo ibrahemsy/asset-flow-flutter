@@ -229,7 +229,65 @@ jobs:
           serial_status = {row["serial_number"]: row["status"] for row in serials}
           assert serial_status == {"CI-SN-001": "issued", "CI-SN-002": "available"}
 
-          print("Verified API auth, SQLite schema, employee CRUD, cable rules/history, multi-device custody, inventory movements and serial tracking.")
+          # Accessories: attach, replace, detach, issue to employee, return to warehouse.
+          _, accessory_old = call("POST", "/api/v1/data/asset-accessories", {
+              "accessory_number": "CI-ACC-OLD", "name": "CI Old Keyboard", "category": "keyboard"
+          }, token)
+          _, accessory_new = call("POST", "/api/v1/data/asset-accessories", {
+              "accessory_number": "CI-ACC-NEW", "name": "CI New Keyboard", "category": "keyboard"
+          }, token)
+          status, attached = call("POST", "/api/v1/accessories/" + accessory_old["id"] + "/actions", {
+              "action": "attach", "deviceId": device_a["id"], "reason": "CI attach"
+          }, token)
+          assert status == 200 and attached["status"] == "attached"
+          status, replaced_accessory = call("POST", "/api/v1/accessories/" + accessory_old["id"] + "/actions", {
+              "action": "replace", "replacementAccessoryId": accessory_new["id"], "reason": "CI replace"
+          }, token)
+          assert status == 200 and replaced_accessory["replacementAccessoryId"] == accessory_new["id"]
+          status, detached = call("POST", "/api/v1/accessories/" + accessory_new["id"] + "/actions", {
+              "action": "detach", "reason": "CI detach"
+          }, token)
+          assert status == 200 and detached["status"] == "available"
+          status, issued_accessory = call("POST", "/api/v1/accessories/" + accessory_new["id"] + "/actions", {
+              "action": "issue_to_employee", "employeeId": employee["id"], "reason": "CI issue accessory"
+          }, token)
+          assert status == 200
+          status, returned_accessory = call("POST", "/api/v1/accessories/" + accessory_new["id"] + "/actions", {
+              "action": "return_to_warehouse", "warehouseId": warehouse_a["id"], "reason": "CI return accessory"
+          }, token)
+          assert status == 200
+          status, accessory_history = call("GET", "/api/v1/accessories/" + accessory_new["id"] + "/history", token=token)
+          assert status == 200 and len(accessory_history) >= 3
+
+          # Device components: register in stock, install, replace, repair and retire.
+          _, component_old = call("POST", "/api/v1/components", {
+              "deviceId": device_a["id"], "componentType": "memory", "name": "CI Memory Module Old",
+              "componentNumber": "CI-CMP-OLD", "initialStatus": "in_stock", "reason": "CI register"
+          }, token)
+          _, component_new = call("POST", "/api/v1/components", {
+              "deviceId": device_a["id"], "componentType": "memory", "name": "CI Memory Module New",
+              "componentNumber": "CI-CMP-NEW", "initialStatus": "in_stock", "reason": "CI register"
+          }, token)
+          status, installed_component = call("POST", "/api/v1/components/" + component_old["id"] + "/actions", {
+              "action": "install", "deviceId": device_a["id"], "reason": "CI install"
+          }, token)
+          assert status == 200
+          status, component_replacement = call("POST", "/api/v1/components/" + component_old["id"] + "/actions", {
+              "action": "replace", "replacementComponentId": component_new["id"], "reason": "CI replacement"
+          }, token)
+          assert status == 200
+          status, removed_component = call("POST", "/api/v1/components/" + component_new["id"] + "/actions", {
+              "action": "remove", "reason": "CI removal"
+          }, token)
+          assert status == 200
+          status, repaired_component = call("POST", "/api/v1/components/" + component_new["id"] + "/actions", {
+              "action": "repair", "reason": "CI repair", "condition": "سليم"
+          }, token)
+          assert status == 200
+          status, component_history = call("GET", "/api/v1/components/" + component_new["id"] + "/history", token=token)
+          assert status == 200 and len(component_history) >= 3
+
+          print("Verified authentication, SQLite schema, employee CRUD, cables, custody, inventory, accessories and component lifecycle.")
           PY
       - name: Print API logs on failure
         if: failure()
