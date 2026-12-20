@@ -4,8 +4,9 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var configuredPath = builder.Configuration["Database:Path"]
-    ?? Environment.GetEnvironmentVariable("ASSETFLOW_DB_PATH");
+var configuredPath = Environment.GetEnvironmentVariable("ASSETFLOW_DB_PATH");
+if (string.IsNullOrWhiteSpace(configuredPath))
+    configuredPath = builder.Configuration["Database:Path"];
 var defaultRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 if (string.IsNullOrWhiteSpace(defaultRoot))
     defaultRoot = AppContext.BaseDirectory;
