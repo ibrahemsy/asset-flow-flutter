@@ -561,6 +561,12 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         ..writeln('استُقبلت إلى هذا الجهاز: ${result.pulled}')
         ..writeln('دون تغيير: ${result.unchanged}')
         ..writeln('تجاوزت لأسباب الحماية أو قواعد العمل: ${result.skipped}');
+      if (result.warnings.isNotEmpty) {
+        summary.writeln('تنبيهات تتطلب إجراءً:');
+        for (final warning in result.warnings.take(8)) {
+          summary.writeln('• $warning');
+        }
+      }
       if (result.failures.isNotEmpty) {
         summary.writeln('عمليات لم تكتمل (${result.failures.length}):');
         for (final failure in result.failures.take(8)) {
@@ -572,7 +578,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         builder: (dialogContext) => Directionality(
           textDirection: TextDirection.rtl,
           child: AlertDialog(
-            title: Text(result.hasFailures ? 'اكتملت المزامنة مع ملاحظات' : 'اكتملت المزامنة'),
+            title: Text(result.hasAlerts ? 'اكتملت المزامنة مع تنبيهات' : 'اكتملت المزامنة'),
             content: SizedBox(
               width: 520,
               child: SingleChildScrollView(child: SelectableText(summary.toString())),
