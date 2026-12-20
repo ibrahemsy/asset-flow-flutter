@@ -1827,13 +1827,13 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_tab==1)return _list('الأصول والأجهزة',_devices,table:'devices',editable:true);
     if(_tab==2)return _list('العهد',_cards,table:'custody_cards',editable:true);
     if(_tab==3)return _list('الحركات',_moves,table:'movements',editable:false);
-    if(_tab==4)return LocalMaintenanceScreen(user:widget.user);
+    if(_tab==4)return LocalMaintenanceScreen(user:widget.user, centralApi:_centralApi);
     if(_tab==5)return _list('دليل الهواتف',_phones,table:'phone_directory',editable:true);
     if(_tab==6)return _list('الشبكات',_networks,table:'telecom_networks',editable:true);
     if(_tab==7)return _list('السويتشات',_switches,table:'network_switches',editable:true);
     if(_tab==8)return LocalNetworkPortsScreen(user:widget.user);
     if(_tab==9)return LocalCustodyScreen(user:widget.user, centralApi:_centralApi);
-    if(_tab==10)return LocalReportsScreen(user:widget.user);
+    if(_tab==10)return LocalReportsScreen(user:widget.user, centralApi:_centralApi);
     if(_tab==11)return LocalNetworkMapScreen(user:widget.user);
     if(_tab==12)return LocalNetworkInfrastructureScreen(user:widget.user, centralApi:_centralApi);
     if(_admin&&_tab==13)return _list('سجل التدقيق',_auditLogs,table:'audit_logs');
