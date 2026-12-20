@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'asset_flow_api_client.dart';
@@ -31,7 +33,7 @@ class AssetFlowSyncService {
     _SyncResource('network-rooms', 'network_rooms'),
     _SyncResource('network-outlets', 'network_outlets'),
     _SyncResource('network-outlet-jacks', 'network_outlet_jacks'),
-    _SyncResource('network-cables', 'network_cables', push: false),
+    _SyncResource('network-cables', 'network_cables'),
     _SyncResource('network-cable-history', 'network_cable_history', push: false),
     _SyncResource('network-racks', 'network_racks'),
     _SyncResource('network-patch-panels', 'network_patch_panels'),
@@ -85,8 +87,9 @@ class AssetFlowSyncService {
             if (row['id'] != null) row['id'].toString(): row,
         };
 
+        final isSpecializedCableResource = resource.table == 'network_cables';
         if (resource.push &&
-            writableResources.contains(resource.apiName)) {
+            (writableResources.contains(resource.apiName) || isSpecializedCableResource)) {
           for (final localRow in localRows) {
             final local = Map<String, Object?>.from(localRow);
             final id = local['id']?.toString();
@@ -101,20 +104,46 @@ class AssetFlowSyncService {
 
             final remote = remoteById[id];
             if (remote == null) {
-              final payload = _pushPayload(resource.table, local, creating: true);
-              if (payload.isEmpty) {
-                skipped++;
-                continue;
+              if (resource.table == 'network_cables') {
+                await api.createNetworkCable(_cablePayload(local));
+              } else {
+                final payload = _pushPayload(resource.table, local, creating: true);
+                if (payload.isEmpty) {
+                  skipped++;
+                  continue;
+                }
+                await api.create(resource.apiName, payload);
               }
-              await api.create(resource.apiName, payload);
               pushed++;
             } else if (_isNewer(local, remote)) {
-              final payload = _pushPayload(resource.table, local, creating: false);
-              if (payload.isEmpty) {
-                skipped++;
-                continue;
+              if (resource.table == 'network_cables') {
+                final status = local['status']?.toString() ?? 'installed';
+                final remoteStatus = remote['status']?.toString() ?? 'installed';
+                if (status == 'removed' && remoteStatus != 'removed') {
+                  final note = _cableNotes(local);
+                  await api.removeNetworkCable(
+                    id,
+                    reason: note == null || note.isEmpty ? 'Removed from synchronized workstation' : note,
+                    recoverStock: true,
+                  );
+                } else if (status != 'removed') {
+                  await api.updateNetworkCable(id, {
+                    'lengthMeters': local['length_m'],
+                    'lengthKind': local['length_kind'],
+                    'cableType': local['cable_type'],
+                    'usageType': local['usage_type'],
+                    'status': status,
+                    'notes': _cableNotes(local),
+                  });
+                }
+              } else {
+                final payload = _pushPayload(resource.table, local, creating: false);
+                if (payload.isEmpty) {
+                  skipped++;
+                  continue;
+                }
+                await api.update(resource.apiName, id, payload);
               }
-              await api.update(resource.apiName, id, payload);
               pushed++;
             } else {
               unchanged++;
@@ -165,6 +194,36 @@ class AssetFlowSyncService {
       failures: failures,
       resourcesProcessed: _resources.length,
     );
+  }
+
+  Map<String, Object?> _cablePayload(Map<String, Object?> row) => {
+    'id': row['id'],
+    'cableNumber': row['cable_number'],
+    'connectionType': row['connection_type'],
+    'endpointAType': row['endpoint_a_type'],
+    'endpointAId': row['endpoint_a_id'],
+    'endpointAPort': row['endpoint_a_port'],
+    'endpointBType': row['endpoint_b_type'],
+    'endpointBId': row['endpoint_b_id'],
+    'endpointBPort': row['endpoint_b_port'],
+    'cableType': row['cable_type'],
+    'lengthMeters': row['length_m'],
+    'lengthKind': row['length_kind'],
+    'usageType': row['usage_type'],
+    'status': row['status'],
+    'stockItemId': row['stock_item_id'],
+    'stockWarehouseId': row['stock_warehouse_id'],
+    'notes': _cableNotes(row),
+  };
+
+  String? _cableNotes(Map<String, Object?> row) {
+    try {
+      final json = row['data_json']?.toString();
+      if (json == null || json.isEmpty) return null;
+      final decoded = jsonDecode(json);
+      if (decoded is Map) return decoded['notes']?.toString();
+    } catch (_) {}
+    return null;
   }
 
   Future<List<Map<String, dynamic>>> _fetchAll(
