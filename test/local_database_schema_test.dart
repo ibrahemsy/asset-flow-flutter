@@ -45,6 +45,9 @@ void main() {
     expect(accessoryMovementColumns.map((row) => row['name']), containsAll(['from_employee_id', 'to_employee_id']));
     final serialColumns = await db.rawQuery('PRAGMA table_info(stock_item_serials)');
     expect(serialColumns.map((row) => row['name']), contains('assigned_employee_id'));
+    final cableColumns = await db.rawQuery('PRAGMA table_info(network_cables)');
+    expect(cableColumns.map((row) => row['name']),
+      containsAll(['stock_item_id', 'stock_warehouse_id', 'stock_movement_number']));
 
     const requiredTables = {
       'app_users',

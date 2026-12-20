@@ -433,9 +433,14 @@ class LocalDatabase {
           CHECK(usage_type IN ('lan','internet','shared','ip_phone','cctv','private','spare','other')),
         status TEXT NOT NULL DEFAULT 'installed'
           CHECK(status IN ('installed','spare','faulty','disconnected','removed')),
+        stock_item_id TEXT,
+        stock_warehouse_id TEXT,
+        stock_movement_number TEXT,
         data_json TEXT NOT NULL DEFAULT '{}',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
+        FOREIGN KEY(stock_item_id) REFERENCES stock_items(id) ON DELETE RESTRICT,
+        FOREIGN KEY(stock_warehouse_id) REFERENCES warehouses(id) ON DELETE RESTRICT,
         CHECK(NOT(endpoint_a_type = endpoint_b_type AND endpoint_a_id = endpoint_b_id
           AND COALESCE(endpoint_a_port,'') = COALESCE(endpoint_b_port,'')))
       )

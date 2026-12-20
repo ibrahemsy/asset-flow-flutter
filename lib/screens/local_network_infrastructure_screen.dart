@@ -25,7 +25,8 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
   final _endpointBPort = TextEditingController();
 
   List<Map<String, Object?>> _buildings = [], _floors = [], _rooms = [],
-      _outlets = [], _devices = [], _switchPorts = [], _cables = [];
+      _outlets = [], _devices = [], _switchPorts = [], _cables = [],
+      _stockItems = [], _warehouses = [];
   String? _buildingId, _floorId, _roomId, _outletId;
   String _usage = 'lan';
   String _connection = 'computer_to_outlet';
@@ -93,6 +94,8 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         _service.devices(actorId: widget.user.id, username: widget.user.username),
         _service.switchPorts(actorId: widget.user.id, username: widget.user.username),
         _service.cables(actorId: widget.user.id, username: widget.user.username),
+        _service.stockItems(actorId: widget.user.id, username: widget.user.username),
+        _service.warehouses(actorId: widget.user.id, username: widget.user.username),
       ]);
       if (!mounted) return;
       setState(() {
@@ -101,6 +104,8 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         _devices = values[2];
         _switchPorts = values[3];
         _cables = values[4];
+        _stockItems = values[5];
+        _warehouses = values[6];
         _buildingId = _buildings.any((x) => x['id'] == _buildingId)
             ? _buildingId : (_buildings.isEmpty ? null : _buildings.first['id']?.toString());
       });
@@ -346,6 +351,9 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     String aType = 'device', bType = 'outlet_jack';
     String? aId, bId;
     String usage = 'lan', lengthKind = 'estimated';
+    bool issueFromStock = false;
+    String? selectedStockItemId = _stockItems.isEmpty ? null : _stockItems.first['id']?.toString();
+    String? selectedWarehouseId = _warehouses.isEmpty ? null : _warehouses.first['id']?.toString();
     final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialog) {
         final aRows = _endpointRows(aType), bRows = _endpointRows(bType);
@@ -406,6 +414,30 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
               items: _usageLabels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
               onChanged: (v) => setDialog(() => usage = v!),
             ),
+            const Divider(height: 24),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: issueFromStock,
+              title: const Text('صرف طول الكابل من المستودع'),
+              subtitle: const Text('يتطلب طولاً فعلياً وصنفاً وحدته متر؛ يسجل الصرف في دفتر حركات المخزون.'),
+              onChanged: _stockItems.isEmpty || _warehouses.isEmpty
+                  ? null : (v) => setDialog(() => issueFromStock = v ?? false),
+            ),
+            if (issueFromStock) ...[
+              DropdownButtonFormField<String>(
+                isExpanded: true, initialValue: selectedStockItemId,
+                decoration: const InputDecoration(labelText: 'صنف الكابل بالمتر', border: OutlineInputBorder()),
+                items: _stockItems.map((x) => DropdownMenuItem(value: x['id'].toString(), child: Text('${x['name']} — ${x['item_code']}'))).toList(),
+                onChanged: (v) => setDialog(() => selectedStockItemId = v),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                isExpanded: true, initialValue: selectedWarehouseId,
+                decoration: const InputDecoration(labelText: 'المستودع المصدر', border: OutlineInputBorder()),
+                items: _warehouses.map((x) => DropdownMenuItem(value: x['id'].toString(), child: Text(x['name'].toString()))).toList(),
+                onChanged: (v) => setDialog(() => selectedWarehouseId = v),
+              ),
+            ],
           ]))),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
@@ -426,6 +458,8 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
           cableType: _cableType.text,
           lengthMeters: double.parse(_length.text.trim().replaceAll(',', '.')),
           lengthKind: lengthKind, usageType: usage,
+          stockItemId: issueFromStock ? selectedStockItemId : null,
+          stockWarehouseId: issueFromStock ? selectedWarehouseId : null,
           actorId: widget.user.id, username: widget.user.username,
         );
       }, 'تم تسجيل الكابل وحفظ أطرافه وطوله.');
@@ -521,7 +555,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
                 children: _cables.map((cable) => Card(child: ListTile(
                   leading: const Icon(Icons.cable),
                   title: Text('${cable['cable_number']} — ${_connectionLabels[cable['connection_type']] ?? cable['connection_type']}'),
-                  subtitle: Text('${cable['endpoint_a_label']} ← ${cable['endpoint_b_label']}\n${cable['cable_type']} | ${cable['length_m']} متر (${cable['length_kind'] == 'actual' ? 'فعلي' : 'تقديري'}) | ${_usageLabels[cable['usage_type']] ?? cable['usage_type']} | ${cable['status']}'),
+                  subtitle: Text('${cable['endpoint_a_label']} ← ${cable['endpoint_b_label']}\n${cable['cable_type']} | ${cable['length_m']} متر (${cable['length_kind'] == 'actual' ? 'فعلي' : 'تقديري'}) | ${_usageLabels[cable['usage_type']] ?? cable['usage_type']} | ${cable['status']}${cable['stock_movement_number'] == null ? '' : ' | سند الصرف: ${cable['stock_movement_number']}'}'),
                   trailing: _canWrite && cable['status'] == 'installed'
                     ? IconButton(tooltip: 'تسجيل عطل', icon: const Icon(Icons.report_problem_outlined), onPressed: () => _markCableFaulty(cable))
                     : null,

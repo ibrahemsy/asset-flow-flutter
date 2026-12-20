@@ -200,6 +200,87 @@ void main() {
     );
   });
 
+  test('issues actual cable length from the selected warehouse atomically', () async {
+    final location = await createLocation();
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('warehouses', {
+      'id': 'cable-warehouse', 'code': 'WH-CABLE', 'name': 'Cable warehouse',
+      'warehouse_type': 'main', 'is_active': 1, 'data_json': '{}',
+      'created_at': now, 'updated_at': now,
+    });
+    await db.insert('stock_items', {
+      'id': 'cat6-meter', 'item_code': 'CAT6-M', 'name': 'Cat6 cable',
+      'category': 'كابلات شبكات', 'unit': 'متر', 'track_serial': 0,
+      'minimum_quantity': 5, 'compatibility_json': '[]', 'data_json': '{}',
+      'is_active': 1, 'created_at': now, 'updated_at': now,
+    });
+    await db.insert('stock_balances', {
+      'id': 'cat6-balance', 'warehouse_id': 'cable-warehouse',
+      'item_id': 'cat6-meter', 'quantity': 305, 'reserved_quantity': 10,
+      'updated_at': now,
+    });
+    final cableId = await infrastructure.createCable(
+      cableNumber: 'CAB-STOCK-01',
+      connectionType: 'computer_to_outlet',
+      endpointAType: 'device', endpointAId: 'computer-1', endpointAPort: 'NIC1',
+      endpointBType: 'outlet_jack', endpointBId: location['jack']!,
+      cableType: 'Cat6', lengthMeters: 40, lengthKind: 'actual',
+      usageType: 'lan', stockItemId: 'cat6-meter',
+      stockWarehouseId: 'cable-warehouse',
+      actorId: admin.id, username: admin.username,
+    );
+    final balance = (await db.query('stock_balances', where: 'id = ?', whereArgs: ['cat6-balance'])).single;
+    expect(balance['quantity'], 265);
+    expect(balance['reserved_quantity'], 10);
+    final movement = (await db.query('stock_movements',
+      where: 'reference_number = ?', whereArgs: ['CAB-STOCK-01'])).single;
+    expect(movement['movement_type'], 'issue');
+    expect(movement['quantity'], 40);
+    final cable = (await infrastructure.cables(actorId: admin.id, username: admin.username))
+      .singleWhere((row) => row['id'] == cableId);
+    expect(cable['stock_movement_number'], movement['movement_number']);
+  });
+
+  test('does not issue stock for estimated lengths or insufficient balance', () async {
+    final location = await createLocation();
+    final db = await database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('warehouses', {
+      'id': 'cable-warehouse', 'code': 'WH-CABLE', 'name': 'Cable warehouse',
+      'warehouse_type': 'main', 'is_active': 1, 'data_json': '{}',
+      'created_at': now, 'updated_at': now,
+    });
+    await db.insert('stock_items', {
+      'id': 'cat6-meter', 'item_code': 'CAT6-M', 'name': 'Cat6 cable',
+      'category': 'كابلات شبكات', 'unit': 'متر', 'track_serial': 0,
+      'minimum_quantity': 0, 'compatibility_json': '[]', 'data_json': '{}',
+      'is_active': 1, 'created_at': now, 'updated_at': now,
+    });
+    await db.insert('stock_balances', {
+      'id': 'cat6-balance', 'warehouse_id': 'cable-warehouse',
+      'item_id': 'cat6-meter', 'quantity': 5, 'reserved_quantity': 1,
+      'updated_at': now,
+    });
+    Future<String> add({required String number, required String kind, required double length}) =>
+      infrastructure.createCable(
+        cableNumber: number, connectionType: 'computer_to_outlet',
+        endpointAType: 'device', endpointAId: 'computer-1', endpointAPort: 'NIC1',
+        endpointBType: 'outlet_jack', endpointBId: location['jack']!,
+        cableType: 'Cat6', lengthMeters: length, lengthKind: kind,
+        usageType: 'lan', stockItemId: 'cat6-meter',
+        stockWarehouseId: 'cable-warehouse',
+        actorId: admin.id, username: admin.username,
+      );
+    await expectLater(add(number: 'CAB-EST-01', kind: 'estimated', length: 2),
+      throwsArgumentError);
+    await expectLater(add(number: 'CAB-NO-STOCK-01', kind: 'actual', length: 10),
+      throwsA(isA<StateError>()));
+    expect((await db.query('stock_balances', where: 'id = ?', whereArgs: ['cat6-balance'])).single['quantity'], 5);
+    expect(await infrastructure.cables(actorId: admin.id, username: admin.username), isEmpty);
+    expect(await db.query('stock_movements'), isEmpty);
+  });
+
   test('rejects cable records with incompatible endpoints and non-positive lengths', () async {
     final location = await createLocation();
     await expectLater(
