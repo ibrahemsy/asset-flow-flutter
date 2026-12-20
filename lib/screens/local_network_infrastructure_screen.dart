@@ -634,7 +634,9 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
   Future<void> _removeRouteSegment(Map<String,Object?> segment) async {
     final reason = TextEditingController();
     final recovered = TextEditingController(text: '0');
-    String? itemId = segment['stock_item_id']?.toString() ?? (_stockItems.isEmpty ? null : _stockItems.first['id']?.toString());
+    final preferredItemId = segment['stock_item_id']?.toString();
+    String? itemId = preferredItemId != null && _stockItems.any((x) => x['id']?.toString() == preferredItemId)
+        ? preferredItemId : (_stockItems.isEmpty ? null : _stockItems.first['id']?.toString());
     String? warehouseId = _warehouses.isEmpty ? null : _warehouses.first['id']?.toString();
     final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialog) => AlertDialog(

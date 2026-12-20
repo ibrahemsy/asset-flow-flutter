@@ -167,7 +167,7 @@ void main() {
     await database.close();
 
     final upgraded = await database.database;
-    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 19);
+    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 20);
     final tables = (await upgraded.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table'",
     )).map((row) => row['name'].toString()).toSet();

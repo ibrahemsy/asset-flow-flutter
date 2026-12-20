@@ -314,7 +314,6 @@ void main() {
   test('rejects nonexistent patch panel endpoints and duplicate physical port usage', () async {
     final routeId = await infrastructure.createCableRoute(code: 'ROUTE-02', name: 'Test route',
       actorId: admin.id, username: admin.username);
-    final db = await database.database;
     final deviceId = (await infrastructure.devices(actorId: admin.id, username: admin.username)).first['id'].toString();
     await expectLater(infrastructure.addCableRouteSegment(routeId: routeId, sequenceNumber: 1,
       cableNumber: 'SEG-BAD', fromType: 'device', fromId: deviceId,
@@ -380,6 +379,11 @@ void main() {
     final history = await db.query('network_cable_route_segment_history',where:'segment_id=?',whereArgs:[segmentId]);
     expect(history.length,1);
     expect(history.single['stock_movement_number'],receipts.single['movement_number']);
+    final routeSummary = (await infrastructure.cableRoutes(actorId:admin.id,username:admin.username)).single;
+    expect(routeSummary['active_segment_count'],0);
+    expect(routeSummary['removed_segment_count'],1);
+    expect(routeSummary['actual_meters'],0);
+    expect(routeSummary['removed_meters'],12.5);
     await expectLater(infrastructure.removeCableRouteSegment(segmentId:segmentId,reason:'محاولة استرجاع مكرر',recoveredLengthMeters:7.5,recoveredStockItemId:'route-remove-cat6',recoveryWarehouseId:'route-remove-wh',actorId:admin.id,username:admin.username),throwsA(isA<StateError>()));
     expect((await db.query('stock_movements',where:"reference_number=? AND movement_type='receipt'",whereArgs:['ROUTE-CAB-REMOVE-01'])).length,1);
   });
