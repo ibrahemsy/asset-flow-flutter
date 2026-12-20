@@ -2,7 +2,7 @@ name: Asset Flow Flutter multi-platform validation
 
 on:
   push:
-    branches: [feature/asset-flow-dotnet-sqlite-platform]
+    branches: [feature/network-outlet-cabling-management]
   pull_request:
     branches: [feature/network-outlet-cabling-management]
   workflow_dispatch:

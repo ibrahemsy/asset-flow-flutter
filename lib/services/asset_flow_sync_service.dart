@@ -375,11 +375,8 @@ class AssetFlowSyncService {
             where: 'custody_document_id = ?',
             whereArgs: [documentId],
           );
-          await txn.delete(
-            'custody_operation_outbox',
-            where: 'operation_id = ?',
-            whereArgs: [operationId],
-          );
+          // Keep the durable outbox row until all authoritative server state
+          // (movements, accessories and device assignments) has been fetched.
         });
         final affectedDeviceIds = <String>{
           if (request['deviceIds'] is List)
@@ -393,6 +390,15 @@ class AssetFlowSyncService {
           documentId: serverDocumentId,
           documentNumber: serverDocumentNumber,
           deviceIds: affectedDeviceIds,
+        );
+        // A successful HTTP response acknowledges the server-side command,
+        // not the local reconciliation. Retain the operation ID until every
+        // authoritative event has been persisted so a retry can safely replay
+        // the same idempotent request after a network interruption.
+        await db.delete(
+          'custody_operation_outbox',
+          where: 'operation_id = ?',
+          whereArgs: [operationId],
         );
         pushedCounter(1);
         warnings.add(
