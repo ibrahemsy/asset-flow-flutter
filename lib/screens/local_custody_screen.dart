@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../services/asset_flow_api_client.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../services/local_custody_service.dart';
@@ -7,8 +8,9 @@ import '../services/local_auth_service.dart';
 import '../utils/local_custody_document_html.dart';
 
 class LocalCustodyScreen extends StatefulWidget {
-  const LocalCustodyScreen({super.key,required this.user});
+  const LocalCustodyScreen({super.key,required this.user}, this.centralApi});
   final LocalUser user;
+  final AssetFlowApiClient? centralApi;
   @override
   State<LocalCustodyScreen> createState()=>_LocalCustodyScreenState();
 }
