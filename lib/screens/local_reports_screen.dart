@@ -28,7 +28,7 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
   final _search=TextEditingController();
   String _type='devices';
   bool _loading=true;
-  List<Map<String,Object?>> _devices=[],_documents=[],_maintenance=[],_employees=[],_stockItems=[],_warehouses=[],_balances=[],_serials=[],_networkAssignments=[];
+  List<Map<String,Object?>> _devices=[],_documents=[],_maintenance=[],_employees=[],_stockItems=[],_warehouses=[],_balances=[],_serials=[],_networkAssignments=[],_auditLogs=[];
   Map<String,String> _organizationSettings={};
   @override
   void initState(){super.initState();_load();_search.addListener(()=>setState((){}));}
@@ -59,17 +59,26 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
         _inventory.balances(actorId: widget.user.id, actorUsername: widget.user.username),
         _inventory.serials(actorId: widget.user.id, actorUsername: widget.user.username),
         _network.assignments(actorId: widget.user.id, username: widget.user.username),
+        widget.user.isAdministrator ? _repo.auditLogs(actorId:widget.user.id,actorUsername:widget.user.username) : Future.value(<Map<String,Object?>>[]),
       ]);
       final settingsRows = await (await LocalDatabase.instance.database).query('app_settings');
       final organizationSettings = <String,String>{
         for (final row in settingsRows)
           row['key'].toString(): row['value']?.toString() ?? '',
       };
-      if(mounted)setState((){_devices=v[0];_documents=v[1];_maintenance=v[2];_employees=v[3];_stockItems=v[4];_warehouses=v[5];_balances=v[6];_serials=v[7];_networkAssignments=v[8];_organizationSettings=organizationSettings;});
+      if(mounted)setState((){_devices=v[0];_documents=v[1];_maintenance=v[2];_employees=v[3];_stockItems=v[4];_warehouses=v[5];_balances=v[6];_serials=v[7];_networkAssignments=v[8];_auditLogs=v[9];_organizationSettings=organizationSettings;});
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر تحميل التقارير: $e')));}
     finally{if(mounted)setState(()=>_loading=false);}
   }
   String _v(Object? x)=>x?.toString().trim().isNotEmpty==true?x.toString():'—';
+  Map<String,dynamic> _metadata(Map<String,Object?> row){
+    try{
+      final value=jsonDecode(row['data_json']?.toString()??'{}');
+      if(value is Map<String,dynamic>)return value;
+      if(value is Map)return Map<String,dynamic>.from(value);
+    }catch(_){}
+    return <String,dynamic>{};
+  }
   String _deviceLabel(Object? id){
     for(final device in _devices){
       if(device['id']?.toString()==id?.toString()){
@@ -86,19 +95,20 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
   }
   String _typeName(String x)=>switch(x){'handover'=>'تسليم','return'=>'إرجاع','transfer'=>'نقل','replacement'=>'استبدال',_=>x};
   List<String> get _headers=>switch(_type){
-    'devices'=>['رقم الأصل','اسم الأصل','الفئة','الرقم التسلسلي','الموقع','الحالة','المستلم'],
+    'devices'=>['رقم الأصل','اسم الأصل','الفئة','الشركة المصنعة','الطراز','الرقم التسلسلي','الموقع','الحالة','المستلم','نهاية الضمان'],
     'custody'=>['رقم المحضر','النوع','من الموظف','إلى الموظف','التاريخ','الحالة','المسؤول'],
-    'maintenance'=>['رقم طلب الصيانة','الجهاز','الحالة','تاريخ البلاغ'],
+    'maintenance'=>['رقم الطلب','الجهاز','الحالة','تاريخ البلاغ','الفني','تصنيف العطل','التشخيص','الإصلاح المنفذ','قطع التبديل','أجور الصيانة','تكلفة القطع','العملة'],
     'employees'=>['الرقم الوظيفي','اسم الموظف','القسم','المسمى الوظيفي','الهاتف','البريد الإلكتروني','الحالة'],
     'inventory'=>['رمز الصنف','اسم الصنف','الوحدة','الحد الأدنى','المستودع','الرصيد','آخر تحديث'],
     'serials'=>['الصنف','الرقم التسلسلي','المستودع','الحالة','الجهاز المرتبط','الموظف'],
+    'audit'=>['المستخدم','العملية','نوع السجل','معرّف السجل','تفاصيل العملية','وقت التسجيل'],
     _=>['السويتش','رقم السويتش','المنفذ','الجهاز','رقم الأصل']
   };
   List<List<String>> get _rows{
     final rows=switch(_type){
-      'devices'=>_devices.map((r)=>[_v(r['asset_number']),_v(r['name']),_v(r['category']),_v(r['serial_number']),_v(r['location']),_v(r['status']),_v(r['assigned_employee'])]).toList(),
+      'devices'=>_devices.map((r){final m=_metadata(r);return [_v(r['asset_number']),_v(r['name']),_v(r['category']),_v(m['manufacturer']),_v(m['model']),_v(r['serial_number']),_v(r['location']),_v(r['status']),_v(r['assigned_employee']),_v(m['warranty_end'])];}).toList(),
       'custody'=>_documents.map((r)=>[_v(r['document_number']),_typeName(_v(r['document_type'])),_v(r['employee_from']),_v(r['employee_to']),_v(r['document_date']),_v(r['status']),_v(r['issued_by'])]).toList(),
-      'maintenance'=>_maintenance.map((r)=>[_v(r['ticket_number']),_deviceLabel(r['device_id']),_v(r['status']),_v(r['report_date'])]).toList(),
+      'maintenance'=>_maintenance.map((r){final m=_metadata(r);return [_v(r['ticket_number']),_deviceLabel(r['device_id']),_v(r['status']),_v(r['report_date']),_v(m['technician']),_v(m['failure_category']),_v(m['diagnosis']),_v(m['work_done']),_v(m['parts_used']),_v(m['labor_cost']),_v(m['parts_cost']),_v(m['currency'])];}).toList(),
       'employees'=>_employees.map((r)=>[_v(r['employee_number']),_v(r['full_name']),_v(r['department']),_v(r['job_title']),_v(r['phone']),_v(r['email']),_v(r['status'])]).toList(),
       'inventory'=>_balances.map((r){
         final item=_findById(_stockItems,r['item_id']);
@@ -106,6 +116,7 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
         return [_v(item?['item_code']),_v(item?['name']),_v(item?['unit']),_v(item?['minimum_quantity']),_v(warehouse?['name']),_v(r['quantity']),_v(r['updated_at'])];
       }).toList(),
       'serials'=>_serials.map((r)=>[_v(r['item_name']),_v(r['serial_number']),_v(r['warehouse_name']),_v(r['status']),_v(r['device_name']),_v(r['assigned_employee'])]).toList(),
+      'audit'=>_auditLogs.map((r)=>[_v(r['username']),_v(r['action']),_v(r['entity_type']),_v(r['entity_id']),_v(r['details_json']),_v(r['created_at'])]).toList(),
       _=>_networkAssignments.map((r)=>[_v(r['switch_name']),_v(r['switch_number']),_v(r['port_number']),_v(r['device_name']),_v(r['asset_number'])]).toList()
     };
     final q=_search.text.trim().toLowerCase();
@@ -165,6 +176,7 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
       _stat('أصناف المخزون',_stockItems.length),
       _stat('الأرقام التسلسلية',_serials.length),
       _stat('منافذ الشبكة المسجلة',_networkAssignments.length),
+      if(widget.user.isAdministrator)_stat('أحداث سجل التدقيق',_auditLogs.length),
     ]),
     const SizedBox(height:14),
     Row(children:[
