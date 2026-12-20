@@ -44,12 +44,12 @@ class AssetFlowSyncService {
     _SyncResource('employee-department-movements', 'employee_department_movements', push: false),
     _SyncResource('pending-requests', 'pending_requests', push: false),
     _SyncResource('audit-logs', 'audit_logs', push: false),
-    _SyncResource('device-components', 'device_components', push: false),
+    _SyncResource('device-components', 'device_components'),
     _SyncResource('device-component-movements', 'device_component_movements', push: false),
     _SyncResource('asset-type-definitions', 'asset_type_definitions'),
     _SyncResource('warehouses', 'warehouses'),
     _SyncResource('stock-items', 'stock_items'),
-    _SyncResource('asset-accessories', 'asset_accessories', push: false),
+    _SyncResource('asset-accessories', 'asset_accessories'),
     _SyncResource('accessory-movements', 'accessory_movements', push: false),
     _SyncResource('stock-balances', 'stock_balances', push: false),
     _SyncResource('stock-movements', 'stock_movements', push: false),
@@ -87,9 +87,11 @@ class AssetFlowSyncService {
             if (row['id'] != null) row['id'].toString(): row,
         };
 
-        final isSpecializedCableResource = resource.table == 'network_cables';
+        final isSpecializedResource = resource.table == 'network_cables' ||
+            resource.table == 'asset_accessories' ||
+            resource.table == 'device_components';
         if (resource.push &&
-            (writableResources.contains(resource.apiName) || isSpecializedCableResource)) {
+            (writableResources.contains(resource.apiName) || isSpecializedResource)) {
           for (final localRow in localRows) {
             final local = Map<String, Object?>.from(localRow);
             final id = local['id']?.toString();
@@ -106,6 +108,13 @@ class AssetFlowSyncService {
             if (remote == null) {
               if (resource.table == 'network_cables') {
                 await api.createNetworkCable(_cablePayload(local));
+                pushed++;
+              } else if (resource.table == 'asset_accessories') {
+                await _createAccessory(api, local);
+                pushed++;
+              } else if (resource.table == 'device_components') {
+                await _createComponent(api, local);
+                pushed++;
               } else {
                 final payload = _pushPayload(resource.table, local, creating: true);
                 if (payload.isEmpty) {
@@ -113,8 +122,8 @@ class AssetFlowSyncService {
                   continue;
                 }
                 await api.create(resource.apiName, payload);
+                pushed++;
               }
-              pushed++;
             } else if (_isNewer(local, remote)) {
               if (resource.table == 'network_cables') {
                 final status = local['status']?.toString() ?? 'installed';
@@ -136,6 +145,12 @@ class AssetFlowSyncService {
                     'notes': _cableNotes(local),
                   });
                 }
+              } else if (resource.table == 'asset_accessories') {
+                await _syncAccessory(api, local, remote);
+                pushed++;
+              } else if (resource.table == 'device_components') {
+                await _syncComponent(api, local, remote);
+                pushed++;
               } else {
                 final payload = _pushPayload(resource.table, local, creating: false);
                 if (payload.isEmpty) {
@@ -143,8 +158,8 @@ class AssetFlowSyncService {
                   continue;
                 }
                 await api.update(resource.apiName, id, payload);
+                pushed++;
               }
-              pushed++;
             } else {
               unchanged++;
             }
@@ -194,6 +209,227 @@ class AssetFlowSyncService {
       failures: failures,
       resourcesProcessed: _resources.length,
     );
+  }
+
+  Future<void> _createAccessory(
+    AssetFlowApiClient api,
+    Map<String, Object?> local,
+  ) async {
+    final payload = Map<String, Object?>.from(local)
+      ..remove('rowid')
+      ..remove('device_id')
+      ..remove('assigned_employee')
+      ..remove('assigned_employee_id')
+      ..remove('status')
+      ..remove('condition');
+    payload['status'] = 'available';
+    await api.create('asset-accessories', payload);
+    await _applyAccessoryState(api, local, null);
+  }
+
+  Future<void> _syncAccessory(
+    AssetFlowApiClient api,
+    Map<String, Object?> local,
+    Map<String, dynamic> remote,
+  ) async {
+    final id = local['id'].toString();
+    final metadata = Map<String, Object?>.from(local)
+      ..remove('rowid')
+      ..remove('id')
+      ..remove('created_at')
+      ..remove('updated_at')
+      ..remove('device_id')
+      ..remove('assigned_employee')
+      ..remove('assigned_employee_id')
+      ..remove('warehouse_id')
+      ..remove('status')
+      ..remove('condition');
+    if (metadata.isNotEmpty) {
+      await api.update('asset-accessories', id, metadata);
+    }
+    await _applyAccessoryState(api, local, remote);
+  }
+
+  Future<void> _applyAccessoryState(
+    AssetFlowApiClient api,
+    Map<String, Object?> local,
+    Map<String, dynamic>? remote,
+  ) async {
+    final id = local['id'].toString();
+    var remoteStatus = remote?['status']?.toString() ?? 'available';
+    var remoteDevice = remote?['device_id']?.toString();
+    var remoteEmployee = remote?['assigned_employee_id']?.toString();
+    final desiredStatus = local['status']?.toString() ?? 'available';
+    final desiredDevice = local['device_id']?.toString();
+    final desiredEmployee = local['assigned_employee_id']?.toString();
+    final desiredWarehouse = local['warehouse_id']?.toString();
+    final condition = local['condition']?.toString();
+
+    if (remoteStatus == 'attached' &&
+        (desiredStatus != 'attached' || desiredDevice != remoteDevice)) {
+      await api.accessoryAction(id, action: 'detach', reason: 'Synchronized accessory detachment');
+      remoteStatus = 'available';
+      remoteDevice = null;
+      remoteEmployee = null;
+    }
+
+    if (desiredStatus == 'attached' &&
+        desiredDevice != null &&
+        desiredDevice.isNotEmpty &&
+        (remoteStatus != 'attached' || remoteDevice != desiredDevice)) {
+      await api.accessoryAction(
+        id,
+        action: 'attach',
+        deviceId: desiredDevice,
+        reason: 'Synchronized accessory attachment',
+      );
+      remoteStatus = 'attached';
+      remoteDevice = desiredDevice;
+    } else if (desiredEmployee != null &&
+        desiredEmployee.isNotEmpty &&
+        desiredEmployee != remoteEmployee &&
+        desiredStatus != 'attached') {
+      await api.accessoryAction(
+        id,
+        action: 'issue_to_employee',
+        employeeId: desiredEmployee,
+        reason: 'Synchronized employee issue',
+      );
+      remoteEmployee = desiredEmployee;
+      remoteStatus = 'available';
+    } else if ((desiredEmployee == null || desiredEmployee.isEmpty) &&
+        remoteEmployee != null &&
+        desiredStatus == 'available' &&
+        desiredWarehouse != null &&
+        desiredWarehouse.isNotEmpty) {
+      await api.accessoryAction(
+        id,
+        action: 'return_to_warehouse',
+        warehouseId: desiredWarehouse,
+        reason: 'Synchronized return to warehouse',
+      );
+      remoteEmployee = null;
+    }
+
+    if (desiredStatus == 'maintenance' &&
+        remoteStatus != 'maintenance') {
+      if (remoteStatus == 'attached') {
+        await api.accessoryAction(id, action: 'detach', reason: 'Detach before maintenance sync');
+      }
+      await api.accessoryAction(
+        id,
+        action: 'maintenance',
+        condition: 'maintenance',
+        reason: 'Synchronized maintenance status',
+      );
+    } else if (desiredStatus == 'damaged' && remoteStatus != 'damaged') {
+      if (remoteStatus == 'attached') {
+        await api.accessoryAction(id, action: 'detach', reason: 'Detach before damage sync');
+      }
+      await api.accessoryAction(
+        id,
+        action: 'condition_update',
+        condition: 'damaged',
+        reason: 'Synchronized damaged condition',
+      );
+    } else if (desiredStatus == 'retired' && remoteStatus != 'retired') {
+      if (remoteStatus == 'attached') {
+        await api.accessoryAction(id, action: 'detach', reason: 'Detach before retirement sync');
+      }
+      await api.accessoryAction(id, action: 'retire', reason: 'Synchronized retirement');
+    } else if (condition != null &&
+        condition.isNotEmpty &&
+        condition != remote?['condition']?.toString() &&
+        desiredStatus != 'maintenance' &&
+        desiredStatus != 'damaged' &&
+        desiredStatus != 'retired') {
+      await api.accessoryAction(
+        id,
+        action: 'condition_update',
+        condition: condition,
+        reason: 'Synchronized accessory condition',
+      );
+    }
+  }
+
+  Future<void> _createComponent(
+    AssetFlowApiClient api,
+    Map<String, Object?> local,
+  ) async {
+    final status = local['status']?.toString() ?? 'in_stock';
+    await api.registerDeviceComponent(
+      deviceId: local['device_id']?.toString() ?? '',
+      componentType: local['component_type']?.toString() ?? 'other',
+      name: local['name']?.toString() ?? 'Component',
+      componentNumber: local['component_number']?.toString(),
+      manufacturer: local['manufacturer']?.toString(),
+      model: local['model']?.toString(),
+      serialNumber: local['serial_number']?.toString(),
+      partNumber: local['part_number']?.toString(),
+      condition: local['condition']?.toString(),
+      initialStatus: status == 'installed' ? 'installed' : 'in_stock',
+      specifications: _decodeMap(local['specifications_json']),
+      reason: 'Synchronized component registration',
+    );
+  }
+
+  Future<void> _syncComponent(
+    AssetFlowApiClient api,
+    Map<String, Object?> local,
+    Map<String, dynamic> remote,
+  ) async {
+    final id = local['id'].toString();
+    final localStatus = local['status']?.toString() ?? 'in_stock';
+    final remoteStatus = remote['status']?.toString() ?? 'in_stock';
+    final localDevice = local['device_id']?.toString();
+    final remoteDevice = remote['device_id']?.toString();
+    final localCondition = local['condition']?.toString();
+    final remoteCondition = remote['condition']?.toString();
+
+    if (localStatus == 'installed' && remoteStatus != 'installed') {
+      await api.componentAction(
+        id,
+        action: 'install',
+        deviceId: localDevice,
+        reason: 'Synchronized component installation',
+        condition: localCondition,
+      );
+    } else if (localStatus == 'removed' && remoteStatus == 'installed') {
+      await api.componentAction(id, action: 'remove', reason: 'Synchronized component removal');
+    } else if (localStatus == 'in_stock' && remoteStatus != 'in_stock') {
+      if (remoteStatus == 'installed') {
+        await api.componentAction(id, action: 'remove', reason: 'Remove before stock return sync');
+      }
+      await api.componentAction(id, action: 'repair', reason: 'Synchronized component return to stock', condition: localCondition ?? 'سليم');
+    } else if (localStatus == 'retired' && remoteStatus != 'retired') {
+      if (remoteStatus == 'installed') {
+        await api.componentAction(id, action: 'remove', reason: 'Remove before component retirement sync');
+      }
+      await api.componentAction(id, action: 'retire', reason: 'Synchronized component retirement');
+    } else if (localCondition != null && localCondition != remoteCondition) {
+      await api.componentAction(
+        id,
+        action: 'condition_update',
+        reason: 'Synchronized component condition',
+        condition: localCondition,
+      );
+    }
+
+    // Preserve the latest device assignment for already-installed components.
+    if (localStatus == 'installed' && remoteStatus == 'installed' &&
+        localDevice != null && remoteDevice != localDevice) {
+      // A cross-device component transfer must be recorded as remove then install.
+      await api.componentAction(id, action: 'remove', reason: 'Component transfer from prior device');
+      await api.componentAction(id, action: 'install', deviceId: localDevice, reason: 'Component transfer to new device');
+    }
+  }
+
+  Map<String, Object?> _decodeMap(Object? raw) {
+    try {
+      final value = jsonDecode(raw?.toString() ?? '{}');
+      if (value is Map) return Map<String, Object?>.from(value);
+    } catch (_) {}
+    return const {};
   }
 
   Map<String, Object?> _cablePayload(Map<String, Object?> row) => {
