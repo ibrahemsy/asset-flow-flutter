@@ -15,10 +15,10 @@ Future<void> initializeDatabaseFactory() async {
   // the same crash-safe encrypted-database coordinator.
   if (Platform.isAndroid || Platform.isIOS) {
     mobile.sqfliteFfiInit();
-    databaseFactory = mobile.sqfliteDatabaseFactoryFfi;
+    mobile.databaseFactory = mobile.sqfliteDatabaseFactoryFfi;
   } else {
     desktop.sqfliteFfiInit();
-    databaseFactory = desktop.databaseFactoryFfi;
+    desktop.databaseFactory = desktop.databaseFactoryFfi;
   }
 }
 
