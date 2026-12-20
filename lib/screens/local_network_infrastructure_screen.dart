@@ -28,7 +28,6 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
       _outlets = [], _devices = [], _switchPorts = [], _cables = [],
       _stockItems = [], _warehouses = [], _lengthSummary = [], _racks = [], _patchPanels = [], _routes = [], _panelPorts = [];
   String? _buildingId, _floorId, _roomId, _outletId;
-  List<Map<String, Object?>> _racks = [], _patchPanels = [], _routes = [], _panelPorts = [];
   String _usage = 'lan';
   String _connection = 'computer_to_outlet';
   String _endpointAType = 'device', _endpointBType = 'outlet_jack';
@@ -611,6 +610,14 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
             leading: CircleAvatar(child: Text('${s['sequence_number']}')),
             title: Text('${s['cable_number']} — ${s['cable_type']}'),
             subtitle: Text('${s['from_label']} → ${s['to_label']} | ${s['length_m']} م (${s['length_kind']=='actual'?'فعلي':'تقديري'}) | ${s['status']}${s['stock_movement_number'] == null ? '' : '\\nصرف: ${s['stock_item_name']} من ${s['stock_warehouse_name']} — ${s['stock_movement_number']}'}'),
+            trailing: _canWrite && s['status'] != 'removed' ? IconButton(
+              tooltip: 'إزالة المقطع وتسجيل المسترجع', icon: const Icon(Icons.link_off),
+              onPressed: () async {
+                await _removeRouteSegment(s);
+                segments = await _service.cableRouteSegments(routeId: route['id'].toString(), actorId: widget.user.id, username: widget.user.username);
+                if (mounted) setDialog(() {});
+              },
+            ) : const Icon(Icons.check_circle_outline, color: Colors.grey),
           )).toList())),
       actions: [
         if (_canWrite) FilledButton.icon(onPressed: () async {
@@ -622,6 +629,38 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق')),
       ],
     )));
+  }
+
+  Future<void> _removeRouteSegment(Map<String,Object?> segment) async {
+    final reason = TextEditingController();
+    final recovered = TextEditingController(text: '0');
+    String? itemId = segment['stock_item_id']?.toString() ?? (_stockItems.isEmpty ? null : _stockItems.first['id']?.toString());
+    String? warehouseId = _warehouses.isEmpty ? null : _warehouses.first['id']?.toString();
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) => AlertDialog(
+        title: Text('إزالة المقطع ${segment['cable_number']}'),
+        content: SizedBox(width: 460, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('سيُحرر طرفا المقطع وتُحفظ الإزالة في سجل التدقيق. لا يُعاد أي رصيد تلقائياً.'),
+          TextField(controller: reason, decoration: const InputDecoration(labelText: 'سبب الإزالة')),
+          TextField(controller: recovered, keyboardType: const TextInputType.numberWithOptions(decimal:true), decoration: InputDecoration(labelText: 'الطول المسترجع فعلياً بالمتر (حد أقصى ${segment['length_m']} م)')),
+          DropdownButtonFormField<String>(isExpanded:true, initialValue:itemId, decoration: const InputDecoration(labelText:'صنف الكابل المسترجع'),
+            items:_stockItems.map((x)=>DropdownMenuItem(value:x['id'].toString(), child:Text('${x['name']} — ${x['unit']}'))).toList(), onChanged:(v)=>setDialog(()=>itemId=v)),
+          DropdownButtonFormField<String>(isExpanded:true, initialValue:warehouseId, decoration: const InputDecoration(labelText:'مستودع استلام الكابل المسترجع'),
+            items:_warehouses.map((x)=>DropdownMenuItem(value:x['id'].toString(), child:Text(x['name'].toString()))).toList(), onChanged:(v)=>setDialog(()=>warehouseId=v)),
+        ]))),
+        actions: [TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
+          FilledButton.icon(onPressed:()=>Navigator.pop(ctx,true),icon:const Icon(Icons.link_off),label:const Text('تأكيد الإزالة'))],
+      ),
+    ));
+    if (accepted == true) {
+      final quantity = double.tryParse(recovered.text.trim().replaceAll(',', '.'));
+      if (quantity == null) _message('أدخل طولاً مسترجعاً صحيحاً.');
+      else await _runSave(() => _service.removeCableRouteSegment(segmentId:segment['id'].toString(), reason:reason.text,
+        recoveredLengthMeters:quantity, recoveredStockItemId:quantity > 0 ? itemId : null,
+        recoveryWarehouseId:quantity > 0 ? warehouseId : null, actorId:widget.user.id, username:widget.user.username),
+        'تمت إزالة المقطع وتوثيق حركة الاسترجاع إن وُجدت.');
+    }
+    reason.dispose(); recovered.dispose();
   }
 
   Future<void> _addRoute() async {
