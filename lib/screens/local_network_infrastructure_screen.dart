@@ -179,11 +179,11 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     if (accepted == true) await _runSave(save, 'تم الحفظ بنجاح.');
   }
 
-  Widget _textField(TextEditingController controller, String label, {TextInputType? keyboard}) =>
+  Widget _textField(TextEditingController controller, String label, {TextInputType? keyboard, bool required = true}) =>
       Padding(padding: const EdgeInsets.only(bottom: 10), child: TextFormField(
         controller: controller, keyboardType: keyboard,
         decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
-        validator: (v) => (v?.trim().isEmpty ?? true) ? 'هذا الحقل مطلوب.' : null,
+        validator: (v) => required && (v?.trim().isEmpty ?? true) ? 'هذا الحقل مطلوب.' : null,
       ));
 
   Future<void> _addBuilding() => _simpleDialog(
@@ -208,7 +208,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         ),
         const SizedBox(height: 10),
         _textField(_number, 'رقم الطابق'),
-        _textField(_label, 'اسم الطابق (اختياري)'),
+        _textField(_label, 'اسم الطابق (اختياري)', required: false),
       ],
       save: () async {
         await _service.createFloor(buildingId: _buildingId!, floorNumber: _number.text,
@@ -230,7 +230,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         ),
         const SizedBox(height: 10),
         _textField(_number, 'رقم الغرفة'),
-        _textField(_label, 'اسم الغرفة أو المكتب (اختياري)'),
+        _textField(_label, 'اسم الغرفة أو المكتب (اختياري)', required: false),
       ],
       save: () async {
         await _service.createRoom(floorId: _floorId!, roomNumber: _number.text,
@@ -252,7 +252,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         ),
         const SizedBox(height: 10),
         _textField(_number, 'رقم نقطة الشبكة'),
-        _textField(_label, 'الوصف أو المكتب (اختياري)'),
+        _textField(_label, 'الوصف أو المكتب (اختياري)', required: false),
       ],
       save: () async {
         await _service.createOutlet(roomId: _roomId!, outletNumber: _number.text,
@@ -336,8 +336,8 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
   }
 
   Future<void> _addCable() async {
-    if (_devices.isEmpty || _outlets.isEmpty || _switchPorts.isEmpty) {
-      _message('سجّل الأصول ونقاط الشبكة ومنافذ السويتش قبل توثيق الكابلات.');
+    if (_devices.isEmpty && _outlets.isEmpty && _switchPorts.isEmpty) {
+      _message('سجّل طرفاً واحداً على الأقل من أطراف الشبكة قبل توثيق الكابلات.');
       return;
     }
     _cableNumber.clear(); _length.clear(); _endpointAPort.clear(); _endpointBPort.clear();
