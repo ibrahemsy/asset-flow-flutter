@@ -149,7 +149,7 @@ void main() {
         originalName: 'repair.bin',
         mimeType: 'application/octet-stream',
         bytes: bytes,
-        expectedSha256: '0' * 64,
+        expectedSha256: List.filled(64, '0').join(),
         actorId: director.id,
         actorUsername: director.username,
       ),
