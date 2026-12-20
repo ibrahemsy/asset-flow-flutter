@@ -283,7 +283,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
       );
       var message = 'تم تحديث الصلاحية المحلية.';
       if (widget.centralApi != null) {
-        final remote = _centralUsers.where((row) => row['username']?.toString().toLowerCase() == user.username.toLowerCase()).firstOrNull;
+        final remote = _centralUserFor(user.username);
         if (remote != null) {
           try {
             await widget.centralApi!.setUserRole(remote['id'].toString(), role);
@@ -311,7 +311,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
       );
       var message = active ? 'تم تفعيل الحساب المحلي.' : 'تم إيقاف الحساب المحلي.';
       if (widget.centralApi != null) {
-        final remote = _centralUsers.where((row) => row['username']?.toString().toLowerCase() == user.username.toLowerCase()).firstOrNull;
+        final remote = _centralUserFor(user.username);
         if (remote != null) {
           try {
             await widget.centralApi!.setUserActive(remote['id'].toString(), active);
@@ -421,6 +421,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
                       );
                     }),
                     ],
+                  ),
         floatingActionButton: FloatingActionButton.extended(
           onPressed: _createUser,
           icon: const Icon(Icons.person_add),
