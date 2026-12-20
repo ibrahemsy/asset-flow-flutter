@@ -122,8 +122,8 @@ class LocalCustodyService {
           'employeeToId': resolvedEmployeeId,
           'oldDeviceId': oldDeviceId,
           'newDeviceId': newDeviceId,
-          'conditionOnIssue': 'جهاز بديل',
-          'conditionOnReturn': condition,
+          'conditionOnIssue': 'good',
+          'conditionOnReturn': _serverCondition(condition),
           'oldAccessories': oldAccessories,
           'newAccessories': newAccessories,
           'notes': notes,
@@ -189,8 +189,8 @@ class LocalCustodyService {
       final operationRequest = <String, Object?>{
         'operationId': docId,
         'deviceIds': deviceIds,
-        'conditionOnIssue': type == 'return' ? null : condition,
-        'conditionOnReturn': type == 'return' ? condition : null,
+        'conditionOnIssue': type == 'return' ? null : _serverCondition(condition),
+        'conditionOnReturn': type == 'return' ? _serverCondition(condition) : null,
         'accessories': accessories,
         'accessoriesByDevice': accessoriesByDevice,
         'notes': notes,
@@ -210,6 +210,13 @@ class LocalCustodyService {
       return number;
     });
   }
+
+  String _serverCondition(String value) => switch (value) {
+    'سليم' => 'good',
+    'يحتاج فحص' => 'needs_inspection',
+    'متضرر' => 'damaged',
+    _ => value,
+  };
 
   Future<void> _enqueueCustodyOperation(Transaction txn, {
     required String operationId,
