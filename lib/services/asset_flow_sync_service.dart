@@ -381,11 +381,18 @@ class AssetFlowSyncService {
             whereArgs: [operationId],
           );
         });
+        final affectedDeviceIds = <String>{
+          if (request['deviceIds'] is List)
+            ...(request['deviceIds'] as List).map((value) => value.toString()),
+          if (request['oldDeviceId'] != null) request['oldDeviceId'].toString(),
+          if (request['newDeviceId'] != null) request['newDeviceId'].toString(),
+        };
         await _pullCustodyOperationEvents(
           api,
           db,
           documentId: serverDocumentId,
           documentNumber: serverDocumentNumber,
+          deviceIds: affectedDeviceIds,
         );
         pushedCounter(1);
         warnings.add(
@@ -409,6 +416,7 @@ class AssetFlowSyncService {
     Database db, {
     required String documentId,
     required String documentNumber,
+    required Set<String> deviceIds,
   }) async {
     final movementRows = (await _fetchAll(api, 'movements'))
         .where((row) => row['reference_number']?.toString() == documentNumber)
@@ -431,6 +439,10 @@ class AssetFlowSyncService {
         .where((row) => row['custody_document_id']?.toString() == documentId)
         .map((row) => Map<String, dynamic>.from(row))
         .toList(growable: false);
+    final accessoryIds = accessoryRows
+        .map((row) => row['accessory_id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toSet();
     final accessoryColumns = await _tableColumns(db, 'accessory_movements');
     if (accessoryRows.isNotEmpty) {
       await db.transaction((txn) async {
@@ -442,6 +454,41 @@ class AssetFlowSyncService {
           );
         }
       });
+    }
+
+    // Refresh the authoritative states changed by the atomic custody API;
+    // otherwise a device could remain visually "available" locally until the
+    // next manual sync even though the server already assigned it.
+    final remoteDevices = (await _fetchAll(api, 'devices'))
+        .where((row) => deviceIds.contains(row['id']?.toString()))
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList(growable: false);
+    final deviceColumns = await _tableColumns(db, 'devices');
+    if (remoteDevices.isNotEmpty) {
+      await db.transaction((txn) async {
+        for (final remote in remoteDevices) {
+          await _upsert(txn, 'devices', _pullPayload('devices', remote, deviceColumns));
+        }
+      });
+    }
+
+    if (accessoryIds.isNotEmpty) {
+      final remoteAccessories = (await _fetchAll(api, 'asset-accessories'))
+          .where((row) => accessoryIds.contains(row['id']?.toString()))
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList(growable: false);
+      final accessoryStateColumns = await _tableColumns(db, 'asset_accessories');
+      if (remoteAccessories.isNotEmpty) {
+        await db.transaction((txn) async {
+          for (final remote in remoteAccessories) {
+            await _upsert(
+              txn,
+              'asset_accessories',
+              _pullPayload('asset_accessories', remote, accessoryStateColumns),
+            );
+          }
+        });
+      }
     }
   }
 
