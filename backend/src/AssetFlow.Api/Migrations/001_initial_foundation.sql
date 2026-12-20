@@ -35,9 +35,7 @@ CREATE INDEX IF NOT EXISTS "IX_assets_SerialNumber" ON assets("SerialNumber");
 CREATE TABLE IF NOT EXISTS asset_assignments (
   "Id" TEXT NOT NULL PRIMARY KEY,
   "AssetId" TEXT NOT NULL REFERENCES assets("Id") ON DELETE RESTRICT,
-  "Asset" TEXT,
   "EmployeeId" TEXT NOT NULL REFERENCES employees("Id") ON DELETE RESTRICT,
-  "Employee" TEXT,
   "DocumentNumber" TEXT NOT NULL,
   "ActionType" TEXT NOT NULL,
   "AssignedAt" TEXT NOT NULL,
@@ -62,7 +60,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS "IX_network_rooms_Building_Floor_RoomCode" ON 
 CREATE TABLE IF NOT EXISTS network_outlets (
   "Id" TEXT NOT NULL PRIMARY KEY,
   "RoomId" TEXT NOT NULL REFERENCES network_rooms("Id") ON DELETE RESTRICT,
-  "Room" TEXT,
   "OutletCode" TEXT NOT NULL,
   "UsageType" TEXT NOT NULL,
   "Description" TEXT
