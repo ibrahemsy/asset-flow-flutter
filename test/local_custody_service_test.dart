@@ -103,6 +103,44 @@ void main() {
     expect(await custody.documentItems(doc['id'].toString(), actorId:director.id,actorUsername:director.username),hasLength(2));
   });
 
+  test('offline custody operation is saved with a stable idempotency key', () async {
+    final number = await custody.handover(
+      employee: 'أحمد',
+      employeeId: 'employee-ahmad',
+      deviceIds: ['available-1', 'available-2'],
+      actorId: director.id,
+      actorUsername: director.username,
+      accessoriesByDevice: {
+        'available-1': 'شاحن',
+        'available-2': 'فأرة',
+      },
+      notes: 'تسليم دون اتصال',
+    );
+    final db = await database.database;
+    final rows = await db.query(
+      'custody_operation_outbox',
+      where: 'document_number = ?',
+      whereArgs: [number],
+    );
+    expect(rows, hasLength(1));
+    final outbox = rows.single;
+    expect(outbox['document_id'], isNotEmpty);
+    expect(outbox['operation_id'], outbox['document_id']);
+    expect(outbox['document_type'], 'handover');
+    expect(outbox['actor_id'], director.id);
+    expect(outbox['actor_username'], director.username);
+    expect(outbox['attempts'], 0);
+    final request = jsonDecode(outbox['request_json'].toString()) as Map<String, dynamic>;
+    expect(request['operationId'], outbox['operation_id']);
+    expect(request['employeeToId'], 'employee-ahmad');
+    expect(request['deviceIds'], ['available-1', 'available-2']);
+    expect(request['accessoriesByDevice'], {
+      'available-1': 'شاحن',
+      'available-2': 'فأرة',
+    });
+    expect(request['notes'], 'تسليم دون اتصال');
+  });
+
   test('batch handover stores accessories separately for each device', () async {
     final number = await custody.handover(
       employee: 'أحمد',
