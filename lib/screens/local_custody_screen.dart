@@ -116,43 +116,46 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
             if ((accessoryByDevice[id]?.text.trim() ?? '').isNotEmpty)
               id: accessoryByDevice[id]!.text.trim(),
         };
+        if (type == 'handover') {
+          number = await _service.handover(
+            employee: employeeById[toEmployeeId]!['full_name'].toString(),
+            employeeId: toEmployeeId!,
+            deviceIds: selected.toList(),
+            actorId: widget.user.id,
+            actorUsername: widget.user.username,
+            accessories: accessories.text.trim(),
+            accessoriesByDevice: accessoriesByDevice,
+            notes: effectiveNotes,
+          );
+        } else if (type == 'return') {
+          number = await _service.returnDevices(
+            employee: employeeById[fromEmployeeId]!['full_name'].toString(),
+            employeeId: fromEmployeeId!,
+            deviceIds: selected.toList(),
+            actorId: widget.user.id,
+            actorUsername: widget.user.username,
+            condition: condition,
+            accessories: accessories.text.trim(),
+            accessoriesByDevice: accessoriesByDevice,
+            notes: effectiveNotes,
+          );
+        } else {
+          number = await _service.transfer(
+            fromEmployee: employeeById[fromEmployeeId]!['full_name'].toString(),
+            toEmployee: employeeById[toEmployeeId]!['full_name'].toString(),
+            fromEmployeeId: fromEmployeeId!,
+            toEmployeeId: toEmployeeId!,
+            deviceIds: selected.toList(),
+            actorId: widget.user.id,
+            actorUsername: widget.user.username,
+            accessories: accessories.text.trim(),
+            accessoriesByDevice: accessoriesByDevice,
+            notes: effectiveNotes,
+          );
+        }
         if (central != null) {
-          Map<String, dynamic> result;
-          if (type == 'handover') {
-            result = await central.handoverAssets(
-              employeeToId: toEmployeeId!,
-              deviceIds: selected.toList(),
-              conditionOnIssue: condition == 'سليم' ? 'good' : condition,
-              notes: effectiveNotes,
-              accessories: accessories.text.trim(),
-              accessoriesByDevice: accessoriesByDevice,
-            );
-          } else if (type == 'return') {
-            result = await central.returnAssets(
-              employeeFromId: fromEmployeeId!,
-              deviceIds: selected.toList(),
-              conditionOnReturn: condition == 'سليم' ? 'good' : condition,
-              notes: effectiveNotes,
-              accessories: accessories.text.trim(),
-              accessoriesByDevice: accessoriesByDevice,
-            );
-          } else {
-            result = await central.transferAssets(
-              employeeFromId: fromEmployeeId!,
-              employeeToId: toEmployeeId!,
-              deviceIds: selected.toList(),
-              conditionOnIssue: condition == 'سليم' ? 'good' : condition,
-              notes: effectiveNotes,
-              accessories: accessories.text.trim(),
-              accessoriesByDevice: accessoriesByDevice,
-            );
-          }
-          number = result['documentNumber']?.toString() ?? result['id'].toString();
           await _refreshAfterCentralOperation();
         } else {
-          if(type=='handover')number=await _service.handover(employee:employeeById[toEmployeeId]!['full_name'].toString(),employeeId:toEmployeeId!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,accessories:accessories.text.trim(),accessoriesByDevice:{for(final id in selected)if((accessoryByDevice[id]?.text.trim()??'').isNotEmpty)id:accessoryByDevice[id]!.text.trim()},notes:notes.text.trim());
-          else if(type=='return')number=await _service.returnDevices(employee:employeeById[fromEmployeeId]!['full_name'].toString(),employeeId:fromEmployeeId!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,condition:condition,accessories:accessories.text.trim(),accessoriesByDevice:{for(final id in selected)if((accessoryByDevice[id]?.text.trim()??'').isNotEmpty)id:accessoryByDevice[id]!.text.trim()},notes:notes.text.trim());
-          else number=await _service.transfer(fromEmployee:employeeById[fromEmployeeId]!['full_name'].toString(),toEmployee:employeeById[toEmployeeId]!['full_name'].toString(),fromEmployeeId:fromEmployeeId!,toEmployeeId:toEmployeeId!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,accessories:accessories.text.trim(),accessoriesByDevice:{for(final id in selected)if((accessoryByDevice[id]?.text.trim()??'').isNotEmpty)id:accessoryByDevice[id]!.text.trim()},notes:notes.text.trim());
           await _reload();
         }
         _message('تم تنفيذ العملية وإنشاء المحضر '+number);
@@ -189,21 +192,21 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
         final old=oldDevices.firstWhere((d)=>d['id']==oldId);
         final central = widget.centralApi;
         String number;
+        number = await _service.replaceDevice(
+          employee: old['assigned_employee'].toString(),
+          employeeId: old['assigned_employee_id']?.toString(),
+          oldDeviceId: oldId!,
+          newDeviceId: newId!,
+          actorId: widget.user.id,
+          actorUsername: widget.user.username,
+          condition: condition,
+          oldAccessories: oldAccessories.text.trim(),
+          newAccessories: newAccessories.text.trim(),
+          notes: notes.text.trim(),
+        );
         if (central != null) {
-          final result = await central.replaceAsset(
-            employeeToId: old['assigned_employee_id'].toString(),
-            oldDeviceId: oldId!,
-            newDeviceId: newId!,
-            conditionOnIssue: 'good',
-            conditionOnReturn: condition == 'سليم' ? 'good' : condition,
-            notes: notes.text.trim(),
-            oldAccessories: oldAccessories.text.trim(),
-            newAccessories: newAccessories.text.trim(),
-          );
-          number = result['documentNumber']?.toString() ?? result['id'].toString();
           await _refreshAfterCentralOperation();
         } else {
-          number=await _service.replaceDevice(employee:old['assigned_employee'].toString(),employeeId:old['assigned_employee_id']?.toString(),oldDeviceId:oldId!,newDeviceId:newId!,actorId:widget.user.id,actorUsername:widget.user.username,condition:condition,oldAccessories:oldAccessories.text.trim(),newAccessories:newAccessories.text.trim(),notes:notes.text.trim());
           await _reload();
         }
         _message('تم الاستبدال وإنشاء المحضر '+number);
