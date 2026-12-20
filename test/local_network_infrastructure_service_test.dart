@@ -175,6 +175,21 @@ void main() {
     expect(history.last['action'], 'status_change');
     expect((await infrastructure.cables(actorId: admin.id, username: admin.username))
       .single['status'], 'faulty');
+    await expectLater(
+      infrastructure.createCable(
+        cableNumber: 'CAB-0202',
+        connectionType: 'computer_to_outlet',
+        endpointAType: 'device', endpointAId: 'computer-1', endpointAPort: 'NIC1',
+        endpointBType: 'outlet_jack', endpointBId: location['jack2']!,
+        cableType: 'Cat6', lengthMeters: 4, lengthKind: 'estimated',
+        usageType: 'internet', actorId: admin.id, username: admin.username,
+      ),
+      throwsA(isA<DatabaseException>()),
+    );
+    await infrastructure.updateCableStatus(
+      cableId: cableId, status: 'disconnected', reason: 'فصل الكابل التالف واستبداله',
+      actorId: admin.id, username: admin.username,
+    );
     await infrastructure.createCable(
       cableNumber: 'CAB-0202',
       connectionType: 'computer_to_outlet',
