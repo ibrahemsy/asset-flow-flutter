@@ -5,8 +5,9 @@ import '../services/local_asset_component_service.dart';
 import '../services/local_repository.dart';
 
 class LocalAssetComponentsScreen extends StatefulWidget {
-  const LocalAssetComponentsScreen({super.key, required this.user});
+  const LocalAssetComponentsScreen({super.key, required this.user, this.centralApi});
   final LocalUser user;
+  final AssetFlowApiClient? centralApi;
   @override
   State<LocalAssetComponentsScreen> createState() => _LocalAssetComponentsScreenState();
 }
