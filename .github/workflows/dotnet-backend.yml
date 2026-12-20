@@ -196,9 +196,19 @@ jobs:
           status, handover = call("POST", "/api/v1/custody/handover", {
               "employeeToId": employee["id"],
               "deviceIds": [device_c["id"], device_d["id"]],
-              "conditionOnIssue": "good"
+              "conditionOnIssue": "good",
+              "accessories": "ملحقات عامة للمحضر",
+              "accessoriesByDevice": {
+                  device_c["id"]: "شاحن 65W، فأرة",
+                  device_d["id"]: "كابل HDMI"
+              }
           }, token)
           assert status == 201 and len(handover["items"]) == 2
+          status, handover_document = call("GET", "/api/v1/custody/" + handover["id"], token=token)
+          assert status == 200 and len(handover_document["items"]) == 2
+          handover_items = {row["device_id"]: row for row in handover_document["items"]}
+          assert handover_items[device_c["id"]]["accessories"] == "شاحن 65W، فأرة"
+          assert handover_items[device_d["id"]]["accessories"] == "كابل HDMI"
           status, transfer = call("POST", "/api/v1/custody/transfer", {
               "employeeFromId": employee["id"],
               "employeeToId": employee2["id"],
@@ -219,11 +229,16 @@ jobs:
               "oldDeviceId": device_e["id"],
               "newDeviceId": device_f["id"],
               "conditionOnIssue": "good",
-              "conditionOnReturn": "good"
+              "conditionOnReturn": "good",
+              "oldAccessories": "الشاحن القديم",
+              "newAccessories": "شاحن جديد، حقيبة"
           }, token)
           assert status == 201 and len(replacement["items"]) == 2
           status, replacement_document = call("GET", "/api/v1/custody/" + replacement["id"], token=token)
           assert status == 200 and len(replacement_document["items"]) == 2
+          replacement_items = {row["device_id"]: row for row in replacement_document["items"]}
+          assert replacement_items[device_e["id"]]["accessories"] == "الشاحن القديم"
+          assert replacement_items[device_f["id"]]["accessories"] == "شاحن جديد، حقيبة"
 
           # Inventory receipt, transfer, issue and adjustment preserve quantity totals.
           _, warehouse_a = call("POST", "/api/v1/data/warehouses", {
