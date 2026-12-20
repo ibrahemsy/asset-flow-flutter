@@ -66,7 +66,7 @@ public static class CustodyEndpoints
             if (connection is not SqliteConnection sqlite)
                 return Results.Problem(title: "The configured database provider is not SQLite.", statusCode: 500);
 
-            await using var transaction = sqlite.BeginTransaction(SqliteTransactionMode.Immediate);
+            await using var transaction = sqlite.BeginTransaction(deferred: false);
             try
             {
                 var fromEmployee = string.IsNullOrWhiteSpace(request.EmployeeFromId)
@@ -216,7 +216,7 @@ public static class CustodyEndpoints
                 await transaction.RollbackAsync(ct);
                 return error.SqliteErrorCode == 19
                     ? Results.Conflict(new { message = "The custody operation violates a database integrity rule." })
-                    : Results.Problem(title = "The custody transaction failed.", statusCode = 500);
+                    : Results.Problem(title: "The custody transaction failed.", statusCode: 500);
             }
             catch
             {
@@ -474,6 +474,11 @@ public static class CustodyEndpoints
             ("$action", action), ("$entity", entityId),
             ("$details", JsonSerializer.Serialize(details)), ("$created", now.ToString("O")));
     }
+
+    private static Task<int> ExecuteAsync(
+        DbConnection connection, DbTransaction transaction, string sql, CancellationToken ct,
+        (string Name, object? Value) parameter) =>
+        ExecuteAsync(connection, transaction, sql, ct, new[] { parameter });
 
     private static async Task<int> ExecuteAsync(
         DbConnection connection, DbTransaction transaction, string sql, CancellationToken ct,
