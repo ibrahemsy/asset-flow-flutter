@@ -310,7 +310,7 @@ void main() {
     );
   });
 
-  test('version 15 backfills serial stock employee IDs only for unique names in v17', () async {
+  test('version 15 backfills serial stock employee IDs only for unique names in the current schema', () async {
     final oldDatabase = await activeDatabase.database;
     final now = DateTime.now().toUtc().toIso8601String();
     for (final employee in [
@@ -414,7 +414,7 @@ void main() {
     activeDatabase = LocalDatabase.forTesting(databasePath);
     final upgraded = await activeDatabase.database;
 
-    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 17);
+    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 19);
     final columns = await upgraded.rawQuery('PRAGMA table_info(stock_item_serials)');
     expect(columns.map((row) => row['name']), contains('assigned_employee_id'));
 
