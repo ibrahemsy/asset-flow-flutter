@@ -468,8 +468,8 @@ class LocalDatabase {
     await db.execute('''
       CREATE TRIGGER IF NOT EXISTS network_cable_no_double_connection_insert
       BEFORE INSERT ON network_cables
-      WHEN NEW.status = 'installed' AND EXISTS (
-        SELECT 1 FROM network_cables c WHERE c.status = 'installed' AND (
+      WHEN NEW.status IN ('installed','faulty') AND EXISTS (
+        SELECT 1 FROM network_cables c WHERE c.status IN ('installed','faulty') AND (
           (c.endpoint_a_type=NEW.endpoint_a_type AND c.endpoint_a_id=NEW.endpoint_a_id AND COALESCE(c.endpoint_a_port,'')=COALESCE(NEW.endpoint_a_port,''))
           OR (c.endpoint_b_type=NEW.endpoint_a_type AND c.endpoint_b_id=NEW.endpoint_a_id AND COALESCE(c.endpoint_b_port,'')=COALESCE(NEW.endpoint_a_port,''))
           OR (c.endpoint_a_type=NEW.endpoint_b_type AND c.endpoint_a_id=NEW.endpoint_b_id AND COALESCE(c.endpoint_a_port,'')=COALESCE(NEW.endpoint_b_port,''))
@@ -482,8 +482,8 @@ class LocalDatabase {
       CREATE TRIGGER IF NOT EXISTS network_cable_no_double_connection_update
       BEFORE UPDATE OF status, endpoint_a_type, endpoint_a_id, endpoint_a_port,
         endpoint_b_type, endpoint_b_id, endpoint_b_port ON network_cables
-      WHEN NEW.status = 'installed' AND EXISTS (
-        SELECT 1 FROM network_cables c WHERE c.id <> NEW.id AND c.status = 'installed' AND (
+      WHEN NEW.status IN ('installed','faulty') AND EXISTS (
+        SELECT 1 FROM network_cables c WHERE c.id <> NEW.id AND c.status IN ('installed','faulty') AND (
           (c.endpoint_a_type=NEW.endpoint_a_type AND c.endpoint_a_id=NEW.endpoint_a_id AND COALESCE(c.endpoint_a_port,'')=COALESCE(NEW.endpoint_a_port,''))
           OR (c.endpoint_b_type=NEW.endpoint_a_type AND c.endpoint_b_id=NEW.endpoint_a_id AND COALESCE(c.endpoint_b_port,'')=COALESCE(NEW.endpoint_a_port,''))
           OR (c.endpoint_a_type=NEW.endpoint_b_type AND c.endpoint_a_id=NEW.endpoint_b_id AND COALESCE(c.endpoint_a_port,'')=COALESCE(NEW.endpoint_b_port,''))
