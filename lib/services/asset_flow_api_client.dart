@@ -540,9 +540,11 @@ class AssetFlowApiClient {
         .map((value) => value.toString())
         .toList(growable: false);
     final accessoryMap = request['accessoriesByDevice'];
-    final accessoriesByDevice = accessoryMap is Map
-        ? accessoryMap.map((key, value) => MapEntry(key.toString(), value.toString()))
-        : <String, String>{};
+    final accessoriesByDevice = <String, String>{
+      if (accessoryMap is Map)
+        for (final entry in accessoryMap.entries)
+          entry.key.toString(): entry.value.toString(),
+    };
     switch (operationType) {
       case 'handover':
         return handoverAssets(
