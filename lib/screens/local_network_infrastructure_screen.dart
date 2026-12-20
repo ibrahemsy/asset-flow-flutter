@@ -561,7 +561,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
             TextField(controller: length, keyboardType: const TextInputType.numberWithOptions(decimal:true), decoration: const InputDecoration(labelText: 'الطول بالمتر')),
             DropdownButtonFormField<String>(initialValue:lengthKind, decoration: const InputDecoration(labelText:'نوع القياس'),
               items: const [DropdownMenuItem(value:'actual',child:Text('طول فعلي مقاس')),DropdownMenuItem(value:'estimated',child:Text('طول تقديري'))],
-              onChanged:(v)=>setDialog(()=>{lengthKind=v??lengthKind;if(lengthKind!='actual')issueFromStock=false;})),
+              onChanged:(v)=>setDialog(() { lengthKind=v??lengthKind; if(lengthKind!='actual') issueFromStock=false; })),
             const Divider(height:20),
             CheckboxListTile(contentPadding: EdgeInsets.zero, value: issueFromStock,
               title: const Text('صرف هذا المقطع من المستودع'),
