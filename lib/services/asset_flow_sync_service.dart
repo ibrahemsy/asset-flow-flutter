@@ -4,6 +4,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'asset_flow_api_client.dart';
 import 'local_database.dart';
+import 'local_attachment_service.dart';
 
 typedef SyncProgress = void Function(String resource, int completed, int total);
 
@@ -216,6 +217,21 @@ class AssetFlowSyncService {
       }
     }
 
+    // Binary attachments are synchronized separately from table metadata.
+    // Only run the full attachment pass on a full synchronization, not when a
+    // screen requests a deliberately narrow set of resources.
+    if (onlyResources == null) {
+      try {
+        final attachmentResult = await _synchronizeAttachments(api, db);
+        pushed += attachmentResult.pushed;
+        pulled += attachmentResult.pulled;
+        warnings.addAll(attachmentResult.warnings);
+        failures.addAll(attachmentResult.failures);
+      } catch (error) {
+        failures.add('attachments: $error');
+      }
+    }
+
     return AssetFlowSyncSummary(
       pushed: pushed,
       pulled: pulled,
@@ -226,6 +242,198 @@ class AssetFlowSyncService {
       resourcesProcessed: selectedResources.length,
     );
   }
+
+  Future<_AttachmentSyncResult> _synchronizeAttachments(
+    AssetFlowApiClient api,
+    Database db,
+  ) async {
+    var pushed = 0;
+    var pulled = 0;
+    final warnings = <String>[];
+    final failures = <String>[];
+
+    final remoteUser = await api.currentUser();
+    final username = remoteUser['username']?.toString().trim() ?? '';
+    if (username.isEmpty) {
+      throw const AssetFlowApiException('The central user identity is missing.');
+    }
+    final localUsers = await db.query(
+      'app_users',
+      columns: ['id', 'username'],
+      where: 'username = ? COLLATE NOCASE AND is_active = 1',
+      whereArgs: [username],
+      limit: 1,
+    );
+    if (localUsers.isEmpty) {
+      throw StateError('The central account does not match an active local account.');
+    }
+    final actorId = localUsers.single['id'].toString();
+    final actorUsername = localUsers.single['username'].toString();
+    final localService = LocalAttachmentService();
+
+    final localRows = await db.query('attachments', orderBy: 'created_at');
+    final localById = <String, Map<String, Object?>>{
+      for (final row in localRows)
+        if (row['id'] != null) row['id'].toString(): Map<String, Object?>.from(row),
+    };
+
+    final remoteRows = <Map<String, dynamic>>[];
+    var offset = 0;
+    const pageSize = 500;
+    while (true) {
+      final page = await api.allAttachments(limit: pageSize, offset: offset);
+      remoteRows.addAll(page);
+      if (page.length < pageSize) break;
+      offset += page.length;
+    }
+    final remoteById = <String, Map<String, dynamic>>{
+      for (final row in remoteRows)
+        if (row['id'] != null) row['id'].toString(): row,
+    };
+
+    final localGroups = <String, List<Map<String, Object?>>>{};
+    for (final row in localRows) {
+      final type = row['entity_type']?.toString() ?? '';
+      final entityId = row['entity_id']?.toString() ?? '';
+      if (type.isEmpty || entityId.isEmpty) continue;
+      final key = '$type\u0000$entityId';
+      localGroups.putIfAbsent(key, () => []).add(Map<String, Object?>.from(row));
+    }
+
+    final localFilesById = <String, LocalAttachment>{};
+    for (final group in localGroups.values) {
+      if (group.isEmpty) continue;
+      final first = group.first;
+      try {
+        final items = await localService.list(
+          entityType: first['entity_type'].toString(),
+          entityId: first['entity_id'].toString(),
+          actorId: actorId,
+          actorUsername: actorUsername,
+        );
+        for (final item in items) {
+          localFilesById[item.id] = item;
+        }
+      } catch (error) {
+        failures.add('local attachments ${first['entity_type']}/${first['entity_id']}: $error');
+      }
+    }
+
+    for (final local in localRows) {
+      final id = local['id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      final remote = remoteById[id];
+      if (remote != null) {
+        final sameEntity = remote['entityType']?.toString().toLowerCase() ==
+                local['entity_type']?.toString().toLowerCase() &&
+            remote['entityId']?.toString() == local['entity_id']?.toString();
+        final sameDigest = remote['sha256']?.toString().toLowerCase() ==
+            local['sha256']?.toString().toLowerCase();
+        if (!sameEntity || !sameDigest) {
+          warnings.add(
+            'تعارض في المرفق ${local['original_name'] ?? id}: المعرف نفسه مرتبط ببيانات أو بصمة مختلفة؛ لم يتم استبدال أي نسخة.',
+          );
+        }
+        continue;
+      }
+
+      final item = localFilesById[id];
+      if (item == null) {
+        failures.add('تعذر قراءة المرفق المحلي ${local['original_name'] ?? id}.');
+        continue;
+      }
+      try {
+        final bytes = await localService.readBytes(
+          item,
+          actorId: actorId,
+          actorUsername: actorUsername,
+        );
+        await api.uploadAttachment(
+          id: item.id,
+          entityType: item.entityType,
+          entityId: item.entityId,
+          fileName: item.originalName,
+          mimeType: local['mime_type']?.toString().trim().isNotEmpty == true
+              ? local['mime_type'].toString()
+              : 'application/octet-stream',
+          bytes: bytes,
+        );
+        pushed++;
+      } catch (error) {
+        failures.add('رفع المرفق ${item.originalName}: $error');
+      }
+    }
+
+    final localEntityIds = <String, Set<String>>{};
+    for (final entry in _attachmentEntityTables.entries) {
+      try {
+        final rows = await db.query(entry.value, columns: ['id']);
+        localEntityIds[entry.key] = rows
+            .map((row) => row['id']?.toString() ?? '')
+            .where((id) => id.isNotEmpty)
+            .toSet();
+      } catch (error) {
+        failures.add('قراءة سجلات ${entry.value} للمرفقات: $error');
+      }
+    }
+
+    for (final remote in remoteRows) {
+      final id = remote['id']?.toString() ?? '';
+      if (id.isEmpty || localById.containsKey(id)) continue;
+      final entityType = remote['entityType']?.toString().toLowerCase() ?? '';
+      final entityId = remote['entityId']?.toString() ?? '';
+      final table = _attachmentEntityTables[entityType];
+      if (table == null || entityId.isEmpty) {
+        warnings.add('تجاوز مرفق مركزي ذو نوع سجل غير مدعوم: ${remote['originalName'] ?? id}.');
+        continue;
+      }
+      if (!(localEntityIds[entityType]?.contains(entityId) ?? false)) {
+        // Do not create orphaned binary files before their parent record has
+        // been synchronized to this workstation.
+        continue;
+      }
+      try {
+        final bytes = await api.downloadAttachmentBytes(id);
+        await localService.importBytes(
+          id: id,
+          entityType: entityType,
+          entityId: entityId,
+          originalName: remote['originalName']?.toString() ?? 'attachment',
+          mimeType: remote['mimeType']?.toString() ?? 'application/octet-stream',
+          bytes: bytes,
+          expectedSha256: remote['sha256']?.toString() ?? '',
+          actorId: actorId,
+          actorUsername: actorUsername,
+        );
+        pulled++;
+      } catch (error) {
+        failures.add('تنزيل المرفق ${remote['originalName'] ?? id}: $error');
+      }
+    }
+
+    return _AttachmentSyncResult(
+      pushed: pushed,
+      pulled: pulled,
+      warnings: warnings,
+      failures: failures,
+    );
+  }
+
+  static const Map<String, String> _attachmentEntityTables = {
+    'device': 'devices',
+    'employee': 'employees',
+    'maintenance': 'maintenance_tickets',
+    'maintenance_ticket': 'maintenance_tickets',
+    'custody_document': 'custody_documents',
+    'accessory': 'asset_accessories',
+    'asset_accessory': 'asset_accessories',
+    'device_component': 'device_components',
+    'network_room': 'network_rooms',
+    'network_outlet': 'network_outlets',
+    'network_cable': 'network_cables',
+    'network_cable_route': 'network_cable_routes',
+    'stock_item': 'stock_items',
+  };
 
   Future<void> _createAccessory(
     AssetFlowApiClient api,
@@ -658,6 +866,20 @@ class _SyncResource {
   final String apiName;
   final String table;
   final bool push;
+}
+
+class _AttachmentSyncResult {
+  const _AttachmentSyncResult({
+    required this.pushed,
+    required this.pulled,
+    required this.warnings,
+    required this.failures,
+  });
+
+  final int pushed;
+  final int pulled;
+  final List<String> warnings;
+  final List<String> failures;
 }
 
 class AssetFlowSyncSummary {
