@@ -300,11 +300,15 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     setState(() { _loading = true; _error = null; });
     try {
       final privilegedRequests = _admin
-          ? _repo.all(
-              'pending_requests',
-              actorId: widget.user.id,
-              actorUsername: widget.user.username,
-            )
+          ? (_centralApi != null
+              ? _centralApi!.approvals(limit: 500).then(
+                  (rows) => rows.map((row) => Map<String, Object?>.from(row)).toList(),
+                )
+              : _repo.all(
+                  'pending_requests',
+                  actorId: widget.user.id,
+                  actorUsername: widget.user.username,
+                ))
           : Future.value(<Map<String, Object?>>[]);
       final privilegedAudit = _admin
           ? _repo.auditLogs(
@@ -328,6 +332,44 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     } catch(e) { if(mounted) setState(()=>_error=e.toString()); }
     finally { if(mounted) setState(()=>_loading=false); }
   }
+  Future<String> _submitApprovalRequest({
+    required String table,
+    required String action,
+    required String entityId,
+    Map<String, Object?> values = const {},
+    required String details,
+  }) async {
+    final central = _centralApi;
+    if (central == null) {
+      return _approvals.submit(
+        actorId: widget.user.id,
+        actorUsername: widget.user.username,
+        table: table,
+        action: action,
+        entityId: entityId,
+        values: values,
+        details: details,
+      );
+    }
+
+    final result = await central.createApproval(
+      requestType: action,
+      entityType: table,
+      entityId: entityId,
+      data: {
+        'action': action,
+        'table': table,
+        'values': values,
+        'details': details,
+      },
+    );
+    final requestId = result['id']?.toString() ?? '';
+    if (requestId.isEmpty) {
+      throw const AssetFlowApiException('The central server did not return an approval request ID.');
+    }
+    return requestId;
+  }
+
   void _msg(String s) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s))); }
   Future<void> _restoreCentralConnection() async {
     try {
@@ -891,15 +933,14 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           if(table=='devices')'status':'متاح',
           'data_json':jsonEncode({'origin':'viewer_approval_request'}),
         };
-        await _approvals.submit(
-          actorId:widget.user.id,
-          actorUsername:widget.user.username,
-          table:table,
-          action:'upsert',
-          entityId:_uuid.v4(),
-          values:values,
-          details:'طلب إضافة ${tables[table]}',
+        await _submitApprovalRequest(
+          table: table,
+          action: 'upsert',
+          entityId: _uuid.v4(),
+          values: values,
+          details: 'طلب إضافة ${tables[table]}',
         );
+        await _reload();
         _msg('تم إرسال طلب الإضافة إلى المدير للمراجعة.');
       }catch(e){_msg('تعذر إرسال الطلب: $e');}
     }
@@ -929,11 +970,13 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       ));
       if(confirm!=true)return;
       try{
-        await _approvals.submit(
-          actorId:widget.user.id,actorUsername:widget.user.username,
-          table:table,action:'delete',entityId:id,
-          details:'طلب حذف سجل من نوع $table',
+        await _submitApprovalRequest(
+          table: table,
+          action: 'delete',
+          entityId: id,
+          details: 'طلب حذف سجل من نوع $table',
         );
+        await _reload();
         _msg('تم إرسال طلب الحذف إلى المدير.');
       }catch(e){_msg('تعذر إرسال الطلب: $e');}
       return;
@@ -989,11 +1032,14 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                 for(final e in fields.entries)
                   e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
               };
-        await _approvals.submit(
-          actorId:widget.user.id,actorUsername:widget.user.username,
-          table:table,action:'upsert',entityId:id,values:values,
-          details:'طلب تعديل سجل من نوع $table',
+        await _submitApprovalRequest(
+          table: table,
+          action: 'upsert',
+          entityId: id,
+          values: values,
+          details: 'طلب تعديل سجل من نوع $table',
         );
+        await _reload();
         _msg('تم إرسال طلب التعديل إلى المدير.');
       }catch(e){_msg('تعذر إرسال الطلب: $e');}
     }
@@ -2268,8 +2314,26 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
               reason=controller.text.trim();controller.dispose();if(accepted!=true)return;
             }
             try{
-              await _approvals.review(requestId:r['id'].toString(),administratorId:widget.user.id,administratorUsername:widget.user.username,approve:v=='approve',reason:reason);
-              _msg(v=='approve'?'تم اعتماد الطلب وتنفيذ التعديل محلياً.':'تم رفض الطلب.');await _reload();
+              final central = _centralApi;
+              if (central != null) {
+                await central.reviewApproval(
+                  r['id'].toString(),
+                  decision: v == 'approve' ? 'approved' : 'rejected',
+                  reason: reason,
+                );
+              } else {
+                await _approvals.review(
+                  requestId: r['id'].toString(),
+                  administratorId: widget.user.id,
+                  administratorUsername: widget.user.username,
+                  approve: v == 'approve',
+                  reason: reason,
+                );
+              }
+              _msg(v=='approve'
+                  ? (central != null ? 'تم اعتماد الطلب وتنفيذ التعديل على الخادم المركزي.' : 'تم اعتماد الطلب وتنفيذ التعديل محلياً.')
+                  : 'تم رفض الطلب.');
+              await _reload();
             }catch(e){_msg('تعذرت مراجعة الطلب: $e');}
           }
           if(v=='view_attach'&&table=='devices'){
