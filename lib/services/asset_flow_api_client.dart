@@ -170,6 +170,84 @@ class AssetFlowApiClient {
         body: {'decision': decision, 'reason': reason},
       ));
 
+  Future<List<Map<String, dynamic>>> custodyDocuments({int limit = 100}) async {
+    final result = await _send('GET', '/api/v1/custody/?limit=$limit');
+    if (result is! List) throw const AssetFlowApiException('Invalid custody response.');
+    return result.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<Map<String, dynamic>> custodyDocument(String id) async =>
+      _asMap(await _send('GET', '/api/v1/custody/${Uri.encodeComponent(id)}'));
+
+  Future<Map<String, dynamic>> handoverAssets({
+    required String employeeToId,
+    required List<String> deviceIds,
+    String? conditionOnIssue,
+    String? notes,
+  }) async => _asMap(await _send('POST', '/api/v1/custody/handover', body: {
+    'employeeToId': employeeToId,
+    'deviceIds': deviceIds,
+    'conditionOnIssue': conditionOnIssue,
+    'notes': notes,
+  }));
+
+  Future<Map<String, dynamic>> returnAssets({
+    required String employeeFromId,
+    required List<String> deviceIds,
+    String? conditionOnReturn,
+    String? notes,
+  }) async => _asMap(await _send('POST', '/api/v1/custody/return', body: {
+    'employeeFromId': employeeFromId,
+    'deviceIds': deviceIds,
+    'conditionOnReturn': conditionOnReturn,
+    'notes': notes,
+  }));
+
+  Future<Map<String, dynamic>> transferAssets({
+    required String employeeFromId,
+    required String employeeToId,
+    required List<String> deviceIds,
+    String? conditionOnIssue,
+    String? notes,
+  }) async => _asMap(await _send('POST', '/api/v1/custody/transfer', body: {
+    'employeeFromId': employeeFromId,
+    'employeeToId': employeeToId,
+    'deviceIds': deviceIds,
+    'conditionOnIssue': conditionOnIssue,
+    'notes': notes,
+  }));
+
+  Future<Map<String, dynamic>> replaceAsset({
+    required String employeeToId,
+    required String oldDeviceId,
+    required String newDeviceId,
+    String? conditionOnIssue,
+    String? conditionOnReturn,
+    String? notes,
+  }) async => _asMap(await _send('POST', '/api/v1/custody/replacement', body: {
+    'employeeToId': employeeToId,
+    'oldDeviceId': oldDeviceId,
+    'newDeviceId': newDeviceId,
+    'conditionOnIssue': conditionOnIssue,
+    'conditionOnReturn': conditionOnReturn,
+    'notes': notes,
+  }));
+
+  Future<Map<String, dynamic>> setUserRole(String id, String role) async =>
+      _asMap(await _send('PUT', '/api/v1/users/${Uri.encodeComponent(id)}/role', body: {'role': role}));
+
+  Future<Map<String, dynamic>> setUserActive(String id, bool isActive) async =>
+      _asMap(await _send('PUT', '/api/v1/users/${Uri.encodeComponent(id)}/active', body: {'isActive': isActive}));
+
+  Future<Map<String, dynamic>> resetUserPassword(String id, String newPassword) async =>
+      _asMap(await _send('PUT', '/api/v1/users/${Uri.encodeComponent(id)}/reset-password', body: {'newPassword': newPassword}));
+
+  Future<Map<String, dynamic>> changePassword(String currentPassword, String newPassword) async =>
+      _asMap(await _send('PUT', '/api/v1/auth/change-password', body: {
+        'currentPassword': currentPassword,
+        'newPassword': newPassword,
+      }));
+
   Future<dynamic> _send(
     String method,
     String path, {
@@ -177,10 +255,72 @@ class AssetFlowApiClient {
     bool authenticated = true,
   }) async {
     if (!isConfigured) throw const AssetFlowApiException('Asset Flow API URL is not configured.');
-    final base = Uri.parse(baseUrl.trim().endsWith('/')
-        ? baseUrl.trim().substring(0, baseUrl.trim().length - 1)
-        : baseUrl.trim());
-    final uri = base.resolve(path.startsWith('/') ? path.substring(1) : path);
+    final base = Uri.parse(baseUrl.trim());
+    final basePath = base.path.replaceFirst(RegExp(r'/+
+    final headers = <String, String>{'Accept': 'application/json'};
+    if (body != null) headers['Content-Type'] = 'application/json';
+    if (authenticated) {
+      final token = await _storage.read(key: _tokenKey);
+      if (token == null || token.isEmpty) throw const AssetFlowApiException('Authentication is required.', statusCode: 401);
+      headers['Authorization'] = 'Bearer $token';
+    }
+
+    late http.Response response;
+    final encodedBody = body == null ? null : jsonEncode(body);
+    if (method == 'GET') {
+      response = await _http.get(uri, headers: headers).timeout(timeout);
+    } else if (method == 'POST') {
+      response = await _http.post(uri, headers: headers, body: encodedBody).timeout(timeout);
+    } else if (method == 'PUT') {
+      response = await _http.put(uri, headers: headers, body: encodedBody).timeout(timeout);
+    } else {
+      throw AssetFlowApiException('Unsupported HTTP method: $method');
+    }
+
+    dynamic payload;
+    if (response.body.trim().isNotEmpty) {
+      try {
+        payload = jsonDecode(response.body);
+      } on FormatException {
+        payload = response.body;
+      }
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final message = payload is Map
+          ? (payload['message'] ?? payload['title'] ?? payload['detail'] ?? 'Request failed').toString()
+          : (payload?.toString().isNotEmpty == true ? payload.toString() : 'Request failed');
+      if (response.statusCode == 401) await signOut();
+      throw AssetFlowApiException(message, statusCode: response.statusCode, payload: payload);
+    }
+    return payload;
+  }
+
+  Future<void> _saveToken(Map<String, dynamic> result) async {
+    final token = result['accessToken'];
+    if (token is! String || token.isEmpty)
+      throw const AssetFlowApiException('The API did not return an access token.');
+    await _storage.write(key: _tokenKey, value: token);
+  }
+
+  Map<String, dynamic> _asMap(dynamic value) {
+    if (value is! Map) throw const AssetFlowApiException('Invalid API object response.');
+    return Map<String, dynamic>.from(value);
+  }
+}
+
+class AssetFlowApiException implements Exception {
+  const AssetFlowApiException(this.message, {this.statusCode, this.payload});
+  final String message;
+  final int? statusCode;
+  final Object? payload;
+  @override
+  String toString() => statusCode == null ? message : '$message (HTTP $statusCode)';
+}
+), '');
+    final requestPath = [basePath, path.replaceFirst(RegExp(r'^/+'), '')]
+        .where((part) => part.isNotEmpty)
+        .join('/');
+    final uri = base.replace(path: '/$requestPath', query: null, fragment: null);
     final headers = <String, String>{'Accept': 'application/json'};
     if (body != null) headers['Content-Type'] = 'application/json';
     if (authenticated) {
