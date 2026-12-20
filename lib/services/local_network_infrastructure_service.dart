@@ -762,9 +762,10 @@ class LocalNetworkInfrastructureService {
             endpoint_b_type AS to_type, endpoint_b_id AS to_id
           FROM network_cables
           UNION ALL
-          SELECT id, cable_type, 'lan' AS usage_type, length_kind, status, length_m,
-            from_type, from_id, to_type, to_id
-          FROM network_cable_route_segments
+          SELECT s.id, s.cable_type, r.usage_type, s.length_kind, s.status, s.length_m,
+            s.from_type, s.from_id, s.to_type, s.to_id
+          FROM network_cable_route_segments s
+          JOIN network_cable_routes r ON r.id=s.route_id
         )
         SELECT
           COALESCE(rf.id, rt.id, rpf.id, rpt.id) AS room_id,
