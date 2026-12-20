@@ -7,6 +7,7 @@ import 'package:sqflite_ffi/sqflite_ffi.dart' as mobile;
 
 final bool isEncryptionSupported = true;
 final bool isWindowsPlatform = Platform.isWindows;
+const bool isWebPlatform = false;
 
 Future<void> initializeDatabaseFactory() async {
   // Windows/Linux/macOS keep the desktop FFI factory. Android/iOS use the
