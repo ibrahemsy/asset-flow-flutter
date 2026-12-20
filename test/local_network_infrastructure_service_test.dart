@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite_common_ffi/sqflite_common_ffi.dart';
 import 'package:asset_flow_flutter/services/local_auth_service.dart';
 import 'package:asset_flow_flutter/services/local_database.dart';
 import 'package:asset_flow_flutter/services/local_network_infrastructure_service.dart';
@@ -344,6 +343,18 @@ void main() {
     }
     final summary = (await infrastructure.cableRoutes(actorId: admin.id, username: admin.username)).single;
     expect(summary['segment_count'], 4);
+    final emptyRouteId = await infrastructure.createCableRoute(code: 'ROUTE-EMPTY', name: 'Empty route',
+      actorId: admin.id, username: admin.username);
+    final emptySummary = (await infrastructure.cableRoutes(actorId: admin.id, username: admin.username))
+        .singleWhere((route) => route['id'] == emptyRouteId);
+    expect(emptySummary['segment_count'], 0);
+    expect(emptySummary['active_segment_count'], 0);
+    expect(emptySummary['spare_segment_count'], 0);
+    expect(emptySummary['faulty_segment_count'], 0);
+    expect(emptySummary['disconnected_segment_count'], 0);
+    expect(emptySummary['removed_segment_count'], 0);
+    expect(emptySummary['actual_meters'], 0);
+
     expect(summary['active_segment_count'], 1);
     expect(summary['spare_segment_count'], 1);
     expect(summary['faulty_segment_count'], 1);

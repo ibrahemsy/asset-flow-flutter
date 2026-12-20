@@ -295,11 +295,11 @@ class LocalNetworkInfrastructureService {
     return db.transaction((txn) async {
       await _requireReader(txn, actorId: actorId, username: username);
       return txn.rawQuery('''SELECT r.*, COUNT(s.id) AS segment_count,
-        SUM(CASE WHEN s.status = 'installed' THEN 1 ELSE 0 END) AS active_segment_count,
-        SUM(CASE WHEN s.status = 'spare' THEN 1 ELSE 0 END) AS spare_segment_count,
-        SUM(CASE WHEN s.status = 'faulty' THEN 1 ELSE 0 END) AS faulty_segment_count,
-        SUM(CASE WHEN s.status = 'disconnected' THEN 1 ELSE 0 END) AS disconnected_segment_count,
-        SUM(CASE WHEN s.status = 'removed' THEN 1 ELSE 0 END) AS removed_segment_count,
+        COALESCE(SUM(CASE WHEN s.status = 'installed' THEN 1 ELSE 0 END),0) AS active_segment_count,
+        COALESCE(SUM(CASE WHEN s.status = 'spare' THEN 1 ELSE 0 END),0) AS spare_segment_count,
+        COALESCE(SUM(CASE WHEN s.status = 'faulty' THEN 1 ELSE 0 END),0) AS faulty_segment_count,
+        COALESCE(SUM(CASE WHEN s.status = 'disconnected' THEN 1 ELSE 0 END),0) AS disconnected_segment_count,
+        COALESCE(SUM(CASE WHEN s.status = 'removed' THEN 1 ELSE 0 END),0) AS removed_segment_count,
         COALESCE(SUM(CASE WHEN s.status <> 'removed' AND s.length_kind='actual' THEN s.length_m ELSE 0 END),0) AS actual_meters,
         COALESCE(SUM(CASE WHEN s.status <> 'removed' AND s.length_kind='estimated' THEN s.length_m ELSE 0 END),0) AS estimated_meters,
         COALESCE(SUM(CASE WHEN s.status = 'removed' THEN s.length_m ELSE 0 END),0) AS removed_meters,
