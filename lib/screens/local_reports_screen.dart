@@ -8,6 +8,8 @@ import '../services/local_repository.dart';
 import '../services/local_custody_service.dart';
 import '../services/asset_flow_api_client.dart';
 import '../services/asset_flow_sync_service.dart';
+import '../services/local_inventory_service.dart';
+import '../services/local_network_service.dart';
 import '../utils/safe_csv.dart';
 
 class LocalReportsScreen extends StatefulWidget {
@@ -20,10 +22,12 @@ class LocalReportsScreen extends StatefulWidget {
 class _LocalReportsScreenState extends State<LocalReportsScreen>{
   final _repo=LocalRepository();
   final _custody=LocalCustodyService();
+  final _inventory=LocalInventoryService();
+  final _network=LocalNetworkService();
   final _search=TextEditingController();
   String _type='devices';
   bool _loading=true;
-  List<Map<String,Object?>> _devices=[],_documents=[],_maintenance=[];
+  List<Map<String,Object?>> _devices=[],_documents=[],_maintenance=[],_employees=[],_stockItems=[],_warehouses=[],_balances=[],_serials=[],_networkAssignments=[];
   @override
   void initState(){super.initState();_load();_search.addListener(()=>setState((){}));}
   @override
@@ -43,8 +47,19 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
           ));
         }
       }
-      final v=await Future.wait([_repo.all('devices', actorId: widget.user.id, actorUsername: widget.user.username),_custody.documents(actorId: widget.user.id, actorUsername: widget.user.username),_repo.all('maintenance_tickets', actorId: widget.user.id, actorUsername: widget.user.username)]);
-      if(mounted)setState((){_devices=v[0];_documents=v[1];_maintenance=v[2];});
+      final actor={'actorId':widget.user.id,'actorUsername':widget.user.username};
+      final v=await Future.wait([
+        _repo.all('devices', actorId: widget.user.id, actorUsername: widget.user.username),
+        _custody.documents(actorId: widget.user.id, actorUsername: widget.user.username),
+        _repo.all('maintenance_tickets', actorId: widget.user.id, actorUsername: widget.user.username),
+        _repo.all('employees', actorId: widget.user.id, actorUsername: widget.user.username),
+        _inventory.items(actorId: widget.user.id, actorUsername: widget.user.username),
+        _inventory.warehouses(actorId: widget.user.id, actorUsername: widget.user.username),
+        _inventory.balances(actorId: widget.user.id, actorUsername: widget.user.username),
+        _inventory.serials(actorId: widget.user.id, actorUsername: widget.user.username),
+        _network.assignments(actorId: widget.user.id, username: widget.user.username),
+      ]);
+      if(mounted)setState((){_devices=v[0];_documents=v[1];_maintenance=v[2];_employees=v[3];_stockItems=v[4];_warehouses=v[5];_balances=v[6];_serials=v[7];_networkAssignments=v[8];});
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر تحميل التقارير: $e')));}
     finally{if(mounted)setState(()=>_loading=false);}
   }
@@ -63,13 +78,25 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
   List<String> get _headers=>switch(_type){
     'devices'=>['رقم الأصل','اسم الأصل','الفئة','الرقم التسلسلي','الموقع','الحالة','المستلم'],
     'custody'=>['رقم المحضر','النوع','من الموظف','إلى الموظف','التاريخ','الحالة','المسؤول'],
-    _=>['رقم طلب الصيانة','الجهاز','الحالة','تاريخ البلاغ']
+    'maintenance'=>['رقم طلب الصيانة','الجهاز','الحالة','تاريخ البلاغ'],
+    'employees'=>['الرقم الوظيفي','اسم الموظف','القسم','المسمى الوظيفي','الهاتف','البريد الإلكتروني','الحالة'],
+    'inventory'=>['رمز الصنف','اسم الصنف','الوحدة','الحد الأدنى','المستودع','الرصيد','آخر تحديث'],
+    'serials'=>['الصنف','الرقم التسلسلي','المستودع','الحالة','الجهاز المرتبط','الموظف'],
+    _=>['السويتش','رقم السويتش','المنفذ','الجهاز','رقم الأصل']
   };
   List<List<String>> get _rows{
     final rows=switch(_type){
       'devices'=>_devices.map((r)=>[_v(r['asset_number']),_v(r['name']),_v(r['category']),_v(r['serial_number']),_v(r['location']),_v(r['status']),_v(r['assigned_employee'])]).toList(),
       'custody'=>_documents.map((r)=>[_v(r['document_number']),_typeName(_v(r['document_type'])),_v(r['employee_from']),_v(r['employee_to']),_v(r['document_date']),_v(r['status']),_v(r['issued_by'])]).toList(),
-      _=>_maintenance.map((r)=>[_v(r['ticket_number']),_deviceLabel(r['device_id']),_v(r['status']),_v(r['report_date'])]).toList()
+      'maintenance'=>_maintenance.map((r)=>[_v(r['ticket_number']),_deviceLabel(r['device_id']),_v(r['status']),_v(r['report_date'])]).toList(),
+      'employees'=>_employees.map((r)=>[_v(r['employee_number']),_v(r['full_name']),_v(r['department']),_v(r['job_title']),_v(r['phone']),_v(r['email']),_v(r['status'])]).toList(),
+      'inventory'=>_balances.map((r){
+        final item=_stockItems.where((x)=>x['id']?.toString()==r['item_id']?.toString()).firstOrNull;
+        final warehouse=_warehouses.where((x)=>x['id']?.toString()==r['warehouse_id']?.toString()).firstOrNull;
+        return [_v(item?['item_code']),_v(item?['name']),_v(item?['unit']),_v(item?['minimum_quantity']),_v(warehouse?['name']),_v(r['quantity']),_v(r['updated_at'])];
+      }).toList(),
+      'serials'=>_serials.map((r)=>[_v(r['item_name']),_v(r['serial_number']),_v(r['warehouse_name']),_v(r['status']),_v(r['device_name']),_v(r['assigned_employee'])]).toList(),
+      _=>_networkAssignments.map((r)=>[_v(r['switch_name']),_v(r['switch_number']),_v(r['port_number']),_v(r['device_name']),_v(r['asset_number'])]).toList()
     };
     final q=_search.text.trim().toLowerCase();
     return q.isEmpty?rows:rows.where((r)=>r.any((v)=>v.toLowerCase().contains(q))).toList();
@@ -115,6 +142,10 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
       _stat('بعهدة الموظفين',_devices.where((d)=>(d['assigned_employee']?.toString().trim().isNotEmpty??false)).length),
       _stat('محاضر العهدة',_documents.length),
       _stat('طلبات الصيانة',_maintenance.length),
+      _stat('الموظفون',_employees.length),
+      _stat('أصناف المخزون',_stockItems.length),
+      _stat('الأرقام التسلسلية',_serials.length),
+      _stat('منافذ الشبكة المسجلة',_networkAssignments.length),
     ]),
     const SizedBox(height:14),
     Row(children:[
