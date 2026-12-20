@@ -125,9 +125,16 @@ public static class DataEndpoints
     }
 
     private static async Task<IResult> ListAsync(
-        string resource, int? limit, int? offset, AssetFlowDbContext db, CancellationToken cancellationToken)
+        string resource, int? limit, int? offset, HttpContext context,
+        AssetFlowDbContext db, CancellationToken cancellationToken)
     {
         if (!TryResolve(resource, out var definition)) return Results.NotFound();
+        var isDirector = context.User.IsInRole("director");
+        if (definition.Table == "audit_logs" && !isDirector) return Results.Forbid();
+        var restrictRequests = definition.Table == "pending_requests" && !isDirector;
+        var requesterId = context.User.FindFirst("sub")?.Value;
+        if (restrictRequests && string.IsNullOrWhiteSpace(requesterId)) return Results.Unauthorized();
+
         var connection = db.Database.GetDbConnection();
         var openedHere = connection.State != System.Data.ConnectionState.Open;
         if (openedHere) await connection.OpenAsync(cancellationToken);
@@ -136,7 +143,10 @@ public static class DataEndpoints
             var safeLimit = Math.Clamp(limit ?? 100, 1, 500);
             var safeOffset = Math.Max(offset ?? 0, 0);
             await using var command = connection.CreateCommand();
-            command.CommandText = $"SELECT * FROM \"{definition.Table}\" ORDER BY rowid LIMIT $limit OFFSET $offset;";
+            command.CommandText = restrictRequests
+                ? $"SELECT * FROM \"{definition.Table}\" WHERE requested_by=$requester ORDER BY rowid LIMIT $limit OFFSET $offset;"
+                : $"SELECT * FROM \"{definition.Table}\" ORDER BY rowid LIMIT $limit OFFSET $offset;";
+            if (restrictRequests) Add(command, "$requester", requesterId);
             Add(command, "$limit", safeLimit);
             Add(command, "$offset", safeOffset);
             var items = await ReadRowsAsync(command, cancellationToken);
@@ -149,17 +159,27 @@ public static class DataEndpoints
     }
 
     private static async Task<IResult> GetAsync(
-        string resource, string id, AssetFlowDbContext db, CancellationToken cancellationToken)
+        string resource, string id, HttpContext context, AssetFlowDbContext db,
+        CancellationToken cancellationToken)
     {
         if (!TryResolve(resource, out var definition)) return Results.NotFound();
+        var isDirector = context.User.IsInRole("director");
+        if (definition.Table == "audit_logs" && !isDirector) return Results.Forbid();
+        var restrictRequests = definition.Table == "pending_requests" && !isDirector;
+        var requesterId = context.User.FindFirst("sub")?.Value;
+        if (restrictRequests && string.IsNullOrWhiteSpace(requesterId)) return Results.Unauthorized();
+
         var connection = db.Database.GetDbConnection();
         var openedHere = connection.State != System.Data.ConnectionState.Open;
         if (openedHere) await connection.OpenAsync(cancellationToken);
         try
         {
             await using var command = connection.CreateCommand();
-            command.CommandText = $"SELECT * FROM \"{definition.Table}\" WHERE id = $id LIMIT 1;";
+            command.CommandText = restrictRequests
+                ? $"SELECT * FROM \"{definition.Table}\" WHERE id=$id AND requested_by=$requester LIMIT 1;"
+                : $"SELECT * FROM \"{definition.Table}\" WHERE id = $id LIMIT 1;";
             Add(command, "$id", id);
+            if (restrictRequests) Add(command, "$requester", requesterId);
             var items = await ReadRowsAsync(command, cancellationToken);
             return items.Count == 0 ? Results.NotFound() : Results.Ok(items[0]);
         }
