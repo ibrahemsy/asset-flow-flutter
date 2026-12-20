@@ -248,9 +248,9 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       }
     }
     if (failures.isNotEmpty) {
-      _msg('حُفظت المرفقات محلياً؛ رُفع $uploaded منها، وتعذر رفع \${failures.length}: \${failures.take(2).join(' | ')}');
+      _msg('حُفظت المرفقات محلياً؛ رُفع $uploaded منها، وتعذر رفع ${failures.length}: ${failures.take(2).join(' | ')}');
     } else {
-      _msg('تم حفظ \${attachments.length} مرفق ورفعه إلى الخادم المركزي.');
+      _msg('تم حفظ ${attachments.length} مرفق ورفعه إلى الخادم المركزي.');
     }
   }
 
@@ -1429,7 +1429,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             onlyResources: {'departments', 'employees', 'employee-department-movements'},
           );
           centralMessage = sync.hasFailures
-              ? ' نُفذت الحركة مركزياً، لكن تعذرت مزامنة بعض البيانات: \${sync.failures.take(2).join(' | ')}'
+              ? ' نُفذت الحركة مركزياً، لكن تعذرت مزامنة بعض البيانات: ${sync.failures.take(2).join(' | ')}'
               : ' وتم تسجيل الحركة نفسها على الجهاز والخادم المركزي.';
         } else {
           await _departments.transferEmployee(
@@ -2242,7 +2242,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           if(v=='edit'&&_canWrite){if(table=='devices')_editDevice(r);else _editGeneric(table,_fieldsFor(table),r);}
           if(v=='delete'&&_canWrite){if(table=='devices')_deleteDevice(r);else _deleteGeneric(table,r);}
           if(v=='attach'&&table=='devices'&&_canWrite){
-            try{final added=await _attachments.addFiles(entityType:'device',entityId:r['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);if(_centralApi!=null){await _uploadDeviceAttachments(added,r['id'].toString());}else{_msg('تم حفظ \${added.length} مرفق محلياً.');}}
+            try{final added=await _attachments.addFiles(entityType:'device',entityId:r['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);if(_centralApi!=null){await _uploadDeviceAttachments(added,r['id'].toString());}else{_msg('تم حفظ ${added.length} مرفق محلياً.');}}
             catch(e){_msg('تعذرت إضافة المرفق: $e');}
           }
           if((v=='approve'||v=='reject')&&table=='pending_requests'){
