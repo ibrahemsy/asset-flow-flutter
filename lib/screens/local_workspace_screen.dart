@@ -2398,10 +2398,31 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                       icon:const Icon(Icons.delete_outline),
                       onPressed:()async{
                         try{
-                          if(_centralApi!=null){try{await _centralApi!.deleteAttachment(a.id);}on AssetFlowApiException catch(error){if(error.statusCode!=404)rethrow;}}await _attachments.delete(a.id,actorId:widget.user.id,actorUsername:widget.user.username);
+                          // Persist the local deletion tombstone first so an
+                          // offline or interrupted request can be replayed.
+                          await _attachments.delete(
+                            a.id,
+                            actorId: widget.user.id,
+                            actorUsername: widget.user.username,
+                          );
+                          var queuedForSync = _centralApi == null;
+                          final central = _centralApi;
+                          if (central != null) {
+                            try {
+                              await central.deleteAttachment(a.id);
+                            } on AssetFlowApiException catch (error) {
+                              if (error.statusCode != 404) queuedForSync = true;
+                            } catch (_) {
+                              queuedForSync = true;
+                            }
+                          }
                           if(ctx.mounted)Navigator.pop(ctx);
-                          _msg('تم حذف المرفق.');
-                        }catch(error){_msg('تعذر حذف المرفق: $error');}
+                          _msg(
+                            queuedForSync
+                                ? 'حُذف المرفق محلياً، وحُفظ طلب الحذف لإرساله عند عودة الاتصال.'
+                                : 'تم حذف المرفق محلياً ومركزياً.',
+                          );
+                        }catch(error){_msg('تعذر حذف المرفق محلياً: $error');}
                       },
                     ),
                   )).toList())),
