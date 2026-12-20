@@ -1,0 +1,417 @@
+import 'dart:convert';
+
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:uuid/uuid.dart';
+
+import 'local_database.dart';
+
+/// Offline inventory of buildings, rooms, network outlets, jacks and physical
+/// cable links. Hubs and computers remain ordinary assets in the devices table.
+class LocalNetworkInfrastructureService {
+  LocalNetworkInfrastructureService({LocalDatabase? database})
+      : _database = database ?? LocalDatabase.instance;
+
+  final LocalDatabase _database;
+  static const _uuid = Uuid();
+
+  static const connectionTypes = <String>{
+    'computer_to_outlet',
+    'outlet_to_switch',
+    'switch_to_switch',
+    'switch_to_hub',
+    'hub_to_switch',
+    'hub_to_hub',
+    'device_to_device',
+    'other',
+  };
+  static const endpointTypes = <String>{'device', 'outlet_jack', 'switch_port'};
+  static const usageTypes = <String>{
+    'lan', 'internet', 'shared', 'ip_phone', 'cctv', 'private', 'spare', 'other',
+  };
+  static const cableStatuses = <String>{
+    'installed', 'spare', 'faulty', 'disconnected', 'removed',
+  };
+
+  Future<void> _requireOperator(
+    Transaction txn, {
+    required String actorId,
+    required String username,
+  }) async {
+    final rows = await txn.query(
+      'app_users',
+      columns: ['username', 'role'],
+      where: 'id = ? AND is_active = 1',
+      whereArgs: [actorId],
+      limit: 1,
+    );
+    if (rows.isEmpty || rows.first['username'] != username ||
+        !{'director', 'technician'}.contains(rows.first['role'])) {
+      throw StateError('هذه العملية تتطلب حساب مدير أو فني نشط.');
+    }
+  }
+
+  Future<void> _requireReader(
+    Transaction txn, {
+    required String actorId,
+    required String username,
+  }) async {
+    final rows = await txn.query(
+      'app_users',
+      columns: ['username'],
+      where: 'id = ? AND username = ? COLLATE NOCASE AND is_active = 1',
+      whereArgs: [actorId, username],
+      limit: 1,
+    );
+    if (rows.isEmpty) throw StateError('الحساب غير نشط أو لا يطابق المستخدم المسجل.');
+  }
+
+  Future<void> _audit(
+    Transaction txn, {
+    required String actorId,
+    required String username,
+    required String action,
+    required String entityType,
+    required String entityId,
+    Map<String, Object?> details = const {},
+  }) async {
+    await txn.insert('audit_logs', {
+      'id': _uuid.v4(),
+      'user_id': actorId,
+      'username': username,
+      'action': action,
+      'entity_type': entityType,
+      'entity_id': entityId,
+      'details_json': jsonEncode(details),
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
+
+  String _requiredText(String value, String label) {
+    final result = value.trim();
+    if (result.isEmpty) throw ArgumentError('$label حقل إلزامي.');
+    return result;
+  }
+
+  Future<String> createBuilding({
+    required String code,
+    required String name,
+    String? address,
+    required String actorId,
+    required String username,
+  }) async {
+    final id = _uuid.v4();
+    final now = DateTime.now().toUtc().toIso8601String();
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireOperator(txn, actorId: actorId, username: username);
+      await txn.insert('network_buildings', {
+        'id': id, 'building_code': _requiredText(code, 'رمز المبنى'),
+        'name': _requiredText(name, 'اسم المبنى'), 'address': address?.trim(),
+        'data_json': '{}', 'created_at': now, 'updated_at': now,
+      }, conflictAlgorithm: ConflictAlgorithm.abort);
+      await _audit(txn, actorId: actorId, username: username,
+        action: 'create_network_building', entityType: 'network_buildings',
+        entityId: id, details: {'code': code.trim(), 'name': name.trim()});
+    });
+    return id;
+  }
+
+  Future<String> createFloor({
+    required String buildingId,
+    required String floorNumber,
+    String? name,
+    required String actorId,
+    required String username,
+  }) async {
+    final id = _uuid.v4(), now = DateTime.now().toUtc().toIso8601String();
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireOperator(txn, actorId: actorId, username: username);
+      if (await txn.query('network_buildings', columns: ['id'],
+          where: 'id = ?', whereArgs: [buildingId], limit: 1).then((x) => x.isEmpty)) {
+        throw StateError('المبنى المحدد غير موجود.');
+      }
+      await txn.insert('network_floors', {
+        'id': id, 'building_id': buildingId,
+        'floor_number': _requiredText(floorNumber, 'رقم الطابق'),
+        'name': name?.trim(), 'data_json': '{}', 'created_at': now, 'updated_at': now,
+      });
+      await _audit(txn, actorId: actorId, username: username,
+        action: 'create_network_floor', entityType: 'network_floors',
+        entityId: id, details: {'building_id': buildingId, 'floor_number': floorNumber});
+    });
+    return id;
+  }
+
+  Future<String> createRoom({
+    required String floorId,
+    required String roomNumber,
+    String? name,
+    required String actorId,
+    required String username,
+  }) async {
+    final id = _uuid.v4(), now = DateTime.now().toUtc().toIso8601String();
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireOperator(txn, actorId: actorId, username: username);
+      final floor = await txn.query('network_floors', columns: ['id'],
+          where: 'id = ?', whereArgs: [floorId], limit: 1);
+      if (floor.isEmpty) throw StateError('الطابق المحدد غير موجود.');
+      await txn.insert('network_rooms', {
+        'id': id, 'floor_id': floorId,
+        'room_number': _requiredText(roomNumber, 'رقم الغرفة'),
+        'name': name?.trim(), 'data_json': '{}', 'created_at': now, 'updated_at': now,
+      });
+      await _audit(txn, actorId: actorId, username: username,
+        action: 'create_network_room', entityType: 'network_rooms',
+        entityId: id, details: {'floor_id': floorId, 'room_number': roomNumber});
+    });
+    return id;
+  }
+
+  Future<String> createOutlet({
+    required String roomId,
+    required String outletNumber,
+    String? label,
+    required String actorId,
+    required String username,
+  }) async {
+    final id = _uuid.v4(), now = DateTime.now().toUtc().toIso8601String();
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireOperator(txn, actorId: actorId, username: username);
+      final room = await txn.query('network_rooms', columns: ['id'],
+          where: 'id = ?', whereArgs: [roomId], limit: 1);
+      if (room.isEmpty) throw StateError('الغرفة المحددة غير موجودة.');
+      await txn.insert('network_outlets', {
+        'id': id, 'room_id': roomId,
+        'outlet_number': _requiredText(outletNumber, 'رقم نقطة الشبكة'),
+        'label': label?.trim(), 'status': 'active', 'data_json': '{}',
+        'created_at': now, 'updated_at': now,
+      });
+      await _audit(txn, actorId: actorId, username: username,
+        action: 'create_network_outlet', entityType: 'network_outlets',
+        entityId: id, details: {'room_id': roomId, 'outlet_number': outletNumber});
+    });
+    return id;
+  }
+
+  Future<String> createJack({
+    required String outletId,
+    required int jackNumber,
+    required String usageType,
+    String? networkName,
+    String? vlanId,
+    String? switchId,
+    int? switchPortNumber,
+    required String actorId,
+    required String username,
+  }) async {
+    if (jackNumber < 1) throw ArgumentError('رقم منفذ المقبس يجب أن يبدأ من 1.');
+    if (!usageTypes.contains(usageType)) throw ArgumentError('نوع استخدام نقطة الشبكة غير معروف.');
+    if ((switchId == null) != (switchPortNumber == null)) {
+      throw ArgumentError('يجب تحديد السويتش ورقم منفذه معاً أو تركهما فارغين.');
+    }
+    final id = _uuid.v4(), now = DateTime.now().toUtc().toIso8601String();
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireOperator(txn, actorId: actorId, username: username);
+      final outlet = await txn.query('network_outlets', columns: ['id'],
+          where: 'id = ?', whereArgs: [outletId], limit: 1);
+      if (outlet.isEmpty) throw StateError('نقطة الشبكة المحددة غير موجودة.');
+      if (switchId != null) {
+        final port = await txn.query('network_switch_ports', columns: ['id'],
+          where: 'switch_id = ? AND port_number = ?', whereArgs: [switchId, switchPortNumber], limit: 1);
+        if (port.isEmpty) throw StateError('منفذ السويتش المحدد غير مسجل.');
+      }
+      await txn.insert('network_outlet_jacks', {
+        'id': id, 'outlet_id': outletId, 'jack_number': jackNumber,
+        'usage_type': usageType, 'network_name': networkName?.trim(),
+        'vlan_id': vlanId?.trim(), 'switch_id': switchId,
+        'switch_port_number': switchPortNumber, 'status': 'active',
+        'data_json': '{}', 'created_at': now, 'updated_at': now,
+      });
+      await _audit(txn, actorId: actorId, username: username,
+        action: 'create_network_outlet_jack', entityType: 'network_outlet_jacks',
+        entityId: id, details: {'outlet_id': outletId, 'jack_number': jackNumber, 'usage_type': usageType});
+    });
+    return id;
+  }
+
+  Future<void> _validateEndpoint(
+    Transaction txn, String type, String id, String? port,
+  ) async {
+    if (!endpointTypes.contains(type)) throw ArgumentError('نوع طرف الكابل غير مدعوم.');
+    if (id.trim().isEmpty) throw ArgumentError('يجب تحديد طرفي الكابل.');
+    final table = switch (type) {
+      'device' => 'devices',
+      'outlet_jack' => 'network_outlet_jacks',
+      'switch_port' => 'network_switch_ports',
+      _ => throw ArgumentError('نوع طرف الكابل غير مدعوم.'),
+    };
+    final rows = await txn.query(table, columns: ['id'],
+        where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rows.isEmpty) throw StateError('أحد طرفي الكابل غير موجود في السجل.');
+    if (type == 'device' && (port == null || port.trim().isEmpty)) {
+      throw ArgumentError('حدد منفذ الجهاز مثل LAN1 أو NIC1.');
+    }
+  }
+
+  bool _validConnection(String kind, String a, String b) {
+    final pair = {a, b};
+    return switch (kind) {
+      'computer_to_outlet' => pair.length == 2 && pair.containsAll({'device', 'outlet_jack'}),
+      'outlet_to_switch' => pair.length == 2 && pair.containsAll({'outlet_jack', 'switch_port'}),
+      'switch_to_switch' => a == 'switch_port' && b == 'switch_port',
+      'switch_to_hub' || 'hub_to_switch' =>
+        pair.length == 2 && pair.containsAll({'switch_port', 'device'}),
+      'hub_to_hub' || 'device_to_device' => a == 'device' && b == 'device',
+      'other' => true,
+      _ => false,
+    };
+  }
+
+  Future<String> createCable({
+    required String cableNumber,
+    required String connectionType,
+    required String endpointAType,
+    required String endpointAId,
+    String? endpointAPort,
+    required String endpointBType,
+    required String endpointBId,
+    String? endpointBPort,
+    required String cableType,
+    required double lengthMeters,
+    required String lengthKind,
+    required String usageType,
+    String status = 'installed',
+    String? reason,
+    Map<String, Object?> metadata = const {},
+    required String actorId,
+    required String username,
+  }) async {
+    if (!connectionTypes.contains(connectionType)) throw ArgumentError('نوع التوصيل غير معروف.');
+    if (!_validConnection(connectionType, endpointAType, endpointBType)) {
+      throw ArgumentError('نوع طرفي الكابل لا يتوافق مع تصنيف التوصيل المحدد.');
+    }
+    if (lengthMeters <= 0 || !lengthMeters.isFinite) throw ArgumentError('طول الكابل يجب أن يكون رقماً موجباً.');
+    if (!{'actual', 'estimated'}.contains(lengthKind)) throw ArgumentError('حدد إن كان الطول فعلياً أم تقديرياً.');
+    if (!usageTypes.contains(usageType)) throw ArgumentError('نوع استخدام الكابل غير معروف.');
+    if (!cableStatuses.contains(status)) throw ArgumentError('حالة الكابل غير معروفة.');
+    final id = _uuid.v4(), now = DateTime.now().toUtc().toIso8601String();
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireOperator(txn, actorId: actorId, username: username);
+      await _validateEndpoint(txn, endpointAType, endpointAId, endpointAPort);
+      await _validateEndpoint(txn, endpointBType, endpointBId, endpointBPort);
+      await txn.insert('network_cables', {
+        'id': id, 'cable_number': _requiredText(cableNumber, 'رقم الكابل'),
+        'connection_type': connectionType,
+        'endpoint_a_type': endpointAType, 'endpoint_a_id': endpointAId,
+        'endpoint_a_port': endpointAPort?.trim(),
+        'endpoint_b_type': endpointBType, 'endpoint_b_id': endpointBId,
+        'endpoint_b_port': endpointBPort?.trim(),
+        'cable_type': _requiredText(cableType, 'نوع الكابل'),
+        'length_m': lengthMeters, 'length_kind': lengthKind,
+        'usage_type': usageType, 'status': status,
+        'data_json': jsonEncode(metadata), 'created_at': now, 'updated_at': now,
+      }, conflictAlgorithm: ConflictAlgorithm.abort);
+      final snapshot = {
+        'cable_number': cableNumber.trim(), 'connection_type': connectionType,
+        'endpoint_a_type': endpointAType, 'endpoint_a_id': endpointAId,
+        'endpoint_a_port': endpointAPort, 'endpoint_b_type': endpointBType,
+        'endpoint_b_id': endpointBId, 'endpoint_b_port': endpointBPort,
+        'cable_type': cableType, 'length_m': lengthMeters,
+        'length_kind': lengthKind, 'usage_type': usageType, 'status': status,
+        'metadata': metadata,
+      };
+      await txn.insert('network_cable_history', {
+        'id': _uuid.v4(), 'cable_id': id, 'action': 'register',
+        'old_data_json': '{}', 'new_data_json': jsonEncode(snapshot),
+        'reason': reason, 'actor_id': actorId, 'actor_username': username,
+        'created_at': now,
+      });
+      await _audit(txn, actorId: actorId, username: username,
+        action: 'register_network_cable', entityType: 'network_cables',
+        entityId: id, details: snapshot);
+    });
+    return id;
+  }
+
+  Future<void> updateCableStatus({
+    required String cableId,
+    required String status,
+    required String reason,
+    required String actorId,
+    required String username,
+  }) async {
+    if (!cableStatuses.contains(status)) throw ArgumentError('حالة الكابل غير معروفة.');
+    final now = DateTime.now().toUtc().toIso8601String();
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await _requireOperator(txn, actorId: actorId, username: username);
+      final rows = await txn.query('network_cables', where: 'id = ?', whereArgs: [cableId], limit: 1);
+      if (rows.isEmpty) throw StateError('الكابل المحدد غير موجود.');
+      final old = rows.first;
+      final oldSnapshot = Map<String, Object?>.from(old);
+      await txn.update('network_cables', {'status': status, 'updated_at': now},
+          where: 'id = ?', whereArgs: [cableId]);
+      final newSnapshot = {...oldSnapshot, 'status': status, 'updated_at': now};
+      await txn.insert('network_cable_history', {
+        'id': _uuid.v4(), 'cable_id': cableId, 'action': 'status_change',
+        'old_data_json': jsonEncode(oldSnapshot), 'new_data_json': jsonEncode(newSnapshot),
+        'reason': _requiredText(reason, 'سبب تغيير الحالة'),
+        'actor_id': actorId, 'actor_username': username, 'created_at': now,
+      });
+      await _audit(txn, actorId: actorId, username: username,
+        action: 'update_network_cable_status', entityType: 'network_cables',
+        entityId: cableId, details: {'from': old['status'], 'to': status, 'reason': reason});
+    });
+  }
+
+  Future<List<Map<String, Object?>>> outlets({
+    required String actorId,
+    required String username,
+  }) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireReader(txn, actorId: actorId, username: username);
+      return txn.rawQuery('''
+        SELECT o.id AS outlet_id, o.outlet_number, o.label, o.status AS outlet_status,
+          r.room_number, r.name AS room_name, f.floor_number, b.building_code,
+          b.name AS building_name, j.id AS jack_id, j.jack_number, j.usage_type,
+          j.network_name, j.vlan_id, j.switch_id, j.switch_port_number, j.status AS jack_status
+        FROM network_outlets o
+        JOIN network_rooms r ON r.id=o.room_id
+        JOIN network_floors f ON f.id=r.floor_id
+        JOIN network_buildings b ON b.id=f.building_id
+        LEFT JOIN network_outlet_jacks j ON j.outlet_id=o.id
+        ORDER BY b.building_code, f.floor_number, r.room_number, o.outlet_number, j.jack_number
+      ''');
+    });
+  }
+
+  Future<List<Map<String, Object?>>> cables({
+    required String actorId,
+    required String username,
+  }) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireReader(txn, actorId: actorId, username: username);
+      return txn.query('network_cables', orderBy: 'cable_number COLLATE NOCASE');
+    });
+  }
+
+  Future<List<Map<String, Object?>>> cableHistory({
+    required String cableId,
+    required String actorId,
+    required String username,
+  }) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireReader(txn, actorId: actorId, username: username);
+      return txn.query('network_cable_history',
+        where: 'cable_id = ?', whereArgs: [cableId], orderBy: 'created_at');
+    });
+  }
+}
