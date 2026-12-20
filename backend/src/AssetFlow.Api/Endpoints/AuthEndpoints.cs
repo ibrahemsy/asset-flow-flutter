@@ -8,6 +8,8 @@ using AssetFlow.Api.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace AssetFlow.Api.Endpoints;
 
 public static class AuthEndpoints
