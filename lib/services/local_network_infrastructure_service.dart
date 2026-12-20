@@ -306,7 +306,11 @@ class LocalNetworkInfrastructureService {
     final db = await _database.database;
     return db.transaction((txn) async {
       await _requireReader(txn, actorId: actorId, username: username);
-      final rows = await txn.query('network_cable_route_segments', where: 'route_id = ?', whereArgs: [routeId], orderBy: 'sequence_number');
+      final rows = await txn.rawQuery('''SELECT s.*, i.name AS stock_item_name, w.name AS stock_warehouse_name
+        FROM network_cable_route_segments s
+        LEFT JOIN stock_items i ON i.id=s.stock_item_id
+        LEFT JOIN warehouses w ON w.id=s.stock_warehouse_id
+        WHERE s.route_id=? ORDER BY s.sequence_number''', [routeId]);
       final result = <Map<String,Object?>>[];
       for (final row in rows) {
         final item = Map<String,Object?>.from(row);

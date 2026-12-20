@@ -610,7 +610,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         : ListView(children: segments.map((s)=>ListTile(
             leading: CircleAvatar(child: Text('${s['sequence_number']}')),
             title: Text('${s['cable_number']} — ${s['cable_type']}'),
-            subtitle: Text('${s['from_label']} → ${s['to_label']} | ${s['length_m']} م (${s['length_kind']=='actual'?'فعلي':'تقديري'}) | ${s['status']}'),
+            subtitle: Text('${s['from_label']} → ${s['to_label']} | ${s['length_m']} م (${s['length_kind']=='actual'?'فعلي':'تقديري'}) | ${s['status']}${s['stock_movement_number'] == null ? '' : '\\nصرف: ${s['stock_item_name']} من ${s['stock_warehouse_name']} — ${s['stock_movement_number']}'}'),
           )).toList())),
       actions: [
         if (_canWrite) FilledButton.icon(onPressed: () async {
