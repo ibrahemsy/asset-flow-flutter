@@ -372,14 +372,31 @@ public static class CustodyEndpoints
                 accessories.Add((reader.GetString(0), ReadNullable(reader, 1), ReadNullable(reader, 2)));
         }
 
+        // The asset assignment has already been changed earlier in this
+        // custody transaction. Read that committed-in-transaction state as the
+        // source of truth instead of trusting a parallel employee argument.
+        // This keeps attached accessory ownership aligned with the device for
+        // handover, transfer, return and replacement.
+        var effectiveDeviceId = replacementDeviceId ?? deviceId;
+        var effectiveDevice = await FindDeviceAsync(connection, transaction, effectiveDeviceId, ct);
+        if (effectiveDevice is null)
+            throw new InvalidOperationException("The device that should hold the accessory after custody was not found.");
+        if (newEmployee is not null &&
+            !string.Equals(effectiveDevice.AssignedEmployeeId, newEmployee.Id, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("The device assignment does not match the intended accessory owner.");
+        if (newEmployee is null && !string.IsNullOrWhiteSpace(effectiveDevice.AssignedEmployeeId))
+            throw new InvalidOperationException("A returned device still has an assigned employee; attached accessories cannot be cleared safely.");
+
         foreach (var accessory in accessories)
         {
             await ExecuteAsync(connection, transaction, """
                 UPDATE asset_accessories SET assigned_employee=$name, assigned_employee_id=$employeeId,
-                  device_id=COALESCE($replacementDeviceId,device_id), updated_at=$now WHERE id=$id;
+                  device_id=$targetDevice, updated_at=$now WHERE id=$id;
                 """, ct,
-                ("$name", newEmployee?.FullName), ("$employeeId", newEmployee?.Id),
-                ("$replacementDeviceId", replacementDeviceId), ("$now", now.ToString("O")), ("$id", accessory.Id));
+                ("$name", effectiveDevice.AssignedEmployeeName),
+                ("$employeeId", effectiveDevice.AssignedEmployeeId),
+                ("$targetDevice", effectiveDevice.Id),
+                ("$now", now.ToString("O")), ("$id", accessory.Id));
 
             await ExecuteAsync(connection, transaction, """
                 INSERT INTO accessory_movements
@@ -392,9 +409,9 @@ public static class CustodyEndpoints
                 ("$accessory", accessory.Id),
                 ("$type", movementType), ("$fromDevice", deviceId), ("$toDevice", replacementDeviceId ?? deviceId),
                 ("$fromName", oldEmployee?.FullName ?? accessory.EmployeeName),
-                ("$toName", newEmployee?.FullName),
+                ("$toName", effectiveDevice.AssignedEmployeeName),
                 ("$fromId", oldEmployee?.Id ?? accessory.EmployeeId),
-                ("$toId", newEmployee?.Id),
+                ("$toId", effectiveDevice.AssignedEmployeeId),
                 ("$reason", "custody " + (newEmployee is null ? "return" : "handover")),
                 ("$actor", actorId), ("$actorName", actorName), ("$document", documentId),
                 ("$data", JsonSerializer.Serialize(new { deviceId, documentId })),
