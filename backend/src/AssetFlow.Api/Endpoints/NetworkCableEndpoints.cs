@@ -9,15 +9,15 @@ namespace AssetFlow.Api.Endpoints;
 public static class NetworkCableEndpoints
 {
     private static readonly HashSet<string> EndpointTypes =
-        ["device", "outlet_jack", "outlet_back", "switch_port"];
+        ["device", "outlet_jack", "outlet_back", "switch_port", "patch_panel_port"];
 
     private static readonly Dictionary<string, (string A, string B)> ConnectionRules = new(StringComparer.OrdinalIgnoreCase)
     {
         ["computer_to_outlet"] = ("device", "outlet_jack"),
-        ["outlet_to_switch"] = ("outlet_jack|outlet_back", "switch_port"),
-        ["switch_to_switch"] = ("switch_port", "switch_port"),
-        ["switch_to_hub"] = ("switch_port", "device"),
-        ["hub_to_switch"] = ("device", "switch_port"),
+        ["outlet_to_switch"] = ("outlet_jack|outlet_back|patch_panel_port", "switch_port|patch_panel_port"),
+        ["switch_to_switch"] = ("switch_port|patch_panel_port", "switch_port|patch_panel_port"),
+        ["switch_to_hub"] = ("switch_port|patch_panel_port", "device"),
+        ["hub_to_switch"] = ("device", "switch_port|patch_panel_port"),
         ["hub_to_hub"] = ("device", "device"),
         ["device_to_device"] = ("device", "device")
     };
@@ -329,10 +329,6 @@ public static class NetworkCableEndpoints
             return "Invalid cable usage type.";
         if (status is not ("installed" or "spare" or "faulty" or "disconnected" or "removed"))
             return "Invalid cable status.";
-        if (aType == "switch_port" && string.IsNullOrWhiteSpace(aPort))
-            return "Endpoint A switch port number is required.";
-        if (bType == "switch_port" && string.IsNullOrWhiteSpace(bPort))
-            return "Endpoint B switch port number is required.";
         return null;
     }
 
@@ -360,8 +356,9 @@ public static class NetworkCableEndpoints
         {
             "device" => "SELECT 1 FROM devices WHERE id=$id LIMIT 1;",
             "outlet_jack" => "SELECT 1 FROM network_outlet_jacks WHERE id=$id LIMIT 1;",
-            "outlet_back" => "SELECT 1 FROM network_outlets WHERE id=$id LIMIT 1;",
-            "switch_port" => "SELECT 1 FROM network_switch_ports WHERE switch_id=$id AND CAST(port_number AS TEXT)=$port LIMIT 1;",
+            "outlet_back" => "SELECT 1 FROM network_outlet_jacks WHERE id=$id LIMIT 1;",
+            "switch_port" => "SELECT 1 FROM network_switch_ports WHERE id=$id LIMIT 1;",
+            "patch_panel_port" => "SELECT 1 FROM network_patch_panel_ports WHERE id=$id LIMIT 1;",
             _ => "SELECT NULL;"
         };
         await using var command = connection.CreateCommand();
