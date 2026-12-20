@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: asset-flow-flutter-${{ github.run_id }}
-  cancel-in-progress: false
+  group: asset-flow-flutter-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 
 env:
   FLUTTER_VERSION: 3.50.3
@@ -112,10 +112,15 @@ jobs:
         run: flutter create --platforms=ios --org com.ibrahemsy --project-name asset_flow_flutter --no-pub .
       - name: Resolve packages
         run: flutter pub get
-      - name: Build iOS device app without signing
-        run: flutter build ios --release --no-codesign
+      - name: Build iOS device app without signing (verbose diagnostics)
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter build ios --release --no-codesign --verbose 2>&1 | tee "$RUNNER_TEMP/asset-flow-ios-build.log"
       - name: Package unsigned iOS app
         run: |
+          APP_PATH="build/ios/iphoneos/Runner.app"
+          test -d "$APP_PATH"
           cd build/ios/iphoneos
           zip -r "$GITHUB_WORKSPACE/asset-flow-ios-unsigned.zip" Runner.app
       - uses: actions/upload-artifact@v4
