@@ -37,4 +37,4 @@ app.MapGet("/health/ready", async (AssetFlowDbContext db, CancellationToken canc
 
 app.Run();
 
-public partial class Program;
+public partial class Program { }
