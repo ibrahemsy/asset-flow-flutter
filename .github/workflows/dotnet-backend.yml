@@ -106,7 +106,7 @@ jobs:
           status, stored = call("GET", "/api/v1/data/employees/" + employee["id"], token=token)
           assert status == 200 and stored["employee_number"] == "CI-100"
           status, updated = call("PUT", "/api/v1/data/employees/" + employee["id"], {
-              "department": "Integration Test"
+              "phone": "5550001"
           }, token)
           assert status == 200 and updated["updated"]
           status, users = call("GET", "/api/v1/users/", token=token)
