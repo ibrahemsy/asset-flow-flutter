@@ -1,0 +1,536 @@
+import 'package:flutter/material.dart';
+
+import '../services/local_auth_service.dart';
+import '../services/local_network_infrastructure_service.dart';
+
+class LocalNetworkInfrastructureScreen extends StatefulWidget {
+  const LocalNetworkInfrastructureScreen({super.key, required this.user});
+  final LocalUser user;
+
+  @override
+  State<LocalNetworkInfrastructureScreen> createState() => _LocalNetworkInfrastructureScreenState();
+}
+
+class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastructureScreen> {
+  final _service = LocalNetworkInfrastructureService();
+  final _formKey = GlobalKey<FormState>();
+  final _code = TextEditingController();
+  final _name = TextEditingController();
+  final _number = TextEditingController();
+  final _label = TextEditingController();
+  final _cableNumber = TextEditingController();
+  final _cableType = TextEditingController(text: 'Cat6');
+  final _length = TextEditingController();
+  final _endpointAPort = TextEditingController();
+  final _endpointBPort = TextEditingController();
+
+  List<Map<String, Object?>> _buildings = [], _floors = [], _rooms = [],
+      _outlets = [], _devices = [], _switchPorts = [], _cables = [];
+  String? _buildingId, _floorId, _roomId, _outletId;
+  String _usage = 'lan';
+  String _connection = 'computer_to_outlet';
+  String _endpointAType = 'device', _endpointBType = 'outlet_jack';
+  String? _endpointAId, _endpointBId;
+  String _lengthKind = 'estimated';
+  bool _loading = true, _saving = false;
+
+  bool get _canWrite => widget.user.role == 'director' || widget.user.role == 'technician';
+
+  static const _usageLabels = <String, String>{
+    'lan': 'شبكة محلية LAN',
+    'internet': 'إنترنت',
+    'shared': 'مشترك',
+    'ip_phone': 'هاتف IP',
+    'cctv': 'كاميرات مراقبة',
+    'private': 'شبكة خاصة',
+    'spare': 'احتياطي',
+    'other': 'أخرى',
+  };
+  static const _connectionLabels = <String, String>{
+    'computer_to_outlet': 'كمبيوتر ← نقطة الشبكة',
+    'outlet_to_switch': 'نقطة الشبكة ← السويتش',
+    'switch_to_switch': 'سويتش ← سويتش',
+    'switch_to_hub': 'سويتش ← Hub',
+    'hub_to_switch': 'Hub ← سويتش',
+    'hub_to_hub': 'Hub ← Hub',
+    'device_to_device': 'جهاز ← جهاز',
+    'other': 'توصيل آخر',
+  };
+  static const _endpointLabels = <String, String>{
+    'device': 'جهاز / Hub / Patch Panel',
+    'outlet_jack': 'واجهة مقبس الشبكة',
+    'outlet_back': 'الجهة الخلفية للمقبس',
+    'switch_port': 'منفذ سويتش',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    for (final controller in [
+      _code, _name, _number, _label, _cableNumber, _cableType,
+      _length, _endpointAPort, _endpointBPort,
+    ]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  void _message(String value) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
+  }
+
+  Future<void> _load() async {
+    if (mounted) setState(() => _loading = true);
+    try {
+      final values = await Future.wait([
+        _service.buildings(actorId: widget.user.id, username: widget.user.username),
+        _service.outlets(actorId: widget.user.id, username: widget.user.username),
+        _service.devices(actorId: widget.user.id, username: widget.user.username),
+        _service.switchPorts(actorId: widget.user.id, username: widget.user.username),
+        _service.cables(actorId: widget.user.id, username: widget.user.username),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _buildings = values[0];
+        _outlets = values[1];
+        _devices = values[2];
+        _switchPorts = values[3];
+        _cables = values[4];
+        _buildingId = _buildings.any((x) => x['id'] == _buildingId)
+            ? _buildingId : (_buildings.isEmpty ? null : _buildings.first['id']?.toString());
+      });
+      await _loadFloors();
+    } catch (error) {
+      _message('تعذر تحميل سجل البنية الشبكية: $error');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loadFloors() async {
+    final id = _buildingId;
+    if (id == null) { if (mounted) setState(() { _floors = []; _rooms = []; }); return; }
+    final rows = await _service.floors(buildingId: id, actorId: widget.user.id, username: widget.user.username);
+    if (!mounted) return;
+    setState(() {
+      _floors = rows;
+      _floorId = rows.any((x) => x['id'] == _floorId)
+          ? _floorId : (rows.isEmpty ? null : rows.first['id']?.toString());
+    });
+    await _loadRooms();
+  }
+
+  Future<void> _loadRooms() async {
+    final id = _floorId;
+    if (id == null) { if (mounted) setState(() => _rooms = []); return; }
+    final rows = await _service.rooms(floorId: id, actorId: widget.user.id, username: widget.user.username);
+    if (!mounted) return;
+    setState(() {
+      _rooms = rows;
+      _roomId = rows.any((x) => x['id'] == _roomId)
+          ? _roomId : (rows.isEmpty ? null : rows.first['id']?.toString());
+    });
+  }
+
+  Future<void> _runSave(Future<void> Function() action, String success) async {
+    if (!_canWrite) { _message('صلاحية المشاهدة لا تسمح بالتعديل.'); return; }
+    setState(() => _saving = true);
+    try {
+      await action();
+      _message(success);
+      await _load();
+    } catch (error) {
+      _message('تعذر الحفظ: $error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _simpleDialog({
+    required String title,
+    required List<Widget> fields,
+    required Future<void> Function() save,
+  }) async {
+    _code.clear(); _name.clear(); _number.clear(); _label.clear();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(width: 440, child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: fields,
+          )),
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () {
+            if (_formKey.currentState?.validate() ?? false) Navigator.pop(ctx, true);
+          }, child: const Text('حفظ')),
+        ],
+      ),
+    );
+    if (accepted == true) await _runSave(save, 'تم الحفظ بنجاح.');
+  }
+
+  Widget _textField(TextEditingController controller, String label, {TextInputType? keyboard}) =>
+      Padding(padding: const EdgeInsets.only(bottom: 10), child: TextFormField(
+        controller: controller, keyboardType: keyboard,
+        decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
+        validator: (v) => (v?.trim().isEmpty ?? true) ? 'هذا الحقل مطلوب.' : null,
+      ));
+
+  Future<void> _addBuilding() => _simpleDialog(
+    title: 'إضافة مبنى',
+    fields: [_textField(_code, 'رمز المبنى'), _textField(_name, 'اسم المبنى')],
+    save: () async {
+      await _service.createBuilding(code: _code.text, name: _name.text,
+        actorId: widget.user.id, username: widget.user.username);
+    },
+  );
+
+  Future<void> _addFloor() async {
+    if (_buildings.isEmpty) { _message('أضف مبنى أولاً.'); return; }
+    await _simpleDialog(
+      title: 'إضافة طابق',
+      fields: [
+        DropdownButtonFormField<String>(
+          initialValue: _buildingId,
+          decoration: const InputDecoration(labelText: 'المبنى', border: OutlineInputBorder()),
+          items: _buildings.map((x) => DropdownMenuItem(value: x['id'].toString(), child: Text(x['name'].toString()))).toList(),
+          onChanged: (v) => _buildingId = v,
+        ),
+        const SizedBox(height: 10),
+        _textField(_number, 'رقم الطابق'),
+        _textField(_label, 'اسم الطابق (اختياري)'),
+      ],
+      save: () async {
+        await _service.createFloor(buildingId: _buildingId!, floorNumber: _number.text,
+          name: _label.text, actorId: widget.user.id, username: widget.user.username);
+      },
+    );
+  }
+
+  Future<void> _addRoom() async {
+    if (_floors.isEmpty) { _message('أضف طابقاً للمبنى أولاً.'); return; }
+    await _simpleDialog(
+      title: 'إضافة غرفة',
+      fields: [
+        DropdownButtonFormField<String>(
+          initialValue: _floorId,
+          decoration: const InputDecoration(labelText: 'الطابق', border: OutlineInputBorder()),
+          items: _floors.map((x) => DropdownMenuItem(value: x['id'].toString(), child: Text(x['floor_number'].toString()))).toList(),
+          onChanged: (v) => _floorId = v,
+        ),
+        const SizedBox(height: 10),
+        _textField(_number, 'رقم الغرفة'),
+        _textField(_label, 'اسم الغرفة أو المكتب (اختياري)'),
+      ],
+      save: () async {
+        await _service.createRoom(floorId: _floorId!, roomNumber: _number.text,
+          name: _label.text, actorId: widget.user.id, username: widget.user.username);
+      },
+    );
+  }
+
+  Future<void> _addOutlet() async {
+    if (_rooms.isEmpty) { _message('أضف غرفة أولاً.'); return; }
+    await _simpleDialog(
+      title: 'إضافة نقطة شبكة',
+      fields: [
+        DropdownButtonFormField<String>(
+          initialValue: _roomId,
+          decoration: const InputDecoration(labelText: 'الغرفة', border: OutlineInputBorder()),
+          items: _rooms.map((x) => DropdownMenuItem(value: x['id'].toString(), child: Text('${x['room_number']} — ${x['name'] ?? ''}'))).toList(),
+          onChanged: (v) => _roomId = v,
+        ),
+        const SizedBox(height: 10),
+        _textField(_number, 'رقم نقطة الشبكة'),
+        _textField(_label, 'الوصف أو المكتب (اختياري)'),
+      ],
+      save: () async {
+        await _service.createOutlet(roomId: _roomId!, outletNumber: _number.text,
+          label: _label.text, actorId: widget.user.id, username: widget.user.username);
+      },
+    );
+  }
+
+  Future<void> _addJack() async {
+    final uniqueOutlets = <String, Map<String, Object?>>{};
+    for (final row in _outlets) {
+      uniqueOutlets[row['outlet_id'].toString()] = row;
+    }
+    if (uniqueOutlets.isEmpty) { _message('أضف نقطة شبكة أولاً.'); return; }
+    String selectedUsage = 'lan';
+    String selectedOutlet = uniqueOutlets.keys.first;
+    final number = TextEditingController(text: '1');
+    final network = TextEditingController();
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('إضافة منفذ RJ45 إلى نقطة الشبكة'),
+        content: SizedBox(width: 440, child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            initialValue: selectedOutlet,
+            decoration: const InputDecoration(labelText: 'نقطة الشبكة', border: OutlineInputBorder()),
+            items: uniqueOutlets.entries.map((e) => DropdownMenuItem(
+              value: e.key, child: Text('${e.value['building_code']} / ${e.value['room_number']} / ${e.value['outlet_number']}'),
+            )).toList(),
+            onChanged: (v) => setDialog(() => selectedOutlet = v!),
+          ),
+          const SizedBox(height: 10),
+          TextField(controller: number, keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'رقم منفذ RJ45', border: OutlineInputBorder())),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            initialValue: selectedUsage,
+            decoration: const InputDecoration(labelText: 'نوع الاستخدام', border: OutlineInputBorder()),
+            items: _usageLabels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+            onChanged: (v) => setDialog(() => selectedUsage = v!),
+          ),
+          const SizedBox(height: 10),
+          TextField(controller: network, decoration: const InputDecoration(labelText: 'اسم الشبكة أو VLAN (اختياري)', border: OutlineInputBorder())),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ المنفذ')),
+        ],
+      ),
+    ));
+    if (accepted == true) {
+      await _runSave(() async {
+        await _service.createJack(outletId: selectedOutlet,
+          jackNumber: int.parse(number.text.trim()), usageType: selectedUsage,
+          networkName: network.text, actorId: widget.user.id, username: widget.user.username);
+      }, 'تمت إضافة منفذ RJ45.');
+    }
+    number.dispose(); network.dispose();
+  }
+
+  List<Map<String, Object?>> _endpointRows(String type) {
+    switch (type) {
+      case 'device': return _devices;
+      case 'outlet_jack':
+      case 'outlet_back':
+        final unique = <String, Map<String, Object?>>{};
+        for (final row in _outlets) {
+          if (row['jack_id'] != null) unique[row['jack_id'].toString()] = row;
+        }
+        return unique.entries.map((e) => {...e.value, 'id': e.key}).toList();
+      case 'switch_port': return _switchPorts;
+      default: return [];
+    }
+  }
+
+  String _endpointLabel(String type, Map<String, Object?> row) {
+    switch (type) {
+      case 'device': return '${row['name']} — ${row['asset_number'] ?? ''}';
+      case 'switch_port': return '${row['switch_number']} / منفذ ${row['port_number']}';
+      default: return '${row['building_code']} / غرفة ${row['room_number']} / ${row['outlet_number']} / RJ45 ${row['jack_number']}';
+    }
+  }
+
+  Future<void> _addCable() async {
+    if (_devices.isEmpty || _outlets.isEmpty || _switchPorts.isEmpty) {
+      _message('سجّل الأصول ونقاط الشبكة ومنافذ السويتش قبل توثيق الكابلات.');
+      return;
+    }
+    _cableNumber.clear(); _length.clear(); _endpointAPort.clear(); _endpointBPort.clear();
+    _cableType.text = 'Cat6';
+    String connection = 'computer_to_outlet';
+    String aType = 'device', bType = 'outlet_jack';
+    String? aId, bId;
+    String usage = 'lan', lengthKind = 'estimated';
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) {
+        final aRows = _endpointRows(aType), bRows = _endpointRows(bType);
+        if (!aRows.any((x) => x['id'] == aId)) aId = aRows.isEmpty ? null : aRows.first['id'].toString();
+        if (!bRows.any((x) => x['id'] == bId)) bId = bRows.isEmpty ? null : bRows.first['id'].toString();
+        Widget endpointSelector(String type, List<Map<String, Object?>> rows, String? value, ValueChanged<String?> changed) =>
+          DropdownButtonFormField<String>(
+            isExpanded: true, initialValue: value,
+            decoration: InputDecoration(labelText: _endpointLabels[type], border: const OutlineInputBorder()),
+            items: rows.map((x) => DropdownMenuItem(value: x['id'].toString(), child: Text(_endpointLabel(type, x), overflow: TextOverflow.ellipsis))).toList(),
+            onChanged: changed,
+          );
+        return AlertDialog(
+          title: const Text('تسجيل كابل أو وصلة شبكة'),
+          content: SizedBox(width: 540, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: _cableNumber, decoration: const InputDecoration(labelText: 'رقم الكابل CAB-...', border: OutlineInputBorder())),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: connection,
+              decoration: const InputDecoration(labelText: 'نوع التوصيل', border: OutlineInputBorder()),
+              items: _connectionLabels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+              onChanged: (v) => setDialog(() => connection = v!),
+            ),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(child: DropdownButtonFormField<String>(
+                initialValue: aType, decoration: const InputDecoration(labelText: 'نوع الطرف الأول'),
+                items: _endpointLabels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))).toList(),
+                onChanged: (v) => setDialog(() { aType = v!; aId = null; }),
+              )),
+              const SizedBox(width: 8),
+              Expanded(child: DropdownButtonFormField<String>(
+                initialValue: bType, decoration: const InputDecoration(labelText: 'نوع الطرف الثاني'),
+                items: _endpointLabels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))).toList(),
+                onChanged: (v) => setDialog(() { bType = v!; bId = null; }),
+              )),
+            ]),
+            const SizedBox(height: 10),
+            endpointSelector(aType, aRows, aId, (v) => setDialog(() => aId = v)),
+            const SizedBox(height: 10),
+            endpointSelector(bType, bRows, bId, (v) => setDialog(() => bId = v)),
+            if (aType == 'device') Padding(padding: const EdgeInsets.only(top: 8), child: TextField(controller: _endpointAPort, decoration: const InputDecoration(labelText: 'منفذ الطرف الأول (مثل NIC1 أو LAN1)'))),
+            if (bType == 'device') Padding(padding: const EdgeInsets.only(top: 8), child: TextField(controller: _endpointBPort, decoration: const InputDecoration(labelText: 'منفذ الطرف الثاني (مثل NIC1 أو LAN1)'))),
+            const SizedBox(height: 10),
+            TextField(controller: _cableType, decoration: const InputDecoration(labelText: 'نوع الكابل (Cat5e / Cat6 / Fiber...)', border: OutlineInputBorder())),
+            const SizedBox(height: 10),
+            TextField(controller: _length, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'الطول بالمتر', border: OutlineInputBorder())),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: lengthKind, decoration: const InputDecoration(labelText: 'مصدر الطول'),
+              items: const [DropdownMenuItem(value: 'actual', child: Text('طول فعلي')), DropdownMenuItem(value: 'estimated', child: Text('طول تقديري'))],
+              onChanged: (v) => setDialog(() => lengthKind = v!),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: usage, decoration: const InputDecoration(labelText: 'الاستخدام'),
+              items: _usageLabels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+              onChanged: (v) => setDialog(() => usage = v!),
+            ),
+          ]))),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ الكابل')),
+          ],
+        );
+      },
+    ));
+    if (accepted == true) {
+      await _runSave(() async {
+        await _service.createCable(
+          cableNumber: _cableNumber.text,
+          connectionType: connection,
+          endpointAType: aType, endpointAId: aId!,
+          endpointAPort: aType == 'device' ? _endpointAPort.text : null,
+          endpointBType: bType, endpointBId: bId!,
+          endpointBPort: bType == 'device' ? _endpointBPort.text : null,
+          cableType: _cableType.text,
+          lengthMeters: double.parse(_length.text.trim().replaceAll(',', '.')),
+          lengthKind: lengthKind, usageType: usage,
+          actorId: widget.user.id, username: widget.user.username,
+        );
+      }, 'تم تسجيل الكابل وحفظ أطرافه وطوله.');
+    }
+  }
+
+  Future<void> _markCableFaulty(Map<String, Object?> cable) async {
+    final reason = TextEditingController();
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('تغيير حالة الكابل'),
+      content: TextField(controller: reason, decoration: const InputDecoration(labelText: 'سبب العطل أو الفصل')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تسجيل العطل')),
+      ],
+    ));
+    if (accepted == true) {
+      await _runSave(() => _service.updateCableStatus(
+        cableId: cable['id'].toString(), status: 'faulty', reason: reason.text,
+        actorId: widget.user.id, username: widget.user.username,
+      ), 'تم تحديث حالة الكابل وحفظ الحركة التاريخية.');
+    }
+    reason.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    final uniqueOutlets = <String, Map<String, Object?>>{};
+    for (final row in _outlets) {
+      if (row['outlet_id'] != null) uniqueOutlets[row['outlet_id'].toString()] = row;
+    }
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('نقاط الشبكة وتمديدات الكابلات', style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 6),
+        const Text('سجّل المباني والطوابق والغرف، ثم كل مقبس RJ45 ومنافذه، ووثّق كل كابل بين طرفيه مع الطول الفعلي أو التقديري.'),
+        if (!_canWrite) const Card(child: Padding(
+          padding: EdgeInsets.all(10), child: Text('وضع المشاهدة: يمكنك استعراض السجلات دون تعديلها.'),
+        )),
+        if (_canWrite) Wrap(spacing: 8, runSpacing: 8, children: [
+          OutlinedButton.icon(onPressed: _saving ? null : _addBuilding, icon: const Icon(Icons.domain_add), label: const Text('مبنى')),
+          OutlinedButton.icon(onPressed: _saving ? null : _addFloor, icon: const Icon(Icons.stairs), label: const Text('طابق')),
+          OutlinedButton.icon(onPressed: _saving ? null : _addRoom, icon: const Icon(Icons.meeting_room), label: const Text('غرفة')),
+          OutlinedButton.icon(onPressed: _saving ? null : _addOutlet, icon: const Icon(Icons.settings_ethernet), label: const Text('نقطة شبكة')),
+          OutlinedButton.icon(onPressed: _saving ? null : _addJack, icon: const Icon(Icons.cable), label: const Text('منفذ RJ45')),
+          FilledButton.icon(onPressed: _saving ? null : _addCable, icon: const Icon(Icons.add_link), label: const Text('تسجيل كابل')),
+        ]),
+        const SizedBox(height: 12),
+        if (_buildings.isNotEmpty) Wrap(spacing: 10, runSpacing: 8, children: [
+          SizedBox(width: 220, child: DropdownButtonFormField<String>(
+            initialValue: _buildingId,
+            decoration: const InputDecoration(labelText: 'تصفية حسب المبنى', border: OutlineInputBorder()),
+            items: _buildings.map((x) => DropdownMenuItem(value: x['id'].toString(), child: Text('${x['building_code']} — ${x['name']}'))).toList(),
+            onChanged: (v) async { setState(() => _buildingId = v); await _loadFloors(); },
+          )),
+          SizedBox(width: 180, child: DropdownButtonFormField<String>(
+            initialValue: _floorId,
+            decoration: const InputDecoration(labelText: 'الطابق', border: OutlineInputBorder()),
+            items: _floors.map((x) => DropdownMenuItem(value: x['id'].toString(), child: Text(x['floor_number'].toString()))).toList(),
+            onChanged: (v) async { setState(() => _floorId = v); await _loadRooms(); },
+          )),
+          SizedBox(width: 180, child: DropdownButtonFormField<String>(
+            initialValue: _roomId,
+            decoration: const InputDecoration(labelText: 'الغرفة', border: OutlineInputBorder()),
+            items: _rooms.map((x) => DropdownMenuItem(value: x['id'].toString(), child: Text(x['room_number'].toString()))).toList(),
+            onChanged: (v) => setState(() => _roomId = v),
+          )),
+        ]),
+        const SizedBox(height: 12),
+        Expanded(child: DefaultTabController(
+          length: 2,
+          child: Column(children: [
+            const TabBar(tabs: [Tab(text: 'نقاط الشبكة والمخارج'), Tab(text: 'مسارات الكابلات')]),
+            Expanded(child: TabBarView(children: [
+              _outlets.isEmpty ? const Center(child: Text('لا توجد نقاط شبكة مسجلة.')) : ListView(
+                children: uniqueOutlets.values.map((row) {
+                  final jacks = _outlets.where((x) => x['outlet_id'] == row['outlet_id'] && x['jack_id'] != null).toList();
+                  return Card(child: ExpansionTile(
+                    leading: const Icon(Icons.settings_ethernet),
+                    title: Text('${row['building_code']} / طابق ${row['floor_number']} / غرفة ${row['room_number']}'),
+                    subtitle: Text('النقطة ${row['outlet_number']} — ${row['label'] ?? ''} — ${jacks.length} منفذ RJ45'),
+                    children: jacks.map((jack) => ListTile(
+                      dense: true, leading: const Icon(Icons.lan_outlined),
+                      title: Text('RJ45 ${jack['jack_number']} — ${_usageLabels[jack['usage_type']] ?? jack['usage_type']}'),
+                      subtitle: Text('الشبكة: ${jack['network_name'] ?? 'غير محددة'} | VLAN: ${jack['vlan_id'] ?? '—'} | السويتش: ${jack['switch_id'] ?? 'غير مربوط'}'),
+                    )).toList(),
+                  ));
+                }).toList(),
+              ),
+              _cables.isEmpty ? const Center(child: Text('لا توجد كابلات موثقة بعد.')) : ListView(
+                children: _cables.map((cable) => Card(child: ListTile(
+                  leading: const Icon(Icons.cable),
+                  title: Text('${cable['cable_number']} — ${_connectionLabels[cable['connection_type']] ?? cable['connection_type']}'),
+                  subtitle: Text('${cable['cable_type']} | ${cable['length_m']} متر (${cable['length_kind'] == 'actual' ? 'فعلي' : 'تقديري'}) | ${_usageLabels[cable['usage_type']] ?? cable['usage_type']} | ${cable['status']}'),
+                  trailing: _canWrite && cable['status'] == 'installed'
+                    ? IconButton(tooltip: 'تسجيل عطل', icon: const Icon(Icons.report_problem_outlined), onPressed: () => _markCableFaulty(cable))
+                    : null,
+                ))).toList(),
+              ),
+            ])),
+          ]),
+        )),
+      ]),
+    );
+  }
+}
