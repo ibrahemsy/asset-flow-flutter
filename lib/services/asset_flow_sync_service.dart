@@ -62,6 +62,7 @@ class AssetFlowSyncService {
   Future<AssetFlowSyncSummary> synchronize(
     AssetFlowApiClient api, {
     SyncProgress? onProgress,
+    Set<String>? onlyResources,
   }) async {
     final db = await LocalDatabase.instance.database;
     var pushed = 0;
@@ -75,9 +76,13 @@ class AssetFlowSyncService {
         .map((resource) => resource['name'].toString())
         .toSet();
 
-    for (var index = 0; index < _resources.length; index++) {
-      final resource = _resources[index];
-      onProgress?.call(resource.apiName, index + 1, _resources.length);
+    final selectedResources = _resources
+        .where((resource) => onlyResources == null || onlyResources.contains(resource.apiName))
+        .toList(growable: false);
+
+    for (var index = 0; index < selectedResources.length; index++) {
+      final resource = selectedResources[index];
+      onProgress?.call(resource.apiName, index + 1, selectedResources.length);
 
       try {
         final localRows = await db.query(resource.table);
@@ -207,7 +212,7 @@ class AssetFlowSyncService {
       unchanged: unchanged,
       skipped: skipped,
       failures: failures,
-      resourcesProcessed: _resources.length,
+      resourcesProcessed: selectedResources.length,
     );
   }
 
