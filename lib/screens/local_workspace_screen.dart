@@ -375,10 +375,17 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   void _msg(String s) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s))); }
   Future<void> _restoreCentralConnection() async {
     try {
-      final url = await _centralStorage.read(key: 'asset_flow.central_api_url');
+      final savedUrl = await _centralStorage.read(key: 'asset_flow.central_api_url');
+      final configuredUrl = AssetFlowApiClient.configuredBaseUrl.trim();
+      final url = savedUrl != null && savedUrl.trim().isNotEmpty
+          ? savedUrl.trim()
+          : configuredUrl;
       final boundUsername = await _centralStorage.read(key: 'asset_flow.central_api_username');
-      if (url == null || url.trim().isEmpty || boundUsername != widget.user.username) return;
-      final client = AssetFlowApiClient(baseUrl: url.trim());
+      if (url.isEmpty || boundUsername != widget.user.username) return;
+      final client = AssetFlowApiClient(baseUrl: url);
+      if ((savedUrl == null || savedUrl.trim().isEmpty) && configuredUrl.isNotEmpty) {
+        await _centralStorage.write(key: 'asset_flow.central_api_url', value: configuredUrl);
+      }
       if (!await client.isAuthenticated) {
         await client.close();
         return;
@@ -404,7 +411,10 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
 
   Future<void> _connectToCentralServer() async {
     final savedUrl = await _centralStorage.read(key: 'asset_flow.central_api_url') ?? '';
-    final url = TextEditingController(text: savedUrl);
+    final initialUrl = savedUrl.trim().isNotEmpty
+        ? savedUrl.trim()
+        : AssetFlowApiClient.configuredBaseUrl.trim();
+    final url = TextEditingController(text: initialUrl);
     final username = TextEditingController(text: widget.user.username);
     final displayName = TextEditingController(text: widget.user.displayName);
     final password = TextEditingController();
