@@ -147,6 +147,45 @@ class _WebRootState extends State<WebRoot> {
     }
   }
 
+  Future<void> networkCable() async {
+    final client = api;
+    if (client == null) return;
+    setState(() { busy = true; error = null; });
+    try {
+      final results = await Future.wait([
+        client.list('devices', limit: 500),
+        client.list('network-outlet-jacks', limit: 500),
+        client.list('network-switch-ports', limit: 500),
+        client.list('network-patch-panel-ports', limit: 500),
+        client.list('stock-items', limit: 500),
+        client.list('warehouses', limit: 500),
+      ]);
+      if (!mounted) return;
+      final values = await showDialog<Map<String, Object?>>(
+        context: context,
+        builder: (_) => NetworkCableEditor(
+          devices: results[0],
+          outletJacks: results[1],
+          switchPorts: results[2],
+          patchPanelPorts: results[3],
+          stockItems: results[4],
+          warehouses: results[5],
+        ),
+      );
+      if (values == null) return;
+      await client.createNetworkCable(values);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم تسجيل الكابل وربط طرفيه وحفظ تاريخه مركزياً.')),
+      );
+      await load();
+    } catch (e) {
+      if (mounted) setState(() => error = 'تعذر تسجيل الكابل: $e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> custody() async {
     final client = api;
     if (client == null) return;
@@ -339,6 +378,8 @@ class _WebRootState extends State<WebRoot> {
                           OutlinedButton.icon(onPressed: busy ? null : load, icon: const Icon(Icons.refresh), label: const Text('تحديث')),
                           if (selected == 'devices' || selected == 'custody-documents')
                             OutlinedButton.icon(onPressed: busy ? null : custody, icon: const Icon(Icons.assignment_ind_outlined), label: const Text('معاملة عهدة')),
+                          if (selected == 'network-cables')
+                            OutlinedButton.icon(onPressed: busy || !canWrite ? null : networkCable, icon: const Icon(Icons.cable_outlined), label: const Text('إضافة كابل')),
                           if (selected == 'stock-items' || selected == 'stock-balances' || selected == 'stock-movements' || selected == 'stock-item-serials')
                             OutlinedButton.icon(onPressed: busy || !canWrite ? null : inventoryMovement, icon: const Icon(Icons.swap_horiz), label: const Text('حركة مخزون')),
                           if (canWrite) FilledButton.icon(onPressed: busy ? null : () => edit(), icon: const Icon(Icons.add), label: const Text('إضافة سجل')),
@@ -887,6 +928,265 @@ class _InventoryMovementEditorState extends State<InventoryMovementEditor> {
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('إلغاء')),
         FilledButton(onPressed: _submit, child: const Text('تنفيذ الحركة')),
+      ],
+    ),
+  );
+}
+
+
+class NetworkCableEditor extends StatefulWidget {
+  const NetworkCableEditor({
+    super.key,
+    required this.devices,
+    required this.outletJacks,
+    required this.switchPorts,
+    required this.patchPanelPorts,
+    required this.stockItems,
+    required this.warehouses,
+  });
+
+  final List<Map<String, dynamic>> devices;
+  final List<Map<String, dynamic>> outletJacks;
+  final List<Map<String, dynamic>> switchPorts;
+  final List<Map<String, dynamic>> patchPanelPorts;
+  final List<Map<String, dynamic>> stockItems;
+  final List<Map<String, dynamic>> warehouses;
+
+  @override
+  State<NetworkCableEditor> createState() => _NetworkCableEditorState();
+}
+
+class _NetworkCableEditorState extends State<NetworkCableEditor> {
+  final _key = GlobalKey<FormState>();
+  final _number = TextEditingController();
+  final _cableType = TextEditingController(text: 'Cat6');
+  final _length = TextEditingController(text: '1');
+  final _portA = TextEditingController();
+  final _portB = TextEditingController();
+  final _notes = TextEditingController();
+  String _connectionType = 'computer_to_outlet';
+  String _endpointAType = 'device';
+  String _endpointBType = 'outlet_jack';
+  String? _endpointAId;
+  String? _endpointBId;
+  String _lengthKind = 'estimated';
+  String _usage = 'lan';
+  String _status = 'installed';
+  bool _useStock = false;
+  String? _stockItemId;
+  String? _warehouseId;
+
+  List<Map<String, dynamic>> _options(String type) => switch (type) {
+    'device' => widget.devices,
+    'outlet_jack' || 'outlet_back' => widget.outletJacks,
+    'switch_port' => widget.switchPorts,
+    'patch_panel_port' => widget.patchPanelPorts,
+    _ => const <Map<String, dynamic>>[],
+  };
+
+  String _label(String type, Map<String, dynamic> row) => switch (type) {
+    'device' => '\${row['asset_number'] ?? ''} — \${row['name'] ?? row['id']}',
+    'outlet_jack' || 'outlet_back' => '\${row['outlet_id'] ?? ''} — Jack \${row['jack_number'] ?? row['id']}',
+    'switch_port' => 'Switch \${row['switch_id'] ?? ''} — Port \${row['port_number'] ?? row['id']}',
+    'patch_panel_port' => 'Panel \${row['panel_id'] ?? ''} — Port \${row['port_number'] ?? row['id']}',
+    _ => row['id'].toString(),
+  };
+
+  @override
+  void dispose() {
+    for (final c in [_number, _cableType, _length, _portA, _portB, _notes]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!_key.currentState!.validate()) return;
+    final length = num.tryParse(_length.text.trim().replaceAll(',', '.'));
+    if (length == null || length <= 0 || _endpointAId == null || _endpointBId == null) return;
+    if (_useStock && _lengthKind != 'actual') return;
+    Navigator.of(context).pop(<String, Object?>{
+      'cableNumber': _number.text.trim().isEmpty ? null : _number.text.trim(),
+      'connectionType': _connectionType,
+      'endpointAType': _endpointAType,
+      'endpointAId': _endpointAId,
+      'endpointAPort': _endpointAType == 'device' ? _portA.text.trim() : null,
+      'endpointBType': _endpointBType,
+      'endpointBId': _endpointBId,
+      'endpointBPort': _endpointBType == 'device' ? _portB.text.trim() : null,
+      'cableType': _cableType.text.trim(),
+      'lengthMeters': length,
+      'lengthKind': _lengthKind,
+      'usageType': _usage,
+      'status': _status,
+      'stockItemId': _useStock ? _stockItemId : null,
+      'stockWarehouseId': _useStock ? _warehouseId : null,
+      'notes': _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: AlertDialog(
+      title: const Text('إضافة كابل وربط نقاط الشبكة'),
+      content: SizedBox(
+        width: 640,
+        child: Form(
+          key: _key,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextFormField(controller: _number, decoration: const InputDecoration(labelText: 'رقم الكابل (اختياري؛ ينشأ تلقائياً عند تركه فارغاً)')),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: _connectionType,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'نوع الاتصال'),
+                items: const [
+                  DropdownMenuItem(value: 'computer_to_outlet', child: Text('كمبيوتر إلى نقطة شبكة')),
+                  DropdownMenuItem(value: 'outlet_to_switch', child: Text('نقطة شبكة إلى منفذ سويتش')),
+                  DropdownMenuItem(value: 'switch_to_switch', child: Text('سويتش إلى سويتش')),
+                  DropdownMenuItem(value: 'switch_to_hub', child: Text('سويتش إلى هاب')),
+                  DropdownMenuItem(value: 'hub_to_switch', child: Text('هاب إلى سويتش')),
+                  DropdownMenuItem(value: 'hub_to_hub', child: Text('هاب إلى هاب')),
+                  DropdownMenuItem(value: 'device_to_device', child: Text('جهاز إلى جهاز')),
+                  DropdownMenuItem(value: 'other', child: Text('نوع آخر')),
+                ],
+                onChanged: (v) => setState(() {
+                  _connectionType = v ?? 'other';
+                  _endpointAId = null;
+                  _endpointBId = null;
+                }),
+              ),
+              const SizedBox(height: 12),
+              Align(alignment: Alignment.centerRight, child: Text('الطرف الأول', style: Theme.of(context).textTheme.titleMedium)),
+              DropdownButtonFormField<String>(
+                initialValue: _endpointAType,
+                decoration: const InputDecoration(labelText: 'نوع الطرف الأول'),
+                items: const [
+                  DropdownMenuItem(value: 'device', child: Text('جهاز / كمبيوتر / هاب')),
+                  DropdownMenuItem(value: 'outlet_jack', child: Text('مخرج النقطة')),
+                  DropdownMenuItem(value: 'outlet_back', child: Text('ظهر نقطة الشبكة')),
+                  DropdownMenuItem(value: 'switch_port', child: Text('منفذ سويتش')),
+                  DropdownMenuItem(value: 'patch_panel_port', child: Text('منفذ Patch Panel')),
+                ],
+                onChanged: (v) => setState(() { _endpointAType = v ?? 'device'; _endpointAId = null; }),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: _endpointAId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'الطرف الأول'),
+                items: _options(_endpointAType).map((x) => DropdownMenuItem(
+                  value: x['id'].toString(), child: Text(_label(_endpointAType, x), overflow: TextOverflow.ellipsis),
+                )).toList(),
+                onChanged: (v) => setState(() => _endpointAId = v),
+                validator: (v) => v == null ? 'اختر الطرف الأول' : null,
+              ),
+              if (_endpointAType == 'device') TextFormField(controller: _portA, decoration: const InputDecoration(labelText: 'منفذ الطرف الأول (اختياري)')),
+              const SizedBox(height: 12),
+              Align(alignment: Alignment.centerRight, child: Text('الطرف الثاني', style: Theme.of(context).textTheme.titleMedium)),
+              DropdownButtonFormField<String>(
+                initialValue: _endpointBType,
+                decoration: const InputDecoration(labelText: 'نوع الطرف الثاني'),
+                items: const [
+                  DropdownMenuItem(value: 'device', child: Text('جهاز / كمبيوتر / هاب')),
+                  DropdownMenuItem(value: 'outlet_jack', child: Text('مخرج النقطة')),
+                  DropdownMenuItem(value: 'outlet_back', child: Text('ظهر نقطة الشبكة')),
+                  DropdownMenuItem(value: 'switch_port', child: Text('منفذ سويتش')),
+                  DropdownMenuItem(value: 'patch_panel_port', child: Text('منفذ Patch Panel')),
+                ],
+                onChanged: (v) => setState(() { _endpointBType = v ?? 'outlet_jack'; _endpointBId = null; }),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: _endpointBId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'الطرف الثاني'),
+                items: _options(_endpointBType).map((x) => DropdownMenuItem(
+                  value: x['id'].toString(), child: Text(_label(_endpointBType, x), overflow: TextOverflow.ellipsis),
+                )).toList(),
+                onChanged: (v) => setState(() => _endpointBId = v),
+                validator: (v) => v == null ? 'اختر الطرف الثاني' : null,
+              ),
+              if (_endpointBType == 'device') TextFormField(controller: _portB, decoration: const InputDecoration(labelText: 'منفذ الطرف الثاني (اختياري)')),
+              const SizedBox(height: 12),
+              TextFormField(controller: _cableType, decoration: const InputDecoration(labelText: 'نوع الكابل مثل Cat6 أو Fiber'),
+                validator: (v) => v == null || v.trim().isEmpty ? 'نوع الكابل مطلوب' : null),
+              TextFormField(controller: _length, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'الطول بالمتر'),
+                validator: (v) { final n = num.tryParse((v ?? '').trim().replaceAll(',', '.')); return n == null || n <= 0 ? 'أدخل طولاً صحيحاً' : null; }),
+              DropdownButtonFormField<String>(
+                initialValue: _lengthKind,
+                decoration: const InputDecoration(labelText: 'نوع قياس الطول'),
+                items: const [
+                  DropdownMenuItem(value: 'actual', child: Text('طول فعلي مقاس')),
+                  DropdownMenuItem(value: 'estimated', child: Text('طول تقديري')),
+                ],
+                onChanged: (v) => setState(() => _lengthKind = v ?? 'estimated'),
+              ),
+              DropdownButtonFormField<String>(
+                initialValue: _usage,
+                decoration: const InputDecoration(labelText: 'استخدام الكابل'),
+                items: const [
+                  DropdownMenuItem(value: 'lan', child: Text('شبكة محلية LAN')),
+                  DropdownMenuItem(value: 'internet', child: Text('إنترنت')),
+                  DropdownMenuItem(value: 'shared', child: Text('مشترك')),
+                  DropdownMenuItem(value: 'ip_phone', child: Text('هاتف IP')),
+                  DropdownMenuItem(value: 'cctv', child: Text('كاميرات')),
+                  DropdownMenuItem(value: 'private', child: Text('شبكة خاصة')),
+                  DropdownMenuItem(value: 'spare', child: Text('احتياطي')),
+                  DropdownMenuItem(value: 'other', child: Text('استخدام آخر')),
+                ],
+                onChanged: (v) => setState(() => _usage = v ?? 'lan'),
+              ),
+              DropdownButtonFormField<String>(
+                initialValue: _status,
+                decoration: const InputDecoration(labelText: 'حالة الكابل'),
+                items: const [
+                  DropdownMenuItem(value: 'installed', child: Text('مركب')),
+                  DropdownMenuItem(value: 'spare', child: Text('احتياطي')),
+                  DropdownMenuItem(value: 'faulty', child: Text('معطل')),
+                  DropdownMenuItem(value: 'disconnected', child: Text('مفصول')),
+                ],
+                onChanged: (v) => setState(() => _status = v ?? 'installed'),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('صرف طول الكابل من المستودع'),
+                value: _useStock,
+                onChanged: (v) => setState(() => _useStock = v),
+              ),
+              if (_useStock) ...[
+                DropdownButtonFormField<String>(
+                  initialValue: _stockItemId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'صنف الكابل (وحدته بالمتر)'),
+                  items: widget.stockItems.map((x) => DropdownMenuItem(
+                    value: x['id'].toString(), child: Text('\${x['name'] ?? ''} — \${x['unit'] ?? ''}', overflow: TextOverflow.ellipsis),
+                  )).toList(),
+                  onChanged: (v) => setState(() => _stockItemId = v),
+                  validator: (v) => _useStock && v == null ? 'اختر صنف الكابل' : null,
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: _warehouseId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'المستودع المصدر'),
+                  items: widget.warehouses.map((x) => DropdownMenuItem(
+                    value: x['id'].toString(), child: Text((x['name'] ?? '').toString()),
+                  )).toList(),
+                  onChanged: (v) => setState(() => _warehouseId = v),
+                  validator: (v) => _useStock && v == null ? 'اختر المستودع المصدر' : null,
+                ),
+              ],
+              TextFormField(controller: _notes, minLines: 2, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات')),
+            ]),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('إلغاء')),
+        FilledButton(onPressed: _submit, child: const Text('حفظ الكابل')),
       ],
     ),
   );
