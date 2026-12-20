@@ -18,7 +18,7 @@ void main() {
     expect(cipher, isNotEmpty);
 
     final version = await db.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 21);
+    expect(version.single.values.single, 22);
 
     final integrity = await db.rawQuery('PRAGMA integrity_check');
     expect(integrity.single.values.single, 'ok');
