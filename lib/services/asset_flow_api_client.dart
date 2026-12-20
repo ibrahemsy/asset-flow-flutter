@@ -170,6 +170,63 @@ class AssetFlowApiClient {
         body: {'decision': decision, 'reason': reason},
       ));
 
+  Future<List<Map<String, dynamic>>> inventoryBalances({
+    String? warehouseId,
+    String? itemId,
+  }) async {
+    final query = <String, String>{};
+    if (warehouseId != null) query['warehouseId'] = warehouseId;
+    if (itemId != null) query['itemId'] = itemId;
+    final result = await _send(
+      'GET',
+      '/api/v1/inventory/balances${query.isEmpty ? '' : '?${Uri(queryParameters: query).query}'}',
+    );
+    if (result is! List) throw const AssetFlowApiException('Invalid inventory balance response.');
+    return result.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> stockSerials(
+    String itemId, {String? warehouseId, String? status}
+  ) async {
+    final query = <String, String>{};
+    if (warehouseId != null) query['warehouseId'] = warehouseId;
+    if (status != null) query['status'] = status;
+    final suffix = query.isEmpty ? '' : '?${Uri(queryParameters: query).query}';
+    final result = await _send(
+      'GET',
+      '/api/v1/inventory/items/${Uri.encodeComponent(itemId)}/serials$suffix',
+    );
+    if (result is! List) throw const AssetFlowApiException('Invalid serial number response.');
+    return result.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<Map<String, dynamic>> createInventoryMovement({
+    required String movementType,
+    required String itemId,
+    required num quantity,
+    String? sourceWarehouseId,
+    String? destinationWarehouseId,
+    String? referenceNumber,
+    required String reason,
+    List<String> serialNumbers = const [],
+    String? deviceId,
+    String? employeeId,
+    String? notes,
+  }) async =>
+      _asMap(await _send('POST', '/api/v1/inventory/movements', body: {
+        'movementType': movementType,
+        'itemId': itemId,
+        'quantity': quantity,
+        'sourceWarehouseId': sourceWarehouseId,
+        'destinationWarehouseId': destinationWarehouseId,
+        'referenceNumber': referenceNumber,
+        'reason': reason,
+        'serialNumbers': serialNumbers,
+        'deviceId': deviceId,
+        'employeeId': employeeId,
+        'notes': notes,
+      }));
+
   Future<List<Map<String, dynamic>>> networkCables({
     String? status,
     String? usageType,
