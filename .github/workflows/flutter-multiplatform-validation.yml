@@ -201,10 +201,7 @@ jobs:
       - name: Boot an available iPhone simulator
         shell: bash
         run: |
-          DEVICE_ID="$(xcrun simctl list devices available | sed -nE 's/.*iPhone 16[^()]*\\(([A-F0-9-]+)\\).*/\\1/p' | head -n 1)"
-          if [ -z "$DEVICE_ID" ]; then
-            DEVICE_ID="$(xcrun simctl list devices available | sed -nE 's/.*iPhone[^()]*\\(([A-F0-9-]+)\\).*/\\1/p' | head -n 1)"
-          fi
+          DEVICE_ID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ { print $2; exit }')"
           if [ -z "$DEVICE_ID" ]; then
             echo "No available iPhone simulator was found."
             xcrun simctl list devices available
