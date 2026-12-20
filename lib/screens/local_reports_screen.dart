@@ -10,6 +10,7 @@ import '../services/asset_flow_api_client.dart';
 import '../services/asset_flow_sync_service.dart';
 import '../services/local_inventory_service.dart';
 import '../services/local_network_service.dart';
+import '../services/local_database.dart';
 import '../utils/safe_csv.dart';
 
 class LocalReportsScreen extends StatefulWidget {
@@ -28,6 +29,7 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
   String _type='devices';
   bool _loading=true;
   List<Map<String,Object?>> _devices=[],_documents=[],_maintenance=[],_employees=[],_stockItems=[],_warehouses=[],_balances=[],_serials=[],_networkAssignments=[];
+  Map<String,String> _organizationSettings={};
   @override
   void initState(){super.initState();_load();_search.addListener(()=>setState((){}));}
   @override
@@ -58,7 +60,12 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
         _inventory.serials(actorId: widget.user.id, actorUsername: widget.user.username),
         _network.assignments(actorId: widget.user.id, username: widget.user.username),
       ]);
-      if(mounted)setState((){_devices=v[0];_documents=v[1];_maintenance=v[2];_employees=v[3];_stockItems=v[4];_warehouses=v[5];_balances=v[6];_serials=v[7];_networkAssignments=v[8];});
+      final settingsRows = await (await LocalDatabase.instance.database).query('app_settings');
+      final organizationSettings = <String,String>{
+        for (final row in settingsRows)
+          row['key'].toString(): row['value']?.toString() ?? '',
+      };
+      if(mounted)setState((){_devices=v[0];_documents=v[1];_maintenance=v[2];_employees=v[3];_stockItems=v[4];_warehouses=v[5];_balances=v[6];_serials=v[7];_networkAssignments=v[8];_organizationSettings=organizationSettings;});
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر تحميل التقارير: $e')));}
     finally{if(mounted)setState(()=>_loading=false);}
   }
