@@ -47,7 +47,6 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
           ));
         }
       }
-      final actor={'actorId':widget.user.id,'actorUsername':widget.user.username};
       final v=await Future.wait([
         _repo.all('devices', actorId: widget.user.id, actorUsername: widget.user.username),
         _custody.documents(actorId: widget.user.id, actorUsername: widget.user.username),
@@ -74,6 +73,10 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
     }
     return 'جهاز غير موجود ('+_v(id)+')';
   }
+  Map<String,Object?>? _findById(List<Map<String,Object?>> rows,Object? id){
+    for(final row in rows){if(row['id']?.toString()==id?.toString())return row;}
+    return null;
+  }
   String _typeName(String x)=>switch(x){'handover'=>'تسليم','return'=>'إرجاع','transfer'=>'نقل','replacement'=>'استبدال',_=>x};
   List<String> get _headers=>switch(_type){
     'devices'=>['رقم الأصل','اسم الأصل','الفئة','الرقم التسلسلي','الموقع','الحالة','المستلم'],
@@ -91,8 +94,8 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
       'maintenance'=>_maintenance.map((r)=>[_v(r['ticket_number']),_deviceLabel(r['device_id']),_v(r['status']),_v(r['report_date'])]).toList(),
       'employees'=>_employees.map((r)=>[_v(r['employee_number']),_v(r['full_name']),_v(r['department']),_v(r['job_title']),_v(r['phone']),_v(r['email']),_v(r['status'])]).toList(),
       'inventory'=>_balances.map((r){
-        final item=_stockItems.where((x)=>x['id']?.toString()==r['item_id']?.toString()).firstOrNull;
-        final warehouse=_warehouses.where((x)=>x['id']?.toString()==r['warehouse_id']?.toString()).firstOrNull;
+        final item=_findById(_stockItems,r['item_id']);
+        final warehouse=_findById(_warehouses,r['warehouse_id']);
         return [_v(item?['item_code']),_v(item?['name']),_v(item?['unit']),_v(item?['minimum_quantity']),_v(warehouse?['name']),_v(r['quantity']),_v(r['updated_at'])];
       }).toList(),
       'serials'=>_serials.map((r)=>[_v(r['item_name']),_v(r['serial_number']),_v(r['warehouse_name']),_v(r['status']),_v(r['device_name']),_v(r['assigned_employee'])]).toList(),
@@ -153,6 +156,10 @@ class _LocalReportsScreenState extends State<LocalReportsScreen>{
         DropdownMenuItem(value:'devices',child:Text('الأصول والأجهزة')),
         DropdownMenuItem(value:'custody',child:Text('محاضر العهدة')),
         DropdownMenuItem(value:'maintenance',child:Text('الصيانة')),
+        DropdownMenuItem(value:'employees',child:Text('الموظفون')),
+        DropdownMenuItem(value:'inventory',child:Text('أرصدة المستودعات')),
+        DropdownMenuItem(value:'serials',child:Text('الأصناف ذات الأرقام التسلسلية')),
+        DropdownMenuItem(value:'network',child:Text('توصيلات منافذ السويتشات')),
       ],onChanged:(v)=>setState(()=>_type=v??'devices'))),
       const SizedBox(width:10),
       Expanded(child:TextField(controller:_search,decoration:const InputDecoration(labelText:'بحث داخل التقرير',prefixIcon:Icon(Icons.search),border:OutlineInputBorder()))),
