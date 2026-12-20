@@ -512,7 +512,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
                     children: jacks.map((jack) => ListTile(
                       dense: true, leading: const Icon(Icons.lan_outlined),
                       title: Text('RJ45 ${jack['jack_number']} — ${_usageLabels[jack['usage_type']] ?? jack['usage_type']}'),
-                      subtitle: Text('الشبكة: ${jack['network_name'] ?? 'غير محددة'} | VLAN: ${jack['vlan_id'] ?? '—'} | السويتش: ${jack['switch_id'] ?? 'غير مربوط'}'),
+                      subtitle: Text('الشبكة: ${jack['network_name'] ?? 'غير محددة'} | VLAN: ${jack['vlan_id'] ?? '—'} | السويتش: ${jack['switch_number'] ?? 'غير مربوط'}'),
                     )).toList(),
                   ));
                 }).toList(),
@@ -521,7 +521,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
                 children: _cables.map((cable) => Card(child: ListTile(
                   leading: const Icon(Icons.cable),
                   title: Text('${cable['cable_number']} — ${_connectionLabels[cable['connection_type']] ?? cable['connection_type']}'),
-                  subtitle: Text('${cable['cable_type']} | ${cable['length_m']} متر (${cable['length_kind'] == 'actual' ? 'فعلي' : 'تقديري'}) | ${_usageLabels[cable['usage_type']] ?? cable['usage_type']} | ${cable['status']}'),
+                  subtitle: Text('${cable['endpoint_a_label']} ← ${cable['endpoint_b_label']}\n${cable['cable_type']} | ${cable['length_m']} متر (${cable['length_kind'] == 'actual' ? 'فعلي' : 'تقديري'}) | ${_usageLabels[cable['usage_type']] ?? cable['usage_type']} | ${cable['status']}'),
                   trailing: _canWrite && cable['status'] == 'installed'
                     ? IconButton(tooltip: 'تسجيل عطل', icon: const Icon(Icons.report_problem_outlined), onPressed: () => _markCableFaulty(cable))
                     : null,
