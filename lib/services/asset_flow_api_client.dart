@@ -196,8 +196,10 @@ class AssetFlowApiClient {
     String? initialStatus,
     Map<String, Object?> specifications = const {},
     String? reason,
+    String? id,
   }) async =>
       _asMap(await _send('POST', '/api/v1/components/', body: {
+        'id': id,
         'deviceId': deviceId,
         'componentType': componentType,
         'name': name,
