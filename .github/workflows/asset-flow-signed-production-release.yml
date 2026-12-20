@@ -45,9 +45,9 @@ jobs:
       - name: Resolve packages
         run: flutter pub get
       - name: Build signed Android App Bundle
-        run: flutter build appbundle --release
+        run: flutter build appbundle --release --dart-define=ASSETFLOW_API_BASE_URL=${{ vars.ASSETFLOW_API_BASE_URL }}
       - name: Build signed Android APK
-        run: flutter build apk --release
+        run: flutter build apk --release --dart-define=ASSETFLOW_API_BASE_URL=${{ vars.ASSETFLOW_API_BASE_URL }}
       - name: Verify signed artifacts and calculate checksums
         run: |
           set -euo pipefail
@@ -149,7 +149,7 @@ jobs:
       - name: Resolve packages
         run: flutter pub get
       - name: Build signed IPA
-        run: flutter build ipa --release --export-options-plist "$RUNNER_TEMP/ExportOptions.plist"
+        run: flutter build ipa --release --dart-define=ASSETFLOW_API_BASE_URL=${{ vars.ASSETFLOW_API_BASE_URL }} --export-options-plist "$RUNNER_TEMP/ExportOptions.plist"
       - name: Verify IPA and checksum
         run: |
           set -euo pipefail
