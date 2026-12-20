@@ -398,6 +398,12 @@ public static class CustodyEndpoints
                 ("$targetDevice", effectiveDevice.Id),
                 ("$now", now.ToString("O")), ("$id", accessory.Id));
 
+            var updatedAccessory = await ReadAccessoryAsync(connection, transaction, accessory.Id, ct);
+            if (updatedAccessory is null ||
+                !string.Equals(updatedAccessory.DeviceId, effectiveDevice.Id, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(updatedAccessory.EmployeeId, effectiveDevice.AssignedEmployeeId, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("The attached accessory ownership could not be synchronized with its device.");
+
             await ExecuteAsync(connection, transaction, """
                 INSERT INTO accessory_movements
                 (id,movement_number,accessory_id,movement_type,from_device_id,to_device_id,from_employee,to_employee,
