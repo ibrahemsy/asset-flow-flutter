@@ -315,7 +315,10 @@ class AssetFlowSyncService {
           localFilesById[item.id] = item;
         }
       } catch (error) {
-        failures.add('local attachments ${first['entity_type']}/${first['entity_id']}: $error');
+        warnings.add(
+          'تعذر فحص مرفقات ${first['entity_type']}/${first['entity_id']} محلياً؛ '
+          'ستُحاول المزامنة إصلاحها من الخادم عند تطابق البصمة: $error',
+        );
       }
     }
 
@@ -333,6 +336,28 @@ class AssetFlowSyncService {
           warnings.add(
             'تعارض في المرفق ${local['original_name'] ?? id}: المعرف نفسه مرتبط ببيانات أو بصمة مختلفة؛ لم يتم استبدال أي نسخة.',
           );
+          continue;
+        }
+        if (!localFilesById.containsKey(id)) {
+          try {
+            final bytes = await api.downloadAttachmentBytes(id);
+            await localService.importBytes(
+              id: id,
+              entityType: local['entity_type'].toString(),
+              entityId: local['entity_id'].toString(),
+              originalName: remote['original_name']?.toString() ??
+                  local['original_name']?.toString() ?? 'attachment',
+              mimeType: remote['mime_type']?.toString() ?? 'application/octet-stream',
+              bytes: bytes,
+              expectedSha256: remote['sha256']?.toString() ?? '',
+              actorId: actorId,
+              actorUsername: actorUsername,
+            );
+            pulled++;
+            warnings.add('تمت استعادة المرفق المحلي ${local['original_name'] ?? id} من النسخة المركزية بعد التحقق من بصمته.');
+          } catch (error) {
+            failures.add('تعذرت استعادة المرفق ${local['original_name'] ?? id}: $error');
+          }
         }
         continue;
       }
