@@ -201,6 +201,22 @@ class LocalAttachmentService {
     return rows.map(_fromRow).toList(growable: false);
   }
 
+  Future<LocalAttachment?> byId({
+    required String id,
+    required String actorId,
+    required String actorUsername,
+  }) async {
+    await _requireActiveUser(actorId, actorUsername);
+    final db = await _database.database;
+    final rows = await db.query(
+      'attachments',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : _fromRow(rows.single);
+  }
+
   /// Browser blobs are already stored in the local database, so there is no
   /// legacy filesystem migration to perform.
   Future<void> migrateLegacyAttachments() async {}
