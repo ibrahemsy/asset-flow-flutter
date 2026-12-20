@@ -756,28 +756,49 @@ class LocalNetworkInfrastructureService {
     return db.transaction((txn) async {
       await _requireReader(txn, actorId: actorId, username: username);
       return txn.rawQuery('''
+        WITH all_cables AS (
+          SELECT id, cable_type, usage_type, length_kind, status, length_m,
+            endpoint_a_type AS from_type, endpoint_a_id AS from_id,
+            endpoint_b_type AS to_type, endpoint_b_id AS to_id
+          FROM network_cables
+          UNION ALL
+          SELECT id, cable_type, 'lan' AS usage_type, length_kind, status, length_m,
+            from_type, from_id, to_type, to_id
+          FROM network_cable_route_segments
+        )
         SELECT
-          COALESCE(ra.id, rb.id) AS room_id,
-          COALESCE(ba.building_code, bb.building_code) AS building_code,
-          COALESCE(ba.name, bb.name) AS building_name,
-          COALESCE(fa.floor_number, fb.floor_number) AS floor_number,
-          COALESCE(ra.room_number, rb.room_number) AS room_number,
+          COALESCE(rf.id, rt.id, rpf.id, rpt.id) AS room_id,
+          COALESCE(bf.building_code, bt.building_code, bpf.building_code, bpt.building_code) AS building_code,
+          COALESCE(bf.name, bt.name, bpf.name, bpt.name) AS building_name,
+          COALESCE(ff.floor_number, ft.floor_number, fpf.floor_number, fpt.floor_number) AS floor_number,
+          COALESCE(rf.room_number, rt.room_number, rpf.room_number, rpt.room_number) AS room_number,
           c.cable_type, c.usage_type, c.length_kind, c.status,
           COUNT(c.id) AS cable_count, SUM(c.length_m) AS total_meters
-        FROM network_cables c
-        LEFT JOIN network_outlet_jacks ja
-          ON c.endpoint_a_type IN ('outlet_jack','outlet_back') AND ja.id=c.endpoint_a_id
-        LEFT JOIN network_outlets oa ON oa.id=ja.outlet_id
-        LEFT JOIN network_rooms ra ON ra.id=oa.room_id
-        LEFT JOIN network_floors fa ON fa.id=ra.floor_id
-        LEFT JOIN network_buildings ba ON ba.id=fa.building_id
-        LEFT JOIN network_outlet_jacks jb
-          ON c.endpoint_b_type IN ('outlet_jack','outlet_back') AND jb.id=c.endpoint_b_id
-        LEFT JOIN network_outlets ob ON ob.id=jb.outlet_id
-        LEFT JOIN network_rooms rb ON rb.id=ob.room_id
-        LEFT JOIN network_floors fb ON fb.id=rb.floor_id
-        LEFT JOIN network_buildings bb ON bb.id=fb.building_id
-        GROUP BY COALESCE(ra.id, rb.id), c.cable_type, c.usage_type, c.length_kind, c.status
+        FROM all_cables c
+        LEFT JOIN network_outlet_jacks jf ON c.from_type IN ('outlet_jack','outlet_back') AND jf.id=c.from_id
+        LEFT JOIN network_outlets ofr ON ofr.id=jf.outlet_id
+        LEFT JOIN network_rooms rf ON rf.id=ofr.room_id
+        LEFT JOIN network_floors ff ON ff.id=rf.floor_id
+        LEFT JOIN network_buildings bf ON bf.id=ff.building_id
+        LEFT JOIN network_outlet_jacks jt ON c.to_type IN ('outlet_jack','outlet_back') AND jt.id=c.to_id
+        LEFT JOIN network_outlets otr ON otr.id=jt.outlet_id
+        LEFT JOIN network_rooms rt ON rt.id=otr.room_id
+        LEFT JOIN network_floors ft ON ft.id=rt.floor_id
+        LEFT JOIN network_buildings bt ON bt.id=ft.building_id
+        LEFT JOIN network_patch_panel_ports ppf ON c.from_type='patch_panel_port' AND ppf.id=c.from_id
+        LEFT JOIN network_patch_panels ppfp ON ppfp.id=ppf.panel_id
+        LEFT JOIN network_racks rckf ON rckf.id=ppfp.rack_id
+        LEFT JOIN network_rooms rpf ON rpf.id=rckf.room_id
+        LEFT JOIN network_floors fpf ON fpf.id=rpf.floor_id
+        LEFT JOIN network_buildings bpf ON bpf.id=fpf.building_id
+        LEFT JOIN network_patch_panel_ports ppt ON c.to_type='patch_panel_port' AND ppt.id=c.to_id
+        LEFT JOIN network_patch_panels pptp ON pptp.id=ppt.panel_id
+        LEFT JOIN network_racks rckt ON rckt.id=pptp.rack_id
+        LEFT JOIN network_rooms rpt ON rpt.id=rckt.room_id
+        LEFT JOIN network_floors fpt ON fpt.id=rpt.floor_id
+        LEFT JOIN network_buildings bpt ON bpt.id=fpt.building_id
+        GROUP BY COALESCE(rf.id, rt.id, rpf.id, rpt.id),
+          c.cable_type, c.usage_type, c.length_kind, c.status
         ORDER BY building_code, floor_number, room_number, c.cable_type, c.length_kind
       ''');
     });
