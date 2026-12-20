@@ -258,7 +258,7 @@ jobs:
                   "SELECT id,status,device_id,assigned_employee,assigned_employee_id FROM asset_accessories WHERE id=?",
                   (accessory_new["id"],)
               ).fetchone())
-              print("Accessory replacement DB state:", replacement_state)
+              print("Accessory replacement DB state:", replacement_state, flush=True)
           status, detached = call("POST", "/api/v1/accessories/" + accessory_new["id"] + "/actions", {
               "action": "detach", "reason": "CI detach"
           }, token)
