@@ -39,8 +39,11 @@ class LocalAttachmentService {
   static const _maximumAttachmentBytes = 25 * 1024 * 1024;
   static const _blobPrefix = 'webblob:';
   static final RegExp _uuidPattern = RegExp(
-    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
+  );
+
   Future<List<LocalAttachment>> addFiles({
+
     required String entityType,
     required String entityId,
     required String actorId,
