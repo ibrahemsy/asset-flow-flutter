@@ -985,10 +985,10 @@ class _NetworkCableEditorState extends State<NetworkCableEditor> {
   };
 
   String _label(String type, Map<String, dynamic> row) => switch (type) {
-    'device' => '\${row['asset_number'] ?? ''} — \${row['name'] ?? row['id']}',
-    'outlet_jack' || 'outlet_back' => '\${row['outlet_id'] ?? ''} — Jack \${row['jack_number'] ?? row['id']}',
-    'switch_port' => 'Switch \${row['switch_id'] ?? ''} — Port \${row['port_number'] ?? row['id']}',
-    'patch_panel_port' => 'Panel \${row['panel_id'] ?? ''} — Port \${row['port_number'] ?? row['id']}',
+    'device' => '${row['asset_number'] ?? ''} — ${row['name'] ?? row['id']}',
+    'outlet_jack' || 'outlet_back' => '${row['outlet_id'] ?? ''} — Jack ${row['jack_number'] ?? row['id']}',
+    'switch_port' => 'Switch ${row['switch_id'] ?? ''} — Port ${row['port_number'] ?? row['id']}',
+    'patch_panel_port' => 'Panel ${row['panel_id'] ?? ''} — Port ${row['port_number'] ?? row['id']}',
     _ => row['id'].toString(),
   };
 
@@ -1004,7 +1004,7 @@ class _NetworkCableEditorState extends State<NetworkCableEditor> {
     if (!_key.currentState!.validate()) return;
     final length = num.tryParse(_length.text.trim().replaceAll(',', '.'));
     if (length == null || length <= 0 || _endpointAId == null || _endpointBId == null) return;
-    if (_useStock && _lengthKind != 'actual') return;
+    if (_useStock && _lengthKind != 'actual') {\n      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('يجب إدخال الطول الفعلي قبل صرف الكابل من المستودع.')));\n      return;\n    }
     Navigator.of(context).pop(<String, Object?>{
       'cableNumber': _number.text.trim().isEmpty ? null : _number.text.trim(),
       'connectionType': _connectionType,
@@ -1163,7 +1163,7 @@ class _NetworkCableEditorState extends State<NetworkCableEditor> {
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'صنف الكابل (وحدته بالمتر)'),
                   items: widget.stockItems.map((x) => DropdownMenuItem(
-                    value: x['id'].toString(), child: Text('\${x['name'] ?? ''} — \${x['unit'] ?? ''}', overflow: TextOverflow.ellipsis),
+                    value: x['id'].toString(), child: Text('${x['name'] ?? ''} — ${x['unit'] ?? ''}', overflow: TextOverflow.ellipsis),
                   )).toList(),
                   onChanged: (v) => setState(() => _stockItemId = v),
                   validator: (v) => _useStock && v == null ? 'اختر صنف الكابل' : null,
