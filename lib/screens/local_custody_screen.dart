@@ -1,5 +1,6 @@
 import 'dart:io';
 import '../services/asset_flow_api_client.dart';
+import '../services/asset_flow_sync_service.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../services/local_custody_service.dart';
@@ -30,6 +31,17 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
   }
   void _message(String value){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));}
   String _type(String? type)=>switch(type){'handover'=>'تسليم عهدة','return'=>'إرجاع عهدة','transfer'=>'نقل عهدة','replacement'=>'استبدال جهاز',_=>'عملية عهدة'};
+
+  Future<void> _refreshAfterCentralOperation() async {
+    final api = widget.centralApi;
+    if (api != null) {
+      final summary = await AssetFlowSyncService().synchronize(api);
+      if (summary.hasFailures) {
+        _message('تم حفظ المعاملة مركزياً، مع تعذر مزامنة بعض الجداول: ${summary.failures.take(3).join(' | ')}');
+      }
+    }
+    await _reload();
+  }
 
   Future<void> _newOperation(String type) async {
     if (!_canOperate) { _message('هذه العملية تتطلب صلاحية مدير أو فني.'); return; }
@@ -89,11 +101,49 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
     )));
     if(ok==true){
       try{
+        final central = widget.centralApi;
         String number;
-        if(type=='handover')number=await _service.handover(employee:employeeById[toEmployeeId]!['full_name'].toString(),employeeId:toEmployeeId!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,accessories:accessories.text.trim(),accessoriesByDevice:{for(final id in selected)if((accessoryByDevice[id]?.text.trim()??'').isNotEmpty)id:accessoryByDevice[id]!.text.trim()},notes:notes.text.trim());
-        else if(type=='return')number=await _service.returnDevices(employee:employeeById[fromEmployeeId]!['full_name'].toString(),employeeId:fromEmployeeId!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,condition:condition,accessories:accessories.text.trim(),accessoriesByDevice:{for(final id in selected)if((accessoryByDevice[id]?.text.trim()??'').isNotEmpty)id:accessoryByDevice[id]!.text.trim()},notes:notes.text.trim());
-        else number=await _service.transfer(fromEmployee:employeeById[fromEmployeeId]!['full_name'].toString(),toEmployee:employeeById[toEmployeeId]!['full_name'].toString(),fromEmployeeId:fromEmployeeId!,toEmployeeId:toEmployeeId!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,accessories:accessories.text.trim(),accessoriesByDevice:{for(final id in selected)if((accessoryByDevice[id]?.text.trim()??'').isNotEmpty)id:accessoryByDevice[id]!.text.trim()},notes:notes.text.trim());
-        _message('تم تنفيذ العملية وإنشاء المحضر '+number);await _reload();
+        final effectiveNotes = [
+          notes.text.trim(),
+          if (accessories.text.trim().isNotEmpty) 'ملحقات مكتوبة: ${accessories.text.trim()}',
+          for (final id in selected)
+            if ((accessoryByDevice[id]?.text.trim() ?? '').isNotEmpty)
+              'ملحقات الجهاز $id: ${accessoryByDevice[id]!.text.trim()}',
+        ].where((value) => value.isNotEmpty).join('\n');
+        if (central != null) {
+          Map<String, dynamic> result;
+          if (type == 'handover') {
+            result = await central.handoverAssets(
+              employeeToId: toEmployeeId!,
+              deviceIds: selected.toList(),
+              conditionOnIssue: condition == 'سليم' ? 'good' : condition,
+              notes: effectiveNotes,
+            );
+          } else if (type == 'return') {
+            result = await central.returnAssets(
+              employeeFromId: fromEmployeeId!,
+              deviceIds: selected.toList(),
+              conditionOnReturn: condition == 'سليم' ? 'good' : condition,
+              notes: effectiveNotes,
+            );
+          } else {
+            result = await central.transferAssets(
+              employeeFromId: fromEmployeeId!,
+              employeeToId: toEmployeeId!,
+              deviceIds: selected.toList(),
+              conditionOnIssue: condition == 'سليم' ? 'good' : condition,
+              notes: effectiveNotes,
+            );
+          }
+          number = result['documentNumber']?.toString() ?? result['id'].toString();
+          await _refreshAfterCentralOperation();
+        } else {
+          if(type=='handover')number=await _service.handover(employee:employeeById[toEmployeeId]!['full_name'].toString(),employeeId:toEmployeeId!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,accessories:accessories.text.trim(),accessoriesByDevice:{for(final id in selected)if((accessoryByDevice[id]?.text.trim()??'').isNotEmpty)id:accessoryByDevice[id]!.text.trim()},notes:notes.text.trim());
+          else if(type=='return')number=await _service.returnDevices(employee:employeeById[fromEmployeeId]!['full_name'].toString(),employeeId:fromEmployeeId!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,condition:condition,accessories:accessories.text.trim(),accessoriesByDevice:{for(final id in selected)if((accessoryByDevice[id]?.text.trim()??'').isNotEmpty)id:accessoryByDevice[id]!.text.trim()},notes:notes.text.trim());
+          else number=await _service.transfer(fromEmployee:employeeById[fromEmployeeId]!['full_name'].toString(),toEmployee:employeeById[toEmployeeId]!['full_name'].toString(),fromEmployeeId:fromEmployeeId!,toEmployeeId:toEmployeeId!,deviceIds:selected.toList(),actorId:widget.user.id,actorUsername:widget.user.username,accessories:accessories.text.trim(),accessoriesByDevice:{for(final id in selected)if((accessoryByDevice[id]?.text.trim()??'').isNotEmpty)id:accessoryByDevice[id]!.text.trim()},notes:notes.text.trim());
+          await _reload();
+        }
+        _message('تم تنفيذ العملية وإنشاء المحضر '+number);
       }catch(e){_message('لم تتم العملية: '+e.toString());}
     }
     for(final controller in accessoryByDevice.values){controller.dispose();}
@@ -125,8 +175,28 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
     if(ok==true){
       try{
         final old=oldDevices.firstWhere((d)=>d['id']==oldId);
-        final number=await _service.replaceDevice(employee:old['assigned_employee'].toString(),employeeId:old['assigned_employee_id']?.toString(),oldDeviceId:oldId!,newDeviceId:newId!,actorId:widget.user.id,actorUsername:widget.user.username,condition:condition,oldAccessories:oldAccessories.text.trim(),newAccessories:newAccessories.text.trim(),notes:notes.text.trim());
-        _message('تم الاستبدال وإنشاء المحضر '+number);await _reload();
+        final central = widget.centralApi;
+        String number;
+        if (central != null) {
+          final result = await central.replaceAsset(
+            employeeToId: old['assigned_employee_id'].toString(),
+            oldDeviceId: oldId!,
+            newDeviceId: newId!,
+            conditionOnIssue: 'good',
+            conditionOnReturn: condition == 'سليم' ? 'good' : condition,
+            notes: [
+              notes.text.trim(),
+              if (oldAccessories.text.trim().isNotEmpty) 'ملحقات الجهاز القديم: ${oldAccessories.text.trim()}',
+              if (newAccessories.text.trim().isNotEmpty) 'ملحقات الجهاز البديل: ${newAccessories.text.trim()}',
+            ].where((v) => v.isNotEmpty).join('\n'),
+          );
+          number = result['documentNumber']?.toString() ?? result['id'].toString();
+          await _refreshAfterCentralOperation();
+        } else {
+          number=await _service.replaceDevice(employee:old['assigned_employee'].toString(),employeeId:old['assigned_employee_id']?.toString(),oldDeviceId:oldId!,newDeviceId:newId!,actorId:widget.user.id,actorUsername:widget.user.username,condition:condition,oldAccessories:oldAccessories.text.trim(),newAccessories:newAccessories.text.trim(),notes:notes.text.trim());
+          await _reload();
+        }
+        _message('تم الاستبدال وإنشاء المحضر '+number);
       }catch(e){_message('تعذر الاستبدال: '+e.toString());}
     }
     oldAccessories.dispose();newAccessories.dispose();notes.dispose();
@@ -207,13 +277,31 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
     )));
     if(ok==true){
       try{
-        if(operation=='attach'){
-          await _accessoryService.attachToDevice(accessoryId:accessoryId!,deviceId:deviceId!,actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text.trim());
-        }else if(operation=='detach'){
-          await _accessoryService.detachFromDevice(accessoryId:oldId!,actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text.trim());
-        }else{
-          final old=attached.firstWhere((a)=>a['id']==oldId);
-          await _accessoryService.replaceOnDevice(oldAccessoryId:oldId!,newAccessoryId:newId!,deviceId:old['device_id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text.trim());
+        final central = widget.centralApi;
+        if (central != null) {
+          if (operation == 'attach') {
+            await central.accessoryAction(accessoryId!, action: 'attach', deviceId: deviceId, reason: reason.text.trim());
+          } else if (operation == 'detach') {
+            await central.accessoryAction(oldId!, action: 'detach', reason: reason.text.trim());
+          } else {
+            await central.accessoryAction(
+              oldId!,
+              action: 'replace',
+              replacementAccessoryId: newId,
+              reason: reason.text.trim(),
+            );
+          }
+          await _refreshAfterCentralOperation();
+        } else {
+          if(operation=='attach'){
+            await _accessoryService.attachToDevice(accessoryId:accessoryId!,deviceId:deviceId!,actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text.trim());
+          }else if(operation=='detach'){
+            await _accessoryService.detachFromDevice(accessoryId:oldId!,actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text.trim());
+          }else{
+            final old=attached.firstWhere((a)=>a['id']==oldId);
+            await _accessoryService.replaceOnDevice(oldAccessoryId:oldId!,newAccessoryId:newId!,deviceId:old['device_id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text.trim());
+          }
+          await _reload();
         }
         _message('تم تحديث ارتباط الملحق وحفظ سجل الحركة.');
       }catch(e){_message('لم تتم العملية: '+e.toString());}
