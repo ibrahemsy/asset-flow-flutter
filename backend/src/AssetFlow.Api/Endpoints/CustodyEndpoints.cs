@@ -188,7 +188,11 @@ public static class CustodyEndpoints
                 {
                     await MoveAccessoriesAsync(connection, transaction, oldDeviceId,
                         operation is "handover" or "transfer" or "replacement" ? toEmployee : null,
-                        employeeFrom, documentId, actorId, actorName, now, ct);
+                        employeeFrom, documentId, actorId, actorName, now, ct,
+                        operation == "replacement" ? devices[1].Id : null,
+                        operation == "transfer" ? "custody_transfer" :
+                        operation == "replacement" ? "custody_replacement" :
+                        operation == "return" ? "custody_return" : "custody_handover");
                 }
 
                 await InsertAuditAsync(connection, transaction, actorId, actorName,
@@ -243,7 +247,10 @@ public static class CustodyEndpoints
         status?.Equals("retired", StringComparison.OrdinalIgnoreCase) == true ||
         status?.Equals("damaged", StringComparison.OrdinalIgnoreCase) == true ||
         status?.Contains("خارج الخدمة", StringComparison.OrdinalIgnoreCase) == true ||
-        status?.Contains("تالف", StringComparison.OrdinalIgnoreCase) == true;
+        status?.Contains("تالف", StringComparison.OrdinalIgnoreCase) == true ||
+        status?.Contains("صيانة", StringComparison.OrdinalIgnoreCase) == true ||
+        status?.Equals("maintenance", StringComparison.OrdinalIgnoreCase) == true ||
+        status?.Equals("faulty", StringComparison.OrdinalIgnoreCase) == true;
 
     private static string BuildDocumentNumber(string operation, DateTimeOffset now)
     {
@@ -337,7 +344,8 @@ public static class CustodyEndpoints
     private static async Task MoveAccessoriesAsync(
         DbConnection connection, DbTransaction transaction, string deviceId,
         EmployeeRecord? newEmployee, EmployeeRecord? oldEmployee, string documentId,
-        string? actorId, string actorName, DateTimeOffset now, CancellationToken ct)
+        string? actorId, string actorName, DateTimeOffset now, CancellationToken ct,
+        string? replacementDeviceId, string movementType)
     {
         await using var select = connection.CreateCommand();
         select.Transaction = transaction;
@@ -356,22 +364,22 @@ public static class CustodyEndpoints
         foreach (var accessory in accessories)
         {
             await ExecuteAsync(connection, transaction, """
-                UPDATE asset_accessories SET assigned_employee=$name, assigned_employee_id=$employeeId, updated_at=$now
-                WHERE id=$id;
+                UPDATE asset_accessories SET assigned_employee=$name, assigned_employee_id=$employeeId,
+                  device_id=COALESCE($replacementDeviceId,device_id), updated_at=$now WHERE id=$id;
                 """, ct,
                 ("$name", newEmployee?.FullName), ("$employeeId", newEmployee?.Id),
-                ("$now", now.ToString("O")), ("$id", accessory.Id));
+                ("$replacementDeviceId", replacementDeviceId), ("$now", now.ToString("O")), ("$id", accessory.Id));
 
             await ExecuteAsync(connection, transaction, """
                 INSERT INTO accessory_movements
-                (id,movement_number,accessory_id,movement_type,from_employee,to_employee,from_employee_id,
-                 to_employee_id,reason,actor_id,actor_username,custody_document_id,data_json,created_at)
-                VALUES($id,$number,$accessory,$type,$fromName,$toName,$fromId,$toId,$reason,$actor,$actorName,$document,$data,$created);
+                (id,movement_number,accessory_id,movement_type,from_device_id,to_device_id,from_employee,to_employee,
+                 from_employee_id,to_employee_id,reason,actor_id,actor_username,custody_document_id,data_json,created_at)
+                VALUES($id,$number,$accessory,$type,$fromDevice,$toDevice,$fromName,$toName,$fromId,$toId,$reason,$actor,$actorName,$document,$data,$created);
                 """, ct,
                 ("$id", Guid.NewGuid().ToString("D")),
                 ("$number", "ACC-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()),
                 ("$accessory", accessory.Id),
-                ("$type", newEmployee is null ? "custody_return" : "custody_handover"),
+                ("$type", movementType), ("$fromDevice", deviceId), ("$toDevice", replacementDeviceId ?? deviceId),
                 ("$fromName", oldEmployee?.FullName ?? accessory.EmployeeName),
                 ("$toName", newEmployee?.FullName),
                 ("$fromId", oldEmployee?.Id ?? accessory.EmployeeId),
