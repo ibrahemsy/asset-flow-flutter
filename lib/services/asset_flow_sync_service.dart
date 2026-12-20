@@ -381,6 +381,12 @@ class AssetFlowSyncService {
             whereArgs: [operationId],
           );
         });
+        await _pullCustodyOperationEvents(
+          api,
+          db,
+          documentId: serverDocumentId,
+          documentNumber: serverDocumentNumber,
+        );
         pushedCounter(1);
         warnings.add(
           'تمت مزامنة محضر العهدة $localDocumentNumber إلى المحضر المركزي $serverDocumentNumber.',
@@ -395,6 +401,47 @@ class AssetFlowSyncService {
         );
         failures.add('تعذرت مزامنة محضر العهدة $localDocumentNumber: $error');
       }
+    }
+  }
+
+  Future<void> _pullCustodyOperationEvents(
+    AssetFlowApiClient api,
+    Database db, {
+    required String documentId,
+    required String documentNumber,
+  }) async {
+    final movementRows = (await _fetchAll(api, 'movements'))
+        .where((row) => row['reference_number']?.toString() == documentNumber)
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList(growable: false);
+    final movementColumns = await _tableColumns(db, 'movements');
+    if (movementRows.isNotEmpty) {
+      await db.transaction((txn) async {
+        for (final remote in movementRows) {
+          await _upsert(
+            txn,
+            'movements',
+            _pullPayload('movements', remote, movementColumns),
+          );
+        }
+      });
+    }
+
+    final accessoryRows = (await _fetchAll(api, 'accessory-movements'))
+        .where((row) => row['custody_document_id']?.toString() == documentId)
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList(growable: false);
+    final accessoryColumns = await _tableColumns(db, 'accessory_movements');
+    if (accessoryRows.isNotEmpty) {
+      await db.transaction((txn) async {
+        for (final remote in accessoryRows) {
+          await _upsert(
+            txn,
+            'accessory_movements',
+            _pullPayload('accessory_movements', remote, accessoryColumns),
+          );
+        }
+      });
     }
   }
 
