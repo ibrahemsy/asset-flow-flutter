@@ -159,3 +159,59 @@ jobs:
           name: asset-flow-ios-unsigned
           path: asset-flow-ios-unsigned.zip
           if-no-files-found: error
+
+  android-encrypted-sqlite-runtime:
+    name: Android emulator encrypted SQLite runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Resolve packages
+        run: flutter pub get
+      - name: Run encrypted SQLite integration test on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: flutter test integration_test/native_sqlite_encryption_test.dart -d emulator-5554 --reporter expanded
+
+  ios-encrypted-sqlite-runtime:
+    name: iOS simulator encrypted SQLite runtime
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Generate iOS simulator project files
+        run: flutter create --platforms=ios --org com.ibrahemsy --project-name asset_flow_flutter --no-pub .
+      - name: Resolve packages
+        run: flutter pub get
+      - name: Boot an available iPhone simulator
+        shell: bash
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available | sed -nE 's/.*iPhone 16[^()]*\\(([A-F0-9-]+)\\).*/\\1/p' | head -n 1)"
+          if [ -z "$DEVICE_ID" ]; then
+            DEVICE_ID="$(xcrun simctl list devices available | sed -nE 's/.*iPhone[^()]*\\(([A-F0-9-]+)\\).*/\\1/p' | head -n 1)"
+          fi
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone simulator was found."
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "DEVICE_ID=$DEVICE_ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$DEVICE_ID" || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+      - name: Run encrypted SQLite integration test on iOS simulator
+        run: flutter test integration_test/native_sqlite_encryption_test.dart -d "$DEVICE_ID" --reporter expanded
