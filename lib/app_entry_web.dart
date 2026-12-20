@@ -1062,7 +1062,12 @@ class _NetworkCableEditorState extends State<NetworkCableEditor> {
     if (!_key.currentState!.validate()) return;
     final length = num.tryParse(_length.text.trim().replaceAll(',', '.'));
     if (length == null || length <= 0 || _endpointAId == null || _endpointBId == null) return;
-    if (_useStock && _lengthKind != 'actual') {\n      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('يجب إدخال الطول الفعلي قبل صرف الكابل من المستودع.')));\n      return;\n    }
+    if (_useStock && _lengthKind != 'actual') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('يجب إدخال الطول الفعلي قبل صرف الكابل من المستودع.')),
+      );
+      return;
+    }
     Navigator.of(context).pop(<String, Object?>{
       'cableNumber': _number.text.trim().isEmpty ? null : _number.text.trim(),
       'connectionType': _connectionType,
