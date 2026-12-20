@@ -349,6 +349,12 @@ jobs:
               }
           }, token)
           assert status == 201 and len(handover["items"]) == 2
+          with sqlite3.connect(path) as db:
+              state = db.execute(
+                  "SELECT status,device_id,assigned_employee_id FROM asset_accessories WHERE id=?",
+                  (custody_accessory_c["id"],)
+              ).fetchone()
+              assert state == ("attached", device_c["id"], employee["id"]), state
           status, handover_document = call("GET", "/api/v1/custody/" + handover["id"], token=token)
           assert status == 200 and len(handover_document["items"]) == 2
           handover_items = {row["device_id"]: row for row in handover_document["items"]}
