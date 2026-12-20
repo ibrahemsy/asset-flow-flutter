@@ -32,6 +32,7 @@ jobs:
         shell: bash
         run: |
           export ASSETFLOW_DB_PATH="$RUNNER_TEMP/asset-flow-smoke.db"
+          export ASSETFLOW_ATTACHMENTS_DIR="$RUNNER_TEMP/asset-flow-smoke-attachments"
           export ASPNETCORE_URLS="http://127.0.0.1:5080"
           export ASPNETCORE_ENVIRONMENT="Development"
           dotnet run --project backend/src/AssetFlow.Api/AssetFlow.Api.csproj --configuration Release --no-build > "$RUNNER_TEMP/asset-flow-api.log" 2>&1 &
@@ -48,10 +49,13 @@ jobs:
             sleep 1
           done
           python3 - "$ASSETFLOW_DB_PATH" <<'PY'
+          import hashlib
           import json
+          import os
           import sqlite3
           import sys
           import urllib.error
+          import urllib.parse
           import urllib.request
 
           base = "http://127.0.0.1:5080"
@@ -123,6 +127,47 @@ jobs:
           # Cable types/endpoints are validated; duplicate use of an installed endpoint is rejected.
           _, device_a = call("POST", "/api/v1/data/devices", {"name": "CI Workstation A"}, token)
           _, device_b = call("POST", "/api/v1/data/devices", {"name": "CI Workstation B"}, token)
+
+          # Attachments are encrypted at rest and SHA-256 is checked on download.
+          attachment_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+          attachment_bytes = b"Asset Flow authenticated attachment integrity test."
+          attachment_sha = hashlib.sha256(attachment_bytes).hexdigest()
+          attachment_request = urllib.request.Request(
+              base + "/api/v1/attachments/device/" + device_a["id"],
+              data=attachment_bytes,
+              headers={
+                  "Authorization": "Bearer " + token,
+                  "Content-Type": "text/plain",
+                  "X-File-Name": urllib.parse.quote("CI attachment.txt"),
+                  "X-AssetFlow-Attachment-Id": attachment_id,
+              },
+              method="POST",
+          )
+          with urllib.request.urlopen(attachment_request, timeout=8) as response:
+              attachment_created = json.loads(response.read())
+              assert response.status == 201
+          assert attachment_created["id"] == attachment_id
+          assert attachment_created["sha256"] == attachment_sha
+          status, attachment_rows = call(
+              "GET",
+              "/api/v1/attachments/?" + urllib.parse.urlencode({"entityType": "device", "entityId": device_a["id"]}),
+              token=token,
+          )
+          assert status == 200 and len(attachment_rows) == 1
+          with sqlite3.connect(path) as db:
+              relative = db.execute("SELECT relative_path FROM attachments WHERE id=?", (attachment_id,)).fetchone()[0]
+              encrypted_path = os.path.join(os.environ["ASSETFLOW_ATTACHMENTS_DIR"], relative)
+              encrypted_bytes = open(encrypted_path, "rb").read()
+              assert encrypted_bytes.startswith(b"AFATT01") and encrypted_bytes != attachment_bytes
+          download_request = urllib.request.Request(
+              base + "/api/v1/attachments/" + attachment_id + "/content",
+              headers={"Authorization": "Bearer " + token},
+          )
+          with urllib.request.urlopen(download_request, timeout=8) as response:
+              assert response.read() == attachment_bytes
+          status, deleted_attachment = call("DELETE", "/api/v1/attachments/" + attachment_id, token=token)
+          assert status == 200 and deleted_attachment["deleted"] is True
+          assert not os.path.exists(encrypted_path)
           cable_request = {
               "connectionType": "device_to_device",
               "endpointAType": "device", "endpointAId": device_a["id"],
@@ -356,7 +401,7 @@ jobs:
           assert abs(meter_quantities[warehouse_a["id"]] - 13) < 0.001
           assert abs(meter_quantities[warehouse_b["id"]] - 6) < 0.001
 
-          print("Verified authentication, SQLite schema, employee CRUD, direct cables, route segments and recovery, custody, inventory, accessories and components.")
+          print("Verified authentication, SQLite schema, employee CRUD, encrypted attachments, direct cables, route segments and recovery, custody, inventory, accessories and components.")
           PY
       - name: Print API logs on failure
         if: failure()
