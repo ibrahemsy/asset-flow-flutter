@@ -40,7 +40,7 @@ public static class DeviceComponentEndpoints
                 var device = await ReadDeviceAsync(connection, tx, request.DeviceId, ct);
                 if (device is null)
                     return await Rollback(tx, Results.NotFound(new { message = "Target device not found." }));
-                var id = Guid.NewGuid().ToString("D");
+                var id = string.IsNullOrWhiteSpace(request.Id) ? Guid.NewGuid().ToString("D") : request.Id.Trim();
                 var number = string.IsNullOrWhiteSpace(request.ComponentNumber)
                     ? "CMP-" + Guid.NewGuid().ToString("N")[..10].ToUpperInvariant()
                     : request.ComponentNumber.Trim();
@@ -372,7 +372,8 @@ public sealed record RegisterComponentRequest(
     string DeviceId, string ComponentType, string Name,
     string? ComponentNumber, string? Manufacturer, string? Model,
     string? SerialNumber, string? PartNumber, string? Condition,
-    string? InitialStatus, Dictionary<string, object?>? Specifications, string? Reason);
+    string? InitialStatus, Dictionary<string, object?>? Specifications, string? Reason,
+    string? Id = null);
 
 public sealed record ComponentActionRequest(
     string Action, string? DeviceId, string? ReplacementComponentId,
