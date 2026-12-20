@@ -49,7 +49,7 @@ public static class NetworkCableEndpoints
         {
             if (connection is not SqliteConnection sqlite)
                 return Results.Problem(title: "The configured database provider is not SQLite.", statusCode: 500);
-            await using var tx = sqlite.BeginTransaction(SqliteTransactionMode.Immediate);
+            await using var tx = sqlite.BeginTransaction(deferred: false);
             try
             {
                 var endpointError = await ValidateEndpointsAsync(connection, tx, request.EndpointAType,
@@ -137,7 +137,7 @@ public static class NetworkCableEndpoints
         {
             if (connection is not SqliteConnection sqlite)
                 return Results.Problem(title: "The configured database provider is not SQLite.", statusCode: 500);
-            await using var tx = sqlite.BeginTransaction(SqliteTransactionMode.Immediate);
+            await using var tx = sqlite.BeginTransaction(deferred: false);
             try
             {
                 var old = await ReadCableAsync(connection, tx, id, ct);
@@ -216,7 +216,7 @@ public static class NetworkCableEndpoints
         {
             if (connection is not SqliteConnection sqlite)
                 return Results.Problem(title: "The configured database provider is not SQLite.", statusCode: 500);
-            await using var tx = sqlite.BeginTransaction(SqliteTransactionMode.Immediate);
+            await using var tx = sqlite.BeginTransaction(deferred: false);
             try
             {
                 var old = await ReadCableAsync(connection, tx, id, ct);
@@ -565,6 +565,11 @@ public static class NetworkCableEndpoints
         }
         return rows;
     }
+
+    private static Task<int> ExecuteAsync(
+        DbConnection connection, DbTransaction transaction, string sql, CancellationToken ct,
+        (string Name, object? Value) parameter) =>
+        ExecuteAsync(connection, transaction, sql, ct, new[] { parameter });
 
     private static async Task<int> ExecuteAsync(
         DbConnection connection, DbTransaction tx, string sql, CancellationToken ct,
