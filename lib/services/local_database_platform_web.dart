@@ -7,6 +7,7 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart'
 
 const bool isEncryptionSupported = true;
 const bool isWindowsPlatform = false;
+const bool isWebPlatform = true;
 
 /// Web uses SQLite3MC compiled to WebAssembly. The VFS encrypts the
 /// IndexedDB-backed database; the passphrase itself is kept by the
