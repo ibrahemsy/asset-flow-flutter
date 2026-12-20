@@ -23,14 +23,14 @@ public static class InventoryEndpoints
         if (!CanWrite(context)) return Results.Forbid();
 
         var kind = request.MovementType.Trim().ToLowerInvariant();
-        if (kind is not ("receipt" or "issue" or "transfer" or "adjustment_in" or "adjustment_out"))
-            return Results.BadRequest(new { message = "MovementType must be receipt, issue, transfer, adjustment_in or adjustment_out." });
+        if (kind is not ("receipt" or "return" or "issue" or "transfer" or "adjustment_in" or "adjustment_out"))
+            return Results.BadRequest(new { message = "MovementType must be receipt, return, issue, transfer, adjustment_in or adjustment_out." });
         if (request.Quantity <= 0)
             return Results.BadRequest(new { message = "Quantity must be greater than zero." });
         if (string.IsNullOrWhiteSpace(request.ItemId) || string.IsNullOrWhiteSpace(request.Reason))
             return Results.BadRequest(new { message = "ItemId and Reason are required." });
-        if (kind == "receipt" && string.IsNullOrWhiteSpace(request.DestinationWarehouseId))
-            return Results.BadRequest(new { message = "DestinationWarehouseId is required for receipt." });
+        if ((kind is "receipt" or "return") && string.IsNullOrWhiteSpace(request.DestinationWarehouseId))
+            return Results.BadRequest(new { message = "DestinationWarehouseId is required for receipt or return." });
         if ((kind is "issue" or "adjustment_in" or "adjustment_out") && string.IsNullOrWhiteSpace(request.SourceWarehouseId))
             return Results.BadRequest(new { message = "SourceWarehouseId is required." });
         if (kind == "transfer" &&
@@ -81,7 +81,7 @@ public static class InventoryEndpoints
                 if ((kind is "issue" or "transfer" or "adjustment_in" or "adjustment_out") &&
                     (sourceWarehouse is null || !sourceWarehouse.IsActive))
                     return await Rollback(tx, Results.NotFound(new { message = "Active source warehouse not found." }));
-                if ((kind is "receipt" or "transfer") &&
+                if ((kind is "receipt" or "return" or "transfer") &&
                     (destinationWarehouse is null || !destinationWarehouse.IsActive))
                     return await Rollback(tx, Results.NotFound(new { message = "Active destination warehouse not found." }));
 
@@ -91,17 +91,31 @@ public static class InventoryEndpoints
                 var actorId = context.User.FindFirst("sub")?.Value;
                 var actorName = context.User.Identity?.Name ?? "unknown";
 
-                if (kind == "receipt")
+                if (kind is "receipt" or "return")
                 {
                     await EnsureBalanceAsync(connection, tx, item.Id, destinationWarehouse!.Id, now, ct);
+                    if (kind == "return" && item.TrackSerial)
+                    {
+                        var validation = await ValidateReturnSerialsAsync(connection, tx, item.Id, serials, ct);
+                        if (validation is not null)
+                            return await Rollback(tx, Results.Conflict(new { message = validation }));
+                    }
                     await ExecuteAsync(connection, tx,
                         "UPDATE stock_balances SET quantity=quantity+$quantity,updated_at=$now WHERE item_id=$item AND warehouse_id=$warehouse;",
                         ct, ("$quantity", request.Quantity), ("$now", now.ToString("O")),
                         ("$item", item.Id), ("$warehouse", destinationWarehouse.Id));
                     if (item.TrackSerial)
+                    {
                         foreach (var serial in serials)
-                            await AddSerialAsync(connection, tx, item.Id, destinationWarehouse.Id, serial,
-                                movementNumber, request.Notes, now, ct);
+                        {
+                            if (kind == "return")
+                                await ReturnSerialAsync(connection, tx, item.Id, serial, destinationWarehouse.Id,
+                                    movementNumber, request.Notes, now, ct);
+                            else
+                                await AddSerialAsync(connection, tx, item.Id, destinationWarehouse.Id, serial,
+                                    movementNumber, request.Notes, now, ct);
+                        }
+                    }
                 }
                 else if (kind == "issue")
                 {
@@ -178,6 +192,7 @@ public static class InventoryEndpoints
                     "adjustment_in" => "adjustment_in",
                     "adjustment_out" => "adjustment_out",
                     "transfer" => "transfer_out",
+                    "return" => "receipt",
                     _ => kind
                 };
                 await ExecuteAsync(connection, tx, """
@@ -188,12 +203,28 @@ public static class InventoryEndpoints
                     """, ct,
                     ("$id", Guid.NewGuid().ToString("D")), ("$number", movementNumber),
                     ("$type", dbMovementType), ("$item", item.Id),
-                    ("$source", kind == "receipt" ? null : sourceWarehouse?.Id),
+                    ("$source", kind is "receipt" or "return" ? null : sourceWarehouse?.Id),
                     ("$destination", kind == "issue" || kind.StartsWith("adjustment", StringComparison.Ordinal) ? null : destinationWarehouse?.Id),
                     ("$quantity", request.Quantity), ("$reference", request.ReferenceNumber),
                     ("$reason", request.Reason.Trim()), ("$actor", actorId), ("$username", actorName),
-                    ("$data", JsonSerializer.Serialize(new { request.Notes, serials, request.DeviceId, request.EmployeeId })),
+                    ("$data", JsonSerializer.Serialize(new { operation = kind, request.Notes, serials, request.DeviceId, request.EmployeeId })),
                     ("$created", now.ToString("O")));
+
+                if (kind == "transfer")
+                {
+                    await ExecuteAsync(connection, tx, """
+                        INSERT INTO stock_movements
+                        (id,movement_number,movement_type,item_id,source_warehouse_id,destination_warehouse_id,
+                         quantity,reference_number,reason,actor_id,actor_username,data_json,created_at)
+                        VALUES($id,$number,'transfer_in',$item,$source,$destination,$quantity,$reference,$reason,$actor,$username,$data,$created);
+                        """, ct,
+                        ("$id", Guid.NewGuid().ToString("D")), ("$number", movementNumber),
+                        ("$item", item.Id), ("$source", sourceWarehouse!.Id), ("$destination", destinationWarehouse!.Id),
+                        ("$quantity", request.Quantity), ("$reference", request.ReferenceNumber),
+                        ("$reason", request.Reason.Trim()), ("$actor", actorId), ("$username", actorName),
+                        ("$data", JsonSerializer.Serialize(new { operation = "transfer_in", request.Notes, serials })),
+                        ("$created", now.ToString("O")));
+                }
 
                 await InsertAuditAsync(connection, tx, context, movementNumber, item.Id, kind,
                     new { request.Quantity, request.SourceWarehouseId, request.DestinationWarehouseId, serials },
@@ -334,6 +365,39 @@ public static class InventoryEndpoints
             ("$warehouse", warehouse), ("$movement", movement), ("$notes", notes),
             ("$created", now.ToString("O")), ("$updated", now.ToString("O")));
     }
+
+    private static async Task<string?> ValidateReturnSerialsAsync(
+        DbConnection c, DbTransaction tx, string item, IReadOnlyCollection<string> serials,
+        CancellationToken ct)
+    {
+        foreach (var serial in serials)
+        {
+            await using var cmd = c.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                SELECT 1 FROM stock_item_serials
+                WHERE item_id=$item AND serial_number=$serial COLLATE NOCASE
+                  AND status IN ('issued','installed','maintenance','damaged')
+                  AND warehouse_id IS NULL LIMIT 1;
+                """;
+            Add(cmd, "$item", item);
+            Add(cmd, "$serial", serial);
+            if (await cmd.ExecuteScalarAsync(ct) is null)
+                return $"Serial number {serial} is not in an issued/installed state that can be returned.";
+        }
+        return null;
+    }
+
+    private static Task<int> ReturnSerialAsync(
+        DbConnection c, DbTransaction tx, string item, string serial, string warehouse,
+        string movement, string? notes, DateTimeOffset now, CancellationToken ct) =>
+        ExecuteAsync(c, tx, """
+            UPDATE stock_item_serials SET warehouse_id=$warehouse,status='available',
+              assigned_device_id=NULL,assigned_employee=NULL,assigned_employee_id=NULL,
+              last_movement_number=$movement,notes=COALESCE($notes,notes),updated_at=$now
+            WHERE item_id=$item AND serial_number=$serial COLLATE NOCASE;
+            """, ct, ("$warehouse", warehouse), ("$movement", movement), ("$notes", notes),
+            ("$now", now.ToString("O")), ("$item", item), ("$serial", serial));
 
     private static async Task<string?> ValidateSerialsAsync(
         DbConnection c, DbTransaction tx, string item, string warehouse,
