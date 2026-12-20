@@ -443,6 +443,7 @@ class LocalNetworkInfrastructureService {
       return txn.rawQuery('''
         SELECT o.id AS outlet_id, o.outlet_number, o.label, o.status AS outlet_status,
           r.room_number, r.name AS room_name, f.floor_number, b.building_code,
+          b.id AS building_id, f.id AS floor_id, r.id AS room_id,
           b.name AS building_name, j.id AS jack_id, j.jack_number, j.usage_type,
           j.network_name, j.vlan_id, j.switch_id, j.switch_port_number, s.switch_number, j.status AS jack_status
         FROM network_outlets o
@@ -520,6 +521,41 @@ class LocalNetworkInfrastructureService {
         result.add(item);
       }
       return result;
+    });
+  }
+
+  Future<List<Map<String, Object?>>> cableLengthSummary({
+    required String actorId,
+    required String username,
+  }) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      await _requireReader(txn, actorId: actorId, username: username);
+      return txn.rawQuery('''
+        SELECT
+          COALESCE(ra.id, rb.id) AS room_id,
+          COALESCE(ba.building_code, bb.building_code) AS building_code,
+          COALESCE(ba.name, bb.name) AS building_name,
+          COALESCE(fa.floor_number, fb.floor_number) AS floor_number,
+          COALESCE(ra.room_number, rb.room_number) AS room_number,
+          c.cable_type, c.usage_type, c.length_kind, c.status,
+          COUNT(c.id) AS cable_count, SUM(c.length_m) AS total_meters
+        FROM network_cables c
+        LEFT JOIN network_outlet_jacks ja
+          ON c.endpoint_a_type IN ('outlet_jack','outlet_back') AND ja.id=c.endpoint_a_id
+        LEFT JOIN network_outlets oa ON oa.id=ja.outlet_id
+        LEFT JOIN network_rooms ra ON ra.id=oa.room_id
+        LEFT JOIN network_floors fa ON fa.id=ra.floor_id
+        LEFT JOIN network_buildings ba ON ba.id=fa.building_id
+        LEFT JOIN network_outlet_jacks jb
+          ON c.endpoint_b_type IN ('outlet_jack','outlet_back') AND jb.id=c.endpoint_b_id
+        LEFT JOIN network_outlets ob ON ob.id=jb.outlet_id
+        LEFT JOIN network_rooms rb ON rb.id=ob.room_id
+        LEFT JOIN network_floors fb ON fb.id=rb.floor_id
+        LEFT JOIN network_buildings bb ON bb.id=fb.building_id
+        GROUP BY COALESCE(ra.id, rb.id), c.cable_type, c.usage_type, c.length_kind, c.status
+        ORDER BY building_code, floor_number, room_number, c.cable_type, c.length_kind
+      ''');
     });
   }
 

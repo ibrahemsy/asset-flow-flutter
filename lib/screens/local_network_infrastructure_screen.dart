@@ -26,7 +26,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
 
   List<Map<String, Object?>> _buildings = [], _floors = [], _rooms = [],
       _outlets = [], _devices = [], _switchPorts = [], _cables = [],
-      _stockItems = [], _warehouses = [];
+      _stockItems = [], _warehouses = [], _lengthSummary = [];
   String? _buildingId, _floorId, _roomId, _outletId;
   String _usage = 'lan';
   String _connection = 'computer_to_outlet';
@@ -34,6 +34,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
   String? _endpointAId, _endpointBId;
   String _lengthKind = 'estimated';
   bool _loading = true, _saving = false;
+  List<Map<String, Object?>> _lengthSummary = [];
 
   bool get _canWrite => widget.user.role == 'director' || widget.user.role == 'technician';
 
@@ -96,6 +97,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         _service.cables(actorId: widget.user.id, username: widget.user.username),
         _service.stockItems(actorId: widget.user.id, username: widget.user.username),
         _service.warehouses(actorId: widget.user.id, username: widget.user.username),
+        _service.cableLengthSummary(actorId: widget.user.id, username: widget.user.username),
       ]);
       if (!mounted) return;
       setState(() {
@@ -106,6 +108,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         _cables = values[4];
         _stockItems = values[5];
         _warehouses = values[6];
+        _lengthSummary = values[7];
         _buildingId = _buildings.any((x) => x['id'] == _buildingId)
             ? _buildingId : (_buildings.isEmpty ? null : _buildings.first['id']?.toString());
       });
@@ -420,7 +423,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
               value: issueFromStock,
               title: const Text('صرف طول الكابل من المستودع'),
               subtitle: const Text('يتطلب طولاً فعلياً وصنفاً وحدته متر؛ يسجل الصرف في دفتر حركات المخزون.'),
-              onChanged: _stockItems.isEmpty || _warehouses.isEmpty
+              onChanged: _stockItems.isEmpty || _warehouses.isEmpty || lengthKind != 'actual'
                   ? null : (v) => setDialog(() => issueFromStock = v ?? false),
             ),
             if (issueFromStock) ...[
@@ -466,19 +469,26 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     }
   }
 
-  Future<void> _markCableFaulty(Map<String, Object?> cable) async {
+  Future<void> _changeCableStatus(Map<String, Object?> cable, String status) async {
     final reason = TextEditingController();
+    final label = switch (status) {
+      'faulty' => 'تسجيل عطل',
+      'disconnected' => 'تسجيل فصل فعلي',
+      'removed' => 'إزالة من الخدمة',
+      'spare' => 'تحويل إلى احتياطي',
+      _ => 'تغيير الحالة',
+    };
     final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      title: const Text('تغيير حالة الكابل'),
-      content: TextField(controller: reason, decoration: const InputDecoration(labelText: 'سبب العطل أو الفصل')),
+      title: Text(label),
+      content: TextField(controller: reason, decoration: const InputDecoration(labelText: 'السبب أو الملاحظات')),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تسجيل العطل')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تأكيد')),
       ],
     ));
     if (accepted == true) {
       await _runSave(() => _service.updateCableStatus(
-        cableId: cable['id'].toString(), status: 'faulty', reason: reason.text,
+        cableId: cable['id'].toString(), status: status, reason: reason.text,
         actorId: widget.user.id, username: widget.user.username,
       ), 'تم تحديث حالة الكابل وحفظ الحركة التاريخية.');
     }
@@ -532,9 +542,13 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         ]),
         const SizedBox(height: 12),
         Expanded(child: DefaultTabController(
-          length: 2,
+          length: 3,
           child: Column(children: [
-            const TabBar(tabs: [Tab(text: 'نقاط الشبكة والمخارج'), Tab(text: 'مسارات الكابلات')]),
+            const TabBar(tabs: [
+              Tab(text: 'نقاط الشبكة والمخارج'),
+              Tab(text: 'مسارات الكابلات'),
+              Tab(text: 'تقرير أطوال الكابلات'),
+            ]),
             Expanded(child: TabBarView(children: [
               _outlets.isEmpty ? const Center(child: Text('لا توجد نقاط شبكة مسجلة.')) : ListView(
                 children: uniqueOutlets.values.map((row) {
@@ -556,11 +570,32 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
                   leading: const Icon(Icons.cable),
                   title: Text('${cable['cable_number']} — ${_connectionLabels[cable['connection_type']] ?? cable['connection_type']}'),
                   subtitle: Text('${cable['endpoint_a_label']} ← ${cable['endpoint_b_label']}\n${cable['cable_type']} | ${cable['length_m']} متر (${cable['length_kind'] == 'actual' ? 'فعلي' : 'تقديري'}) | ${_usageLabels[cable['usage_type']] ?? cable['usage_type']} | ${cable['status']}${cable['stock_movement_number'] == null ? '' : ' | سند الصرف: ${cable['stock_movement_number']}'}'),
-                  trailing: _canWrite && cable['status'] == 'installed'
-                    ? IconButton(tooltip: 'تسجيل عطل', icon: const Icon(Icons.report_problem_outlined), onPressed: () => _markCableFaulty(cable))
+                  trailing: _canWrite && !{'removed', 'disconnected'}.contains(cable['status'])
+                    ? PopupMenuButton<String>(
+                        tooltip: 'تغيير حالة الكابل',
+                        onSelected: (status) => _changeCableStatus(cable, status),
+                        itemBuilder: (_) => [
+                          if (cable['status'] != 'faulty')
+                            const PopupMenuItem(value: 'faulty', child: Text('تسجيل عطل')),
+                          const PopupMenuItem(value: 'disconnected', child: Text('تسجيل فصل فعلي')),
+                          const PopupMenuItem(value: 'removed', child: Text('إزالة الكابل من الخدمة')),
+                        ],
+                      )
                     : null,
                 ))).toList(),
               ),
+              _lengthSummary.isEmpty
+                ? const Center(child: Text('لا توجد بيانات كافية لإعداد تقرير الأطوال.'))
+                : ListView(
+                    children: _lengthSummary.map((row) => Card(child: ListTile(
+                      leading: const Icon(Icons.straighten),
+                      title: Text(row['room_id'] == null
+                        ? 'روابط بين أجهزة الشبكة'
+                        : '${row['building_code']} — طابق ${row['floor_number']} — غرفة ${row['room_number']}'),
+                      subtitle: Text('${row['cable_type']} | ${_usageLabels[row['usage_type']] ?? row['usage_type']} | ${row['length_kind'] == 'actual' ? 'طول فعلي' : 'طول تقديري'} | ${row['status']} | عدد الكابلات: ${row['cable_count']}'),
+                      trailing: Text('${(row['total_meters'] as num).toStringAsFixed(1)} م'),
+                    ))).toList(),
+                  ),
             ])),
           ]),
         )),

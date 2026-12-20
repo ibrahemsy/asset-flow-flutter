@@ -129,6 +129,9 @@ void main() {
     expect(cables.firstWhere((c) => c['id'] == computerCable)['length_kind'], 'actual');
     expect(cables.firstWhere((c) => c['id'] == backboneCable)['length_m'], 31);
     expect(cables.firstWhere((c) => c['id'] == backboneCable)['endpoint_a_type'], 'outlet_back');
+    final summary = await infrastructure.cableLengthSummary(actorId: admin.id, username: admin.username);
+    expect(summary, hasLength(2));
+    expect(summary.map((row) => (row['total_meters'] as num).toDouble()).toSet(), {2.5, 31.0});
   });
 
   test('prevents one physical endpoint from being assigned to two installed cables', () async {

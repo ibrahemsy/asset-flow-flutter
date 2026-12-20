@@ -16,7 +16,8 @@ void main() {
         'المكونات الداخلية للأصول',
         'المستودعات والمخزون',
       ]));
-      expect(titles, hasLength(19));
+      expect(titles, contains('نقاط الشبكة والكابلات'));
+      expect(titles, hasLength(20));
     });
 
     test('technician sees operational tools but no director-only screens', () {
@@ -35,7 +36,8 @@ void main() {
       expect(titles, isNot(contains('سجل التدقيق')));
       expect(titles, isNot(contains('طلبات الموافقة')));
       expect(titles, isNot(contains('إدارة المستخدمين')));
-      expect(titles, hasLength(16));
+      expect(titles, contains('نقاط الشبكة والكابلات'));
+      expect(titles, hasLength(17));
     });
 
     test('viewer sees shared read-only screens without privileged modules', () {
@@ -57,7 +59,7 @@ void main() {
       expect(titles, isNot(contains('إدارة المستخدمين')));
       expect(titles, isNot(contains('المكونات الداخلية للأصول')));
       expect(titles, isNot(contains('المستودعات والمخزون')));
-      expect(titles, hasLength(14));
+      expect(titles, hasLength(15));
     });
 
     test('unknown role receives no privileged navigation entries', () {
