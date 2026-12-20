@@ -23,7 +23,7 @@ public static class AuthEndpoints
     {
         endpoints.MapPost("/api/v1/auth/bootstrap", BootstrapAsync).AllowAnonymous();
         endpoints.MapPost("/api/v1/auth/login", LoginAsync).AllowAnonymous();
-        endpoints.MapGet("/api/v1/auth/me", [Authorize] (HttpContext context) =>
+        endpoints.MapGet("/api/v1/auth/me", (HttpContext context) =>
             Results.Ok(new
             {
                 id = context.User.FindFirst("sub")?.Value,
@@ -31,7 +31,7 @@ public static class AuthEndpoints
                 displayName = context.User.FindFirst("display_name")?.Value,
                 role = context.User.FindFirst("role")?.Value,
                 mustChangePassword = context.User.FindFirst("must_change_password")?.Value == "true"
-            }));
+            })).RequireAuthorization();
         return endpoints;
     }
 
