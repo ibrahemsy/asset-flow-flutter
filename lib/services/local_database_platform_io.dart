@@ -2,17 +2,24 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:sqflite_ffi/sqflite_ffi.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' as desktop;
+import 'package:sqflite_ffi/sqflite_ffi.dart' as mobile;
 
 final bool isEncryptionSupported = true;
 final bool isWindowsPlatform = Platform.isWindows;
 
 Future<void> initializeDatabaseFactory() async {
-  // Use the same bundled SQLite3MC engine on Windows, Android and iOS so
-  // the encryption coordinator can apply the same crash-safe key lifecycle
-  // and plaintext-to-encrypted migration on every native target.
-  sqfliteFfiInit();
-  databaseFactory = sqfliteDatabaseFactoryFfi;
+  // Windows/Linux/macOS keep the desktop FFI factory. Android/iOS use the
+  // Flutter FFI plugin factory so its database isolate is shared correctly.
+  // Both factories use the same bundled SQLite3MC build hook and therefore
+  // the same crash-safe encrypted-database coordinator.
+  if (Platform.isAndroid || Platform.isIOS) {
+    mobile.sqfliteFfiInit();
+    databaseFactory = mobile.sqfliteDatabaseFactoryFfi;
+  } else {
+    desktop.sqfliteFfiInit();
+    databaseFactory = desktop.databaseFactoryFfi;
+  }
 }
 
 Future<String> defaultDatabasePath() async {
