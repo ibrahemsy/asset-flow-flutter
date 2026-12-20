@@ -204,7 +204,8 @@ class LocalNetworkInfrastructureService {
     required String fromType, required String fromId, String? fromPort,
     required String toType, required String toId, String? toPort,
     required String cableType, required double lengthMeters, required String lengthKind,
-    String status = 'installed', required String actorId, required String username,
+    String status = 'installed', String? stockItemId, String? stockWarehouseId,
+    required String actorId, required String username,
   }) async {
     const endpointTypes = {'device','outlet_jack','outlet_back','switch_port','patch_panel_port'};
     if (!endpointTypes.contains(fromType) || !endpointTypes.contains(toType)) throw ArgumentError('نوع أحد طرفي المقطع غير مدعوم.');
@@ -212,6 +213,8 @@ class LocalNetworkInfrastructureService {
     if (sequenceNumber < 1 || lengthMeters <= 0 || !lengthMeters.isFinite || !{'actual','estimated'}.contains(lengthKind) || !cableStatuses.contains(status)) {
       throw ArgumentError('ترتيب المقطع أو طوله أو حالته غير صالح.');
     }
+    if ((stockItemId == null) != (stockWarehouseId == null)) throw ArgumentError('حدد صنف الكابل والمستودع معاً عند الصرف.');
+    if (stockItemId != null && lengthKind != 'actual') throw ArgumentError('لا يمكن صرف طول تقديري من المستودع؛ أدخل الطول الفعلي أولاً.');
     final id = _uuid.v4(), now = DateTime.now().toUtc().toIso8601String();
     final db = await _database.database;
     await db.transaction((txn) async {
@@ -239,11 +242,46 @@ class LocalNetworkInfrastructureService {
           OR (to_type=? AND to_id=? AND COALESCE(to_port,'')=COALESCE(?,''))
         )''', [fromType,fromId,fromPort,toType,toId,toPort,toType,toId,toPort,fromType,fromId,fromPort]);
       if (occupied.isNotEmpty) throw StateError('أحد منافذ المقطع مرتبط بكابل آخر ضمن المسارات.');
+      String? stockMovementNumber;
+      if (stockItemId != null && stockWarehouseId != null) {
+        final stockRows = await txn.query('stock_items', columns: ['id','name','unit','track_serial'],
+          where: 'id = ? AND is_active = 1', whereArgs: [stockItemId], limit: 1);
+        if (stockRows.isEmpty) throw StateError('صنف الكابل غير موجود أو غير نشط.');
+        final stockItem = stockRows.single;
+        final unit = stockItem['unit']?.toString().trim().toLowerCase() ?? '';
+        if (!{'متر','m','meter','meters'}.contains(unit)) throw StateError('يجب أن تكون وحدة صنف الكابل متر.');
+        if ((stockItem['track_serial'] as int? ?? 0) == 1) throw StateError('لا يمكن صرف كابل من صنف يتطلب تتبعاً تسلسلياً.');
+        final warehouseRows = await txn.query('warehouses', columns: ['id'],
+          where: 'id = ? AND is_active = 1', whereArgs: [stockWarehouseId], limit: 1);
+        if (warehouseRows.isEmpty) throw StateError('المستودع المحدد غير موجود أو غير نشط.');
+        var balances = await txn.query('stock_balances', where: 'item_id = ? AND warehouse_id = ?',
+          whereArgs: [stockItemId, stockWarehouseId], limit: 1);
+        if (balances.isEmpty) {
+          await txn.insert('stock_balances', {'id': _uuid.v4(), 'item_id': stockItemId,
+            'warehouse_id': stockWarehouseId, 'quantity': 0, 'reserved_quantity': 0, 'updated_at': now});
+          balances = await txn.query('stock_balances', where: 'item_id = ? AND warehouse_id = ?',
+            whereArgs: [stockItemId, stockWarehouseId], limit: 1);
+        }
+        final balance = balances.single;
+        final available = (balance['quantity'] as num).toDouble() - (balance['reserved_quantity'] as num).toDouble();
+        if (available + 0.0000001 < lengthMeters) throw StateError('رصيد الكابل غير كافٍ. المتاح: $available متر، والمطلوب: $lengthMeters متر.');
+        stockMovementNumber = await _nextStockMovementNumber(txn);
+        await txn.rawUpdate('UPDATE stock_balances SET quantity = quantity - ?, updated_at = ? WHERE id = ?',
+          [lengthMeters, now, balance['id']]);
+        await txn.insert('stock_movements', {'id': _uuid.v4(), 'movement_number': stockMovementNumber,
+          'movement_type': 'issue', 'item_id': stockItemId, 'source_warehouse_id': stockWarehouseId,
+          'destination_warehouse_id': null, 'quantity': lengthMeters, 'reference_number': cableNumber.trim(),
+          'reason': 'صرف كابل لمقطع مسار شبكة: ${cableNumber.trim()}', 'actor_id': actorId,
+          'actor_username': username, 'data_json': jsonEncode({'route_id': routeId, 'segment_id': id,
+            'cable_type': cableType, 'sequence_number': sequenceNumber}), 'created_at': now});
+      }
       await txn.insert('network_cable_route_segments', {'id': id, 'route_id': routeId,
         'sequence_number': sequenceNumber, 'cable_number': _requiredText(cableNumber, 'رقم الكابل'),
         'from_type': fromType, 'from_id': fromId, 'from_port': fromPort?.trim(),
         'to_type': toType, 'to_id': toId, 'to_port': toPort?.trim(), 'cable_type': _requiredText(cableType, 'نوع الكابل'),
         'length_m': lengthMeters, 'length_kind': lengthKind, 'status': status,
+        'stock_item_id': stockItemId, 'stock_warehouse_id': stockWarehouseId,
+        'stock_movement_number': stockMovementNumber,
         'data_json': '{}', 'created_at': now});
       await txn.update('network_cable_routes', {'status': 'in_progress', 'updated_at': now}, where: 'id = ?', whereArgs: [routeId]);
       await _audit(txn, actorId: actorId, username: username, action: 'add_network_cable_route_segment',

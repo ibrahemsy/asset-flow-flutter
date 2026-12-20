@@ -14,7 +14,7 @@ import 'local_database_key_store.dart';
 /// Local SQLite database for the Windows desktop edition.
 /// No network connection or hosted backend is required by this service.
 class LocalDatabase {
-  static const int _schemaVersion = 18;
+  static const int _schemaVersion = 19;
   LocalDatabase._()
       : _databasePathOverride = null,
         _encryptionEnabled = Platform.isWindows,
@@ -548,6 +548,9 @@ class LocalDatabase {
         to_id TEXT NOT NULL, to_port TEXT, cable_type TEXT NOT NULL,
         length_m REAL NOT NULL CHECK(length_m > 0), length_kind TEXT NOT NULL CHECK(length_kind IN ('actual','estimated')),
         status TEXT NOT NULL DEFAULT 'installed' CHECK(status IN ('installed','spare','faulty','disconnected','removed')),
+        stock_item_id TEXT REFERENCES stock_items(id) ON DELETE RESTRICT,
+        stock_warehouse_id TEXT REFERENCES warehouses(id) ON DELETE RESTRICT,
+        stock_movement_number TEXT,
         data_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL,
         FOREIGN KEY(route_id) REFERENCES network_cable_routes(id) ON DELETE RESTRICT,
         UNIQUE(route_id, sequence_number), UNIQUE(cable_number)
@@ -631,6 +634,17 @@ class LocalDatabase {
     if (oldVersion < 16) await _upgradeStockSerialEmployeeReferences(db);
     if (oldVersion < 17) await _createNetworkCablingSchema(db);
     if (oldVersion < 18) await _createPatchPanelRouteSchema(db);
+    if (oldVersion < 19) {
+      Future<void> addColumn(String name, String definition) async {
+        final columns = await db.rawQuery('PRAGMA table_info(network_cable_route_segments)');
+        if (!columns.any((row) => row['name'] == name)) {
+          await db.execute('ALTER TABLE network_cable_route_segments ADD COLUMN $name $definition');
+        }
+      }
+      await addColumn('stock_item_id', 'TEXT REFERENCES stock_items(id) ON DELETE RESTRICT');
+      await addColumn('stock_warehouse_id', 'TEXT REFERENCES warehouses(id) ON DELETE RESTRICT');
+      await addColumn('stock_movement_number', 'TEXT');
+    }
     await db.execute('PRAGMA user_version = $newVersion');
   }
 

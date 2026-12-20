@@ -514,6 +514,9 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     String fromType = 'outlet_back', toType = 'patch_panel_port';
     String? fromId, toId;
     String? fromSide, toSide;
+    String? selectedStockItemId = _stockItems.isEmpty ? null : _stockItems.first['id']?.toString();
+    String? selectedWarehouseId = _warehouses.isEmpty ? null : _warehouses.first['id']?.toString();
+    bool issueFromStock = false;
     String lengthKind = 'actual';
     final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialog) {
@@ -558,7 +561,22 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
             TextField(controller: length, keyboardType: const TextInputType.numberWithOptions(decimal:true), decoration: const InputDecoration(labelText: 'الطول بالمتر')),
             DropdownButtonFormField<String>(initialValue:lengthKind, decoration: const InputDecoration(labelText:'نوع القياس'),
               items: const [DropdownMenuItem(value:'actual',child:Text('طول فعلي مقاس')),DropdownMenuItem(value:'estimated',child:Text('طول تقديري'))],
-              onChanged:(v)=>setDialog(()=>lengthKind=v??lengthKind)),
+              onChanged:(v)=>setDialog(()=>{lengthKind=v??lengthKind;if(lengthKind!='actual')issueFromStock=false;})),
+            const Divider(height:20),
+            CheckboxListTile(contentPadding: EdgeInsets.zero, value: issueFromStock,
+              title: const Text('صرف هذا المقطع من المستودع'),
+              subtitle: const Text('يخصم طول هذا المقطع فقط من رصيد الكابل بالمتر.'),
+              onChanged: lengthKind!='actual' || _stockItems.isEmpty || _warehouses.isEmpty ? null : (v)=>setDialog(()=>issueFromStock=v??false)),
+            if(issueFromStock) ...[
+              DropdownButtonFormField<String>(isExpanded:true, initialValue:selectedStockItemId,
+                decoration: const InputDecoration(labelText:'صنف الكابل بالمتر'),
+                items:_stockItems.map((x)=>DropdownMenuItem(value:x['id'].toString(),child:Text('${x['name']} — ${x['item_code']}'))).toList(),
+                onChanged:(v)=>setDialog(()=>selectedStockItemId=v)),
+              DropdownButtonFormField<String>(isExpanded:true, initialValue:selectedWarehouseId,
+                decoration: const InputDecoration(labelText:'المستودع المصدر'),
+                items:_warehouses.map((x)=>DropdownMenuItem(value:x['id'].toString(),child:Text(x['name'].toString()))).toList(),
+                onChanged:(v)=>setDialog(()=>selectedWarehouseId=v)),
+            ],
           ]))),
           actions: [
             TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
@@ -572,7 +590,9 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         await _service.addCableRouteSegment(routeId: routeId, sequenceNumber: nextSequence,
           cableNumber: number.text, fromType: fromType, fromId: fromId!, fromPort: fromType == 'patch_panel_port' ? fromSide : (fromType == 'device' ? fromDevicePort.text.trim() : null),
           toType: toType, toId: toId!, toPort: toType == 'patch_panel_port' ? toSide : (toType == 'device' ? toDevicePort.text.trim() : null),
-          cableType: cableType.text, lengthMeters: double.parse(length.text), lengthKind: lengthKind,
+          cableType: cableType.text, lengthMeters: double.parse(length.text.replaceAll(',', '.')), lengthKind: lengthKind,
+          stockItemId: issueFromStock ? selectedStockItemId : null,
+          stockWarehouseId: issueFromStock ? selectedWarehouseId : null,
           actorId: widget.user.id, username: widget.user.username);
       }, 'تم حفظ مقطع المسار.');
     }
