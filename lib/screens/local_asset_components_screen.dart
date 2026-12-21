@@ -42,7 +42,7 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
   }
   void message(String s) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s))); }
   Future<void> registerPart() async {
-    final number=TextEditingController(), name=TextEditingController(), manufacturer=TextEditingController(), model=TextEditingController(), serial=TextEditingController(), reason=TextEditingController(text:'تسجيل قطعة');
+    final number=TextEditingController(text:'CMP-${DateTime.now().toUtc().microsecondsSinceEpoch}'), name=TextEditingController(), manufacturer=TextEditingController(), model=TextEditingController(), partNumber=TextEditingController(), serial=TextEditingController(), reason=TextEditingController(text:'تسجيل قطعة');
     String type=LocalAssetComponentService.componentTypes.first;
     final typeController=TextEditingController(text:type);
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
@@ -55,7 +55,7 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
           onChanged:(v)=>setLocal(()=>type=v),
         ),
         const SizedBox(height:8),
-        TextField(controller:number,decoration:InputDecoration(labelText:'رقم القطعة الداخلي',hintText:'رقم تعريفي داخلي فريد للمكوّن',border:const OutlineInputBorder())),
+        TextField(controller:number,readOnly:true,decoration:InputDecoration(labelText:'المعرّف الداخلي للمكوّن (تلقائي)',hintText:'ينشئه النظام لتمييز المكوّن داخل قاعدة البيانات',border:const OutlineInputBorder())),
         const SizedBox(height:8),
         TextField(controller:name,decoration:InputDecoration(labelText:'اسم القطعة',hintText:assetFlowFieldHint('اسم القطعة'),border:const OutlineInputBorder())),
         const SizedBox(height:8),
@@ -70,13 +70,20 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
           controller:model,
           catalogKey:AssetFlowFieldOptions.catalogKeyForField('component_model',componentType:type),
           suggestions:AssetFlowFieldOptions.suggestionsForField('component_model',componentType:type),
-          decoration:InputDecoration(labelText:'رقم موديل القطعة',hintText:assetFlowFieldHint('رقم موديل القطعة'),border:const OutlineInputBorder()),
+          decoration:InputDecoration(labelText:'الموديل / الطراز',hintText:'مثال: Samsung 990 PRO أو Intel Core i7؛ اكتب الطراز الكامل إن توفر',border:const OutlineInputBorder()),
         ),
         const SizedBox(height:8),
-        TextField(controller:serial,decoration:InputDecoration(labelText:'الرقم التسلسلي للقطعة',hintText:assetFlowFieldHint('الرقم التسلسلي'),border:const OutlineInputBorder())),
+        CatalogAutocompleteField(
+          controller:partNumber,
+          catalogKey:AssetFlowFieldOptions.catalogKeyForField('part_number',componentType:type),
+          suggestions:const <String>[],
+          decoration:InputDecoration(labelText:'رقم موديل القطعة / رقمها لدى الشركة',hintText:'أدخل رقم القطعة أو رمزها المصنعي كما هو على العبوة، إن توفر',border:const OutlineInputBorder()),
+        ),
+        const SizedBox(height:8),
+                TextField(controller:serial,decoration:InputDecoration(labelText:'الرقم التسلسلي للقطعة',hintText:assetFlowFieldHint('الرقم التسلسلي'),border:const OutlineInputBorder())),
         const SizedBox(height:8),
         TextField(controller:reason,decoration:InputDecoration(labelText:'سبب التسجيل',hintText:assetFlowFieldHint('سبب التسجيل'),border:const OutlineInputBorder())),
-      ]))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>number.text.trim().isEmpty||name.text.trim().isEmpty||reason.text.trim().isEmpty?null:Navigator.pop(ctx,true),child:const Text('حفظ'))])));
+      ]))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>typeController.text.trim().isEmpty||name.text.trim().isEmpty||reason.text.trim().isEmpty?null:Navigator.pop(ctx,true),child:const Text('حفظ'))])));
     if(ok==true && deviceId!=null) {
       try {
         final id = DateTime.now().microsecondsSinceEpoch.toString();
@@ -88,6 +95,7 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
             componentType: type,
             name: name.text.trim(),
             componentNumber: number.text.trim(),
+            partNumber: partNumber.text.trim().isEmpty ? null : partNumber.text.trim(),
             manufacturer: manufacturer.text.trim().isEmpty ? null : manufacturer.text.trim(),
             model: model.text.trim().isEmpty ? null : model.text.trim(),
             serialNumber: serial.text.trim().isEmpty ? null : serial.text.trim(),
@@ -96,24 +104,25 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
           );
           await AssetFlowSyncService().synchronize(api);
         } else {
-          await service.register(id:id,number:number.text,deviceId:deviceId!,componentType:type,name:name.text,manufacturer:manufacturer.text,model:model.text,serialNumber:serial.text,actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text);
+          await service.register(id:id,number:number.text,deviceId:deviceId!,componentType:type,name:name.text,manufacturer:manufacturer.text,model:model.text,partNumber:partNumber.text,serialNumber:serial.text,actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text);
         }
         await LocalFieldCatalogService().rememberAll({
           'component_types':type,
           'manufacturers':manufacturer.text,
           AssetFlowFieldOptions.catalogKeyForField('component_model',componentType:type):model.text,
+          AssetFlowFieldOptions.catalogKeyForField('part_number',componentType:type):partNumber.text,
         });
         await load();
       } catch(e) { message('فشل التسجيل: $e'); }
     }
-    for(final x in [number,name,manufacturer,model,serial,reason,typeController]) { x.dispose(); }
+    for(final x in [number,name,manufacturer,model,partNumber,serial,reason,typeController]) { x.dispose(); }
   }
   Future<void> act(Map<String,Object?> p,String action) async {
     if(action=='replace') { await replacePart(p); return; }
     final reason=TextEditingController(); String condition='سليم';
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
       title:Text(action=='install'?'تركيب القطعة':action=='remove'?'فك القطعة':'استبدال القطعة'),
-      content:Column(mainAxisSize:MainAxisSize.min,children:[Text(p['name'].toString()),if(action!='install')DropdownButtonFormField<String>(value:condition,items:const ['سليم','يحتاج فحص','متضرر','تالف'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??condition)),TextField(controller:reason,decoration:InputDecoration(labelText: 'سبب العملية'))], hintText: assetFlowFieldHint('سبب العملية'))])),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[Text(p['name'].toString()),if(action!='install')DropdownButtonFormField<String>(value:condition,items:const ['سليم','يحتاج فحص','متضرر','تالف'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??condition)),TextField(controller:reason,decoration:InputDecoration(labelText: 'سبب العملية',hintText:assetFlowFieldHint('سبب العملية')))]))),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>reason.text.trim().isEmpty?null:Navigator.pop(ctx,true),child:const Text('تنفيذ'))])));
     if(ok==true) {
       try {
