@@ -81,15 +81,15 @@ class AssetFlowFieldOptions {
     'Ubiquiti USW-24-PoE', 'Ubiquiti USW-Pro-24', 'Ubiquiti UniFi Dream Machine',
     'TP-Link JetStream', 'TP-Link TL-SG3428X', 'TP-Link Omada',
     'MikroTik CRS326-24G-2S+RM', 'MikroTik CRS328-24P-4S+RM',
-    'MikroTik RB4011', 'MikroTik CCR2004', 'Fortinet FortiGate',
-    'Fortinet FortiSwitch', 'Netgear ProSAFE',
+    'MikroTik RB4011', 'MikroTik CCR2004', 'Fortinet FortiSwitch',
+    'Netgear ProSAFE',
   ];
   static const routerModels = <String>[
     'Cisco ISR 1100 Series', 'Cisco ISR 4331', 'Cisco ISR 4351',
     'Cisco ASR 1001-X', 'MikroTik RB5009UG+S+IN', 'MikroTik RB4011',
     'MikroTik CCR2004', 'MikroTik CCR2116', 'TP-Link ER605',
     'TP-Link ER7206', 'Ubiquiti EdgeRouter 4', 'Ubiquiti UniFi Dream Machine',
-    'Huawei AR6121', 'Fortinet FortiGate 40F',
+    'Huawei AR6121',
   ];
   static const accessPointModels = <String>[
     'Ubiquiti UniFi U6-Lite', 'Ubiquiti UniFi U6-Pro', 'Ubiquiti UniFi U7-Pro',
@@ -210,8 +210,6 @@ class AssetFlowFieldOptions {
     if (value.contains('تخزين') || value.contains('ssd') || value.contains('hdd')) return storageModels;
     if (value.contains('كاميرا ويب')) return <String>['Logitech C920', 'Logitech C922', 'Logitech Brio 4K', 'Poly Studio P5'];
     if (value.contains('كاميرا')) return cameraModels;
-    if (value.contains('firewall') || value.contains('جدار ناري')) return <String>['Fortinet FortiGate 40F', 'Fortinet FortiGate 60F', 'Fortinet FortiGate 100F', 'Cisco Firepower 1000', 'Sophos XGS Series'];
-    if (value == 'hub' || value.contains('سويتش') || value.contains('راوتر') || value.contains('مودم') || value.contains('نقطة وصول') || value.contains('شبكة')) return networkModels;
     if (value.contains('rack') || value.contains('راك')) return <String>['APC NetShelter SX 42U', 'APC NetShelter WX 12U', 'Rittal TS IT 42U', 'Schneider Easy Rack 42U'];
     if (value.contains('patch panel') || value.contains('لوحة توزيع')) return <String>['Legrand 24-Port Cat6', 'Panduit 48-Port Cat6A', 'Nexans 24-Port Fiber', 'StarTech 24-Port Cat6'];
     if (value.contains('pdu') || value.contains('توزيع كهرباء')) return <String>['APC Metered Rack PDU', 'Eaton ePDU', 'Vertiv Geist PDU', 'Raritan PX'];
