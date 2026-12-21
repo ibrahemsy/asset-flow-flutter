@@ -69,14 +69,14 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
         const SizedBox(height:8),
         CatalogAutocompleteField(
           controller:model,
-          catalogKey:AssetFlowFieldOptions.catalogKeyForField('component_model',componentType:type),
+          catalogKey:AssetFlowFieldOptions.catalogKeyForField('component_model',componentType:type,manufacturer:manufacturer.text),
           suggestions:AssetFlowFieldOptions.suggestionsForField('component_model',componentType:type,manufacturer:manufacturer.text),
           decoration:InputDecoration(labelText:'الموديل / الطراز',hintText:'مثال: Samsung 990 PRO أو Intel Core i7؛ اكتب الطراز الكامل إن توفر',border:const OutlineInputBorder()),
         ),
         const SizedBox(height:8),
         CatalogAutocompleteField(
           controller:partNumber,
-          catalogKey:AssetFlowFieldOptions.catalogKeyForField('part_number',componentType:type),
+          catalogKey:AssetFlowFieldOptions.catalogKeyForField('part_number',componentType:type,manufacturer:manufacturer.text),
           suggestions:const <String>[],
           decoration:InputDecoration(labelText:'رقم موديل القطعة لدى الشركة المصنعة',hintText:'أدخل رقم القطعة أو الرمز المصنعي على ملصقها أو عبوتها، إن توفر',border:const OutlineInputBorder()),
         ),
@@ -110,8 +110,8 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
         await LocalFieldCatalogService().rememberAll({
           'component_types':type,
           'manufacturers':manufacturer.text,
-          AssetFlowFieldOptions.catalogKeyForField('component_model',componentType:type):model.text,
-          AssetFlowFieldOptions.catalogKeyForField('part_number',componentType:type):partNumber.text,
+          AssetFlowFieldOptions.catalogKeyForField('component_model',componentType:type,manufacturer:manufacturer.text):model.text,
+          AssetFlowFieldOptions.catalogKeyForField('part_number',componentType:type,manufacturer:manufacturer.text):partNumber.text,
         });
         await load();
       } catch(e) { message('فشل التسجيل: $e'); }
