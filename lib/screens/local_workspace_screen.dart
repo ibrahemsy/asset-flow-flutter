@@ -457,14 +457,14 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                         TextFormField(
                           controller: username,
                           textDirection: TextDirection.ltr,
-                          decoration: InputDecoration(labelText: 'اسم مستخدم الخادم'), hintText: assetFlowFieldHint('اسم مستخدم الخادم')),
+                          decoration: InputDecoration(labelText: 'اسم مستخدم الخادم', hintText: assetFlowFieldHint('اسم مستخدم الخادم')),
                           validator: (value) => value == null || value.trim().isEmpty ? 'اسم المستخدم مطلوب' : null,
                         ),
                         const SizedBox(height: 12),
                         if (bootstrap) ...[
                           TextFormField(
                             controller: displayName,
-                            decoration: InputDecoration(labelText: 'الاسم الظاهر للمدير الأول'), hintText: assetFlowFieldHint('الاسم الظاهر للمدير الأول')),
+                            decoration: InputDecoration(labelText: 'الاسم الظاهر للمدير الأول', hintText: assetFlowFieldHint('الاسم الظاهر للمدير الأول')),
                             validator: (value) => value == null || value.trim().length < 2 ? 'أدخل الاسم الكامل' : null,
                           ),
                           const SizedBox(height: 12),
@@ -473,7 +473,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                           controller: password,
                           obscureText: true,
                           textDirection: TextDirection.ltr,
-                          decoration: InputDecoration(labelText: 'كلمة مرور الخادم'), hintText: assetFlowFieldHint('كلمة مرور الخادم')),
+                          decoration: InputDecoration(labelText: 'كلمة مرور الخادم', hintText: assetFlowFieldHint('كلمة مرور الخادم')),
                           validator: (value) => value == null || value.length < 10 ? 'كلمة المرور يجب ألا تقل عن 10 أحرف' : null,
                         ),
                         const SizedBox(height: 12),
@@ -741,14 +741,14 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                   controller: current,
                   obscureText: true,
                   autofocus: true,
-                  decoration: InputDecoration(labelText: 'كلمة مرور المدير الحالية'), hintText: assetFlowFieldHint('كلمة مرور المدير الحالية')),
+                  decoration: InputDecoration(labelText: 'كلمة مرور المدير الحالية', hintText: assetFlowFieldHint('كلمة مرور المدير الحالية')),
                   validator: (v) => (v?.isNotEmpty ?? false) ? null : 'أدخل كلمة المرور الحالية.',
                 ),
                 const SizedBox(height: 10),
                 TextFormField(
                   controller: backup,
                   obscureText: true,
-                  decoration: InputDecoration(labelText: 'كلمة المرور الاحتياطية (12 محرفاً على الأقل)'), hintText: assetFlowFieldHint('كلمة المرور الاحتياطية (12 محرفاً على الأقل)')),
+                  decoration: InputDecoration(labelText: 'كلمة المرور الاحتياطية (12 محرفاً على الأقل)', hintText: assetFlowFieldHint('كلمة المرور الاحتياطية (12 محرفاً على الأقل)')),
                   validator: (v) {
                     if ((v?.length ?? 0) < 12) return 'يجب ألا تقل عن 12 محرفاً.';
                     if (v == current.text) return 'يجب أن تختلف عن كلمة مرور الدخول.';
@@ -763,7 +763,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                   onFieldSubmitted: (_) {
                     if (formKey.currentState?.validate() ?? false) Navigator.pop(dialogContext, true);
                   },
-                  decoration: InputDecoration(labelText: 'تأكيد كلمة المرور الاحتياطية'), hintText: assetFlowFieldHint('تأكيد كلمة المرور الاحتياطية')),
+                  decoration: InputDecoration(labelText: 'تأكيد كلمة المرور الاحتياطية', hintText: assetFlowFieldHint('تأكيد كلمة المرور الاحتياطية')),
                   validator: (v) => v == backup.text ? null : 'التأكيد غير مطابق.',
                 ),
                 const SizedBox(height: 8),
