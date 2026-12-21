@@ -489,7 +489,6 @@ class _NetworkTopologyPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final nodeByKey = {for (final node in graph.nodes) node.key: node};
     final linePaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.6
