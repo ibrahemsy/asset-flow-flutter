@@ -28,7 +28,7 @@ void main() {
       () async {
     final db = await database.database;
     final version = await db.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 20);
+    expect(version.single.values.single, 21);
 
     final tableRows = await db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table'",
@@ -37,6 +37,8 @@ void main() {
 
     final deviceColumns = await db.rawQuery('PRAGMA table_info(devices)');
     expect(deviceColumns.map((row) => row['name']), contains('assigned_employee_id'));
+    final employeeColumns = await db.rawQuery('PRAGMA table_info(employees)');
+    expect(employeeColumns.map((row) => row['name']), containsAll(['national_id','mobile_phone','office_phone']));
     final accessoryColumns = await db.rawQuery('PRAGMA table_info(asset_accessories)');
     expect(accessoryColumns.map((row) => row['name']), contains('assigned_employee_id'));
     final custodyColumns = await db.rawQuery('PRAGMA table_info(custody_documents)');
@@ -109,6 +111,7 @@ void main() {
         'devices_asset_number_unique',
         'devices_barcode_unique',
         'employees_name_idx',
+        'employees_national_id_unique',
         'attachments_entity_idx',
         'movements_device_date_idx',
         'maintenance_device_idx',
