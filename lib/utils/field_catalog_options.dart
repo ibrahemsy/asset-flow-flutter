@@ -199,6 +199,28 @@ class AssetFlowFieldOptions {
         'Dell 3-Cell Battery', 'Dell 4-Cell Battery', 'HP Long Life Battery',
         'Lenovo ThinkPad Battery', 'CR2032 CMOS',
       ];
+      if(component.contains('مزود طاقة')) return <String>[
+        'Corsair RM750e', 'Corsair RM850x', 'Seasonic Focus GX-750',
+        'Cooler Master MWE 650', 'EVGA 650 GQ',
+      ];
+      if(component.contains('شبكة') || component.contains('wi-fi')) return <String>[
+        'Intel I210-T1', 'Intel X550-T2', 'Intel AX210', 'Intel AX211',
+        'TP-Link Archer TX3000E', 'ASUS PCE-AXE59BT',
+      ];
+      if(component.contains('اللوحة الأم')) return <String>[
+        'ASUS PRIME Series', 'ASUS TUF Gaming', 'ASUS ROG Strix',
+        'MSI PRO Series', 'MSI MAG Series', 'Gigabyte B Series',
+      ];
+      if(component.contains('مروحة')) return <String>[
+        'Noctua NF-A12x25', 'Cooler Master SickleFlow 120', 'Arctic P12 PWM',
+      ];
+      if(component.contains('مشتت')) return <String>[
+        'Noctua NH-D15', 'DeepCool AK620', 'Cooler Master Hyper 212',
+      ];
+      if(component.contains('كرت صوت')) return <String>[
+        'Creative Sound Blaster Audigy', 'Creative Sound Blaster AE',
+        'ASUS Xonar',
+      ];
       return storageModels;
     }
     if (key == 'cpu_model') return <String>[
