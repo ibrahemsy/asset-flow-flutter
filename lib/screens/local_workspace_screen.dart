@@ -113,6 +113,10 @@ const Map<String, Set<String>> _assetTypeMetadataKeys = {
   'جهاز عرض': {'projector_technology','projector_brightness','projector_resolution','projector_lamp_hours','projector_inputs','projector_wireless'},
   'UPS': {'ups_capacity','ups_type','ups_battery_count','ups_runtime','ups_output_voltage'},
   'كاميرا مراقبة': {'camera','camera_model','camera_serial','camera_resolution','camera_type','camera_storage','ip_address','mac_address'},
+  'جدار ناري Firewall': {'ip_address','mac_address','firmware_version','firewall_throughput','firewall_vpn_users','firewall_interfaces'},
+  'Hub': {'switch_number','switch_managed','switch_ports','switch_port_speed','switch_poe','ip_address','mac_address'},
+  'خزانة اتصالات Rack': {'rack_units','rack_width','rack_depth','rack_type'},
+  'لوحة توزيع Patch Panel': {'patch_panel_ports','patch_panel_type','patch_panel_category'},
   'هاتف': {'phone_type','phone_imei','phone_os','phone_storage','ip_address','mac_address'},
   'جهاز علمي / قياس': {'measurement_type','measurement_range','measurement_accuracy','calibration_date','calibration_due','measurement_unit'},
   'معدات ورشة': {'equipment_power','equipment_voltage','equipment_capacity','equipment_safety_check','equipment_condition'},
@@ -123,7 +127,7 @@ Set<String> visibleAssetMetadataKeysForType(String type) => {
   if (type == 'جهاز آخر') 'asset_type_other',
 };
 const Set<String> _assetNumericMetadataKeys = {
-  'cpu_cores','ram_modules','switch_ports','router_lan_ports',
+  'cpu_cores','ram_modules','switch_ports','router_lan_ports','rack_units','rack_width','rack_depth','patch_panel_ports',
   'printer_page_counter','projector_lamp_hours','ups_battery_count',
 };
 bool isNumericAssetMetadataField(String key) => _assetNumericMetadataKeys.contains(key);
@@ -139,7 +143,11 @@ Set<String> assetFieldsForType(String type) {
   if(printerTypes.contains(type)) return _assetTypeMetadataKeys['طابعة']!;
   if(networkTypes.contains(type)) return _assetTypeMetadataKeys['راوتر']!;
   if(phoneTypes.contains(type)) return _assetTypeMetadataKeys['هاتف']!;
-  if(surveillanceTypes.contains(type)) return _assetTypeMetadataKeys['كاميرا مراقبة']!;
+  if(surveillanceTypes.contains(type) || type == 'كاميرا ويب') return _assetTypeMetadataKeys['كاميرا مراقبة']!;
+  if(type == 'Hub') return _assetTypeMetadataKeys['سويتش']!;
+  if(type == 'جدار ناري Firewall') return _assetTypeMetadataKeys['جدار ناري Firewall']!;
+  if(type == 'خزانة اتصالات Rack') return _assetTypeMetadataKeys['خزانة اتصالات Rack']!;
+  if(type == 'لوحة توزيع Patch Panel') return _assetTypeMetadataKeys['لوحة توزيع Patch Panel']!;
   if({'وحدة تخزين خارجية HDD','وحدة تخزين خارجية SSD','USB Flash','NAS'}.contains(type)) {
     return <String>{'external_drive_type','external_drive_capacity','ip_address','mac_address'};
   }
