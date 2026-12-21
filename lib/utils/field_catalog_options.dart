@@ -1,0 +1,167 @@
+/// Curated suggestions for common IT asset, component and inventory values.
+/// Every catalog is a suggestion list: the user may still enter any new value.
+class AssetFlowFieldOptions {
+  static const assetTypes = <String>[
+    'حاسوب مكتبي', 'حاسوب محمول', 'Workstation', 'Mini PC',
+    'حاسوب', 'خادم', 'شاشة حاسوب', 'شاشة عرض تفاعلية', 'شاشة',
+    'جهاز عرض (Projector)', 'جهاز عرض',
+    'طابعة', 'طابعة متعددة الوظائف', 'فاكس', 'ماسح ضوئي', 'بلوتر / راسم مخططات',
+    'راوتر', 'سويتش', 'مودم', 'نقطة وصول لاسلكية', 'هاتف مكتبي',
+    'DVR', 'NVR', 'كاميرا مراقبة',
+    'وحدة تخزين خارجية HDD', 'وحدة تخزين خارجية SSD', 'USB Flash', 'NAS',
+    'فأرة', 'لوحة مفاتيح', 'سماعات', 'كاميرا ويب', 'ميكروفون', 'قارئ بطاقات', 'USB Hub',
+    'UPS', 'وحدة توزيع كهرباء (PDU)', 'شاحن', 'محول طاقة',
+    'بطارية لابتوب', 'بطارية CMOS', 'قاعدة تبريد', 'Docking Station', 'حقيبة لابتوب',
+    'جهاز علمي / قياس', 'معدات ورشة', 'جهاز آخر',
+  ];
+
+  static const manufacturers = <String>[
+    'Acer', 'Adata', 'AMD', 'Apple', 'APC', 'Aruba', 'ASRock', 'ASUS',
+    'Axis', 'BenQ', 'Brother', 'Canon', 'Cisco', 'Cooler Master', 'Corsair',
+    'Crucial', 'D-Link', 'Dell', 'Eaton', 'Epson', 'Exide', 'Fortinet',
+    'Fujitsu', 'Gigabyte', 'Hikvision', 'HPE', 'Huawei', 'Intel', 'Juniper',
+    'Kingston', 'Kyocera', 'Lenovo', 'LG', 'Logitech', 'MikroTik', 'Microsoft',
+    'MSI', 'Netgear', 'NVIDIA', 'Panasonic', 'Philips', 'QNAP', 'Razer',
+    'Ricoh', 'Samsung', 'SanDisk', 'Seagate', 'Sharp', 'Sony', 'Synology',
+    'TCL', 'TP-Link', 'Toshiba', 'Ubiquiti', 'Western Digital', 'Xerox', 'Zebra',
+  ];
+
+  static const desktopModels = <String>[
+    'Dell OptiPlex', 'Dell Precision', 'HP ProDesk', 'HP EliteDesk',
+    'Lenovo ThinkCentre', 'Lenovo ThinkStation', 'ASUS ExpertCenter',
+    'Acer Veriton', 'Apple Mac mini',
+  ];
+  static const laptopModels = <String>[
+    'Dell Latitude', 'Dell Precision', 'Dell XPS', 'HP ProBook', 'HP EliteBook',
+    'HP ZBook', 'Lenovo ThinkPad', 'Lenovo ThinkBook', 'Lenovo IdeaPad',
+    'ASUS ExpertBook', 'ASUS VivoBook', 'ASUS ZenBook', 'Acer TravelMate',
+    'Acer Aspire', 'Acer Swift', 'Apple MacBook Air', 'Apple MacBook Pro',
+    'Microsoft Surface Laptop',
+  ];
+  static const workstationModels = <String>[
+    'Dell Precision Tower', 'HP Z Workstation', 'Lenovo ThinkStation', 'Fujitsu CELSIUS',
+  ];
+  static const serverModels = <String>[
+    'Dell PowerEdge', 'HPE ProLiant', 'Lenovo ThinkSystem', 'Cisco UCS', 'Fujitsu PRIMERGY',
+  ];
+  static const printerModels = <String>[
+    'HP LaserJet', 'HP OfficeJet', 'HP DeskJet', 'Canon imageRUNNER',
+    'Canon i-SENSYS', 'Canon PIXMA', 'Canon MAXIFY', 'Epson EcoTank',
+    'Epson WorkForce', 'Epson SureColor', 'Brother HL', 'Brother DCP',
+    'Brother MFC', 'Kyocera ECOSYS', 'Xerox VersaLink', 'Xerox WorkCentre',
+    'Ricoh IM', 'Zebra ZD',
+  ];
+  static const networkModels = <String>[
+    'Cisco Catalyst', 'Cisco Nexus', 'Cisco Meraki', 'HPE Aruba CX',
+    'Aruba Instant On', 'Juniper EX', 'Ubiquiti UniFi Switch',
+    'Ubiquiti UniFi Dream Machine', 'TP-Link JetStream', 'TP-Link Omada',
+    'MikroTik CRS', 'MikroTik CSS', 'MikroTik RB', 'Fortinet FortiGate',
+    'Fortinet FortiSwitch', 'Netgear ProSAFE',
+  ];
+  static const monitorModels = <String>[
+    'Dell UltraSharp', 'Dell P Series', 'HP E Series', 'HP Z Display',
+    'Lenovo ThinkVision', 'Samsung ViewFinity', 'LG UltraGear',
+    'ASUS ProArt', 'BenQ DesignVue',
+  ];
+  static const storageModels = <String>[
+    'Samsung 870 EVO', 'Samsung 990 PRO', 'WD Blue', 'WD Black', 'WD Red',
+    'Seagate BarraCuda', 'Seagate IronWolf', 'Kingston KC3000',
+    'Kingston NV2', 'Crucial MX500', 'Crucial P3 Plus', 'SanDisk Extreme Portable',
+  ];
+
+  static const componentTypes = <String>[
+    'RAM', 'HDD', 'SSD', 'NVMe', 'CPU', 'GPU', 'كرت صوت', 'كرت شبكة',
+    'كرت Wi-Fi', 'اللوحة الأم', 'مروحة', 'مشتت حراري', 'مزود طاقة',
+    'بطارية لابتوب', 'بطارية CMOS', 'شاحن', 'محول طاقة', 'قاعدة تبريد',
+    'Docking Station', 'وحدة تخزين', 'أخرى',
+  ];
+
+  static const inventoryCategories = <String>[
+    'مستهلكات', 'حبر', 'تونر', 'قطعة غيار', 'مكونات حاسوب',
+    'معدات شبكات', 'كابلات', 'ملحقات حاسوب', 'ملحقات طابعات',
+    'بطاريات ومصادر طاقة', 'أدوات', 'مواد صيانة', 'أخرى',
+  ];
+  static const units = <String>[
+    'قطعة', 'عبوة', 'علبة', 'متر', 'لتر', 'كيلوغرام', 'غرام',
+    'مجموعة', 'رزمة', 'بكرة', 'صندوق',
+  ];
+
+  static List<String> modelsForAssetType(String type) {
+    final value = type.toLowerCase();
+    if (value.contains('خادم') || value == 'server') return serverModels;
+    if (value.contains('محمول') || value.contains('لابتوب') || value.contains('laptop')) return laptopModels;
+    if (value.contains('workstation')) return workstationModels;
+    if (value.contains('مكتبي') || value.contains('mini pc') || value.contains('desktop')) return desktopModels;
+    if (value.contains('طابعة') || value.contains('فاكس') || value.contains('بلوتر') || value.contains('ماسح')) return printerModels;
+    if (value.contains('سويتش') || value.contains('راوتر') || value.contains('مودم') ||
+        value.contains('شبكة') || value.contains('dvr') || value.contains('nvr')) return networkModels;
+    if (value.contains('شاشة')) return monitorModels;
+    if (value.contains('تخزين') || value.contains('ssd') || value.contains('hdd') || value.contains('nas')) return storageModels;
+    if (value.contains('كاميرا')) return <String>['Hikvision DS-2CD', 'Dahua IPC', 'Axis P Series', 'Ubiquiti UniFi Protect'];
+    if (value.contains('ups') || value.contains('كهرباء')) return <String>['APC Smart-UPS', 'APC Back-UPS', 'Eaton 5PX', 'Eaton 9PX'];
+    if (value.contains('هاتف')) return <String>['Cisco IP Phone 7800', 'Cisco IP Phone 8800', 'Yealink T Series', 'Poly VVX'];
+    if (value.contains('جهاز عرض')) return <String>['Epson EB Series', 'BenQ Business Projector', 'Sony VPL Series'];
+    return <String>{
+      ...desktopModels, ...laptopModels, ...serverModels, ...printerModels,
+      ...networkModels, ...monitorModels, ...storageModels,
+    }.toList();
+  }
+
+  static List<String> suggestionsForField(
+    String fieldKey, {
+    String assetType = '',
+    String componentType = '',
+  }) {
+    final key = fieldKey.toLowerCase();
+    if (key == 'asset_type') return assetTypes;
+    if (key == 'component_type') return componentTypes;
+    if (key.contains('manufacturer')) return manufacturers;
+    if (key == 'model') return modelsForAssetType(assetType);
+    if (key == 'component_model' || key == 'model_component') {
+      return <String>{
+        ...storageModels, 'Intel Core i5', 'Intel Core i7', 'Intel Core i9',
+        'AMD Ryzen 5', 'AMD Ryzen 7', 'AMD Ryzen 9',
+        'Kingston Fury', 'Corsair Vengeance', 'Crucial DDR4', 'Crucial DDR5',
+      }.toList();
+    }
+    if (key == 'cpu_model') return <String>[
+      'Intel Core i3', 'Intel Core i5', 'Intel Core i7', 'Intel Core i9',
+      'Intel Xeon', 'AMD Ryzen 3', 'AMD Ryzen 5', 'AMD Ryzen 7',
+      'AMD Ryzen 9', 'AMD EPYC',
+    ];
+    if (key == 'gpu_model') return <String>[
+      'NVIDIA GeForce RTX', 'NVIDIA RTX A Series', 'NVIDIA Quadro',
+      'AMD Radeon RX', 'AMD Radeon Pro', 'Intel Arc',
+    ];
+    if (key == 'ram_type') return <String>['DDR3', 'DDR3L', 'DDR4', 'DDR5', 'LPDDR4', 'LPDDR5', 'ECC DDR4', 'ECC DDR5'];
+    if (key == 'storage_type' || key == 'external_drive_type') return <String>['HDD', 'SSD SATA', 'SSD NVMe', 'M.2 NVMe', 'USB Flash', 'NAS'];
+    if (key == 'printer_type') return <String>['ليزر أحادي اللون', 'ليزر ملون', 'نفث حبر', 'حرارية', 'مصفوفة نقطية', 'بلوتر'];
+    if (key == 'printer_connection') return <String>['USB', 'Ethernet', 'Wi-Fi', 'USB + Ethernet', 'Wi-Fi Direct'];
+    if (key == 'printer_ink_system') return <String>['خراطيش حبر', 'خزان حبر', 'تونر', 'شريط حراري'];
+    if (key == 'printer_color') return <String>['ملون', 'أبيض وأسود'];
+    if (key == 'monitor_panel') return <String>['IPS', 'VA', 'TN', 'OLED', 'Mini-LED'];
+    if (key == 'monitor_resolution') return <String>['1920×1080 (Full HD)', '2560×1440 (QHD)', '3840×2160 (4K)', '5120×2880 (5K)'];
+    if (key == 'monitor_inputs' || key == 'projector_inputs') return <String>['HDMI', 'DisplayPort', 'USB-C', 'VGA', 'DVI', 'Composite'];
+    if (key == 'projector_technology') return <String>['LCD', '3LCD', 'DLP', 'LED', 'Laser'];
+    if (key == 'switch_managed') return <String>['Managed', 'Unmanaged', 'Smart Managed', 'Layer 2', 'Layer 3'];
+    if (key == 'switch_port_speed') return <String>['10/100 Mbps', '1 Gbps', '2.5 Gbps', '10 Gbps', '25 Gbps', '40 Gbps', '100 Gbps'];
+    if (key == 'ups_type') return <String>['Offline', 'Line-Interactive', 'Online Double Conversion'];
+    if (key == 'phone_type') return <String>['هاتف مكتبي تناظري', 'هاتف IP', 'هاتف لاسلكي DECT'];
+    if (key == 'phone_os') return <String>['Android', 'iOS', 'KaiOS', 'نظام خاص'];
+    if (key == 'camera_type') return <String>['IP Dome', 'IP Bullet', 'PTZ', 'Analog HD', 'Thermal'];
+    if (key == 'operating_system') return <String>['Windows 11 Pro', 'Windows 10 Pro', 'Windows Server', 'Ubuntu', 'Debian', 'macOS', 'Linux'];
+    if (key == 'failure_category') return <String>['عطل كهربائي', 'عطل مادي', 'عطل تخزين', 'عطل نظام تشغيل', 'عطل شبكة', 'عطل طباعة', 'تلف مكوّن', 'صيانة وقائية', 'أخرى'];
+    if (key == 'currency') return <String>['SYP', 'USD', 'EUR', 'TRY', 'SAR', 'AED'];
+    return const <String>[];
+  }
+
+  static String catalogKeyForField(String fieldKey, {String assetType = '', String componentType = ''}) {
+    final key = fieldKey.toLowerCase();
+    if (key.contains('manufacturer')) return 'manufacturers';
+    if (key == 'asset_type') return 'asset_types';
+    if (key == 'component_type') return 'component_types';
+    if (key == 'model') return 'models.asset.' + (assetType.trim().isEmpty ? 'general' : assetType.trim());
+    if (key.contains('model')) return 'models.' + key;
+    return 'values.' + key;
+  }
+}
