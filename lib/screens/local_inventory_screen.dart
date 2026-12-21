@@ -107,7 +107,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     final formKey = GlobalKey<FormState>();
     final result = await showDialog<Map<String, String>>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => AlertDialog(
         title: Text(title),
         content: SizedBox(
           width: 460,
@@ -126,6 +126,29 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
                             : AssetFlowFieldOptions.catalogKeyForField(field.key),
                         suggestions:choices[field.key]!,
                         decoration:InputDecoration(labelText:field.label,hintText:'اختر قيمة مقترحة أو اكتب قيمة جديدة',border:const OutlineInputBorder()),
+                        validator:(value)=>field.required&&(value==null||value.trim().isEmpty)?'هذا الحقل مطلوب':null,
+                      )
+                    else if (field.key=='manufacturer')
+                      CatalogAutocompleteField(
+                        controller:controllers[field.key]!,
+                        catalogKey:'manufacturers',
+                        suggestions:AssetFlowFieldOptions.manufacturers,
+                        decoration:InputDecoration(labelText:field.label,hintText:assetFlowFieldHint(field.label),border:const OutlineInputBorder()),
+                        onChanged:(_)=>refresh((){}),
+                        validator:(value)=>field.required&&(value==null||value.trim().isEmpty)?'هذا الحقل مطلوب':null,
+                      )
+                    else if (field.key=='model' && controllers.containsKey('manufacturer'))
+                      CatalogAutocompleteField(
+                        controller:controllers[field.key]!,
+                        catalogKey:AssetFlowFieldOptions.catalogKeyForField(
+                          'model',
+                          manufacturer:controllers['manufacturer']!.text,
+                        ),
+                        suggestions:AssetFlowFieldOptions.modelsForAssetType(
+                          'general',
+                          manufacturer:controllers['manufacturer']!.text,
+                        ),
+                        decoration:InputDecoration(labelText:field.label,hintText:assetFlowFieldHint(field.label),border:const OutlineInputBorder()),
                         validator:(value)=>field.required&&(value==null||value.trim().isEmpty)?'هذا الحقل مطلوب':null,
                       )
                     else if (AssetFlowFieldOptions.suggestionsForField(field.key).isNotEmpty)
@@ -182,7 +205,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
             child: const Text('حفظ'),
           ),
         ],
-      ),
+      )),
     );
     for (final controller in controllers.values) {
       controller.dispose();
@@ -242,7 +265,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
         'inventory_categories':form['category'],
         'values.unit':form['unit'],
         'manufacturers':form['manufacturer'],
-        'models.asset.general':form['model'],
+        AssetFlowFieldOptions.catalogKeyForField('model',manufacturer:form['manufacturer']??''):form['model'],
       });
     });
   }
