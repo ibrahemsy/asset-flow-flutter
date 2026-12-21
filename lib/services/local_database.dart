@@ -15,7 +15,7 @@ import 'local_database_key_store.dart';
 /// filesystem encryption; Web uses SQLite3MC's encrypted IndexedDB VFS.
 /// No hosted database service is required at runtime.
 class LocalDatabase {
-  static const int _schemaVersion = 22;
+  static const int _schemaVersion = 23;
   LocalDatabase._()
       : _databasePathOverride = null,
         _encryptionEnabled = platform.isEncryptionSupported,
@@ -445,8 +445,7 @@ class LocalDatabase {
         id TEXT PRIMARY KEY,
         outlet_id TEXT NOT NULL,
         jack_number INTEGER NOT NULL CHECK(jack_number > 0),
-        usage_type TEXT NOT NULL DEFAULT 'lan'
-          CHECK(usage_type IN ('lan','internet','shared','ip_phone','cctv','private','spare','other')),
+        usage_type TEXT NOT NULL DEFAULT 'lan',
         network_name TEXT,
         vlan_id TEXT,
         switch_id TEXT,
@@ -479,8 +478,7 @@ class LocalDatabase {
         length_m REAL NOT NULL CHECK(length_m > 0),
         length_kind TEXT NOT NULL DEFAULT 'estimated'
           CHECK(length_kind IN ('actual','estimated')),
-        usage_type TEXT NOT NULL DEFAULT 'lan'
-          CHECK(usage_type IN ('lan','internet','shared','ip_phone','cctv','private','spare','other')),
+        usage_type TEXT NOT NULL DEFAULT 'lan',
         status TEXT NOT NULL DEFAULT 'installed'
           CHECK(status IN ('installed','spare','faulty','disconnected','removed')),
         stock_item_id TEXT,
@@ -583,8 +581,7 @@ class LocalDatabase {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS network_cable_routes (
         id TEXT PRIMARY KEY, route_code TEXT NOT NULL COLLATE NOCASE UNIQUE,
-        name TEXT NOT NULL, description TEXT, usage_type TEXT NOT NULL DEFAULT 'lan'
-          CHECK(usage_type IN ('lan','internet','shared','ip_phone','cctv','private','spare','other')),
+        name TEXT NOT NULL, description TEXT, usage_type TEXT NOT NULL DEFAULT 'lan',
         status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned','in_progress','completed','faulty','retired')),
         data_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
       )
@@ -623,6 +620,187 @@ class LocalDatabase {
       )
     ''');
     await db.execute('CREATE INDEX IF NOT EXISTS network_route_segment_history_idx ON network_cable_route_segment_history(segment_id, created_at)');
+  }
+
+
+  /// Rebuild the network classification tables without fixed-value CHECK
+  /// constraints. User-defined usage labels are valid data and must survive
+  /// upgrades, including existing cable and route history.
+  Future<void> _upgradeFlexibleNetworkUsageTypes(Database db) async {
+    // Jacks have no referencing child table, so they can be copied directly.
+    await db.execute('CREATE TEMP TABLE _network_jacks_backup AS SELECT * FROM network_outlet_jacks');
+    await db.execute('DROP TABLE network_outlet_jacks');
+    await db.execute('''
+      CREATE TABLE network_outlet_jacks (
+        id TEXT PRIMARY KEY,
+        outlet_id TEXT NOT NULL,
+        jack_number INTEGER NOT NULL CHECK(jack_number > 0),
+        usage_type TEXT NOT NULL DEFAULT 'lan',
+        network_name TEXT,
+        vlan_id TEXT,
+        switch_id TEXT,
+        switch_port_number INTEGER,
+        status TEXT NOT NULL DEFAULT 'active'
+          CHECK(status IN ('active','spare','faulty','disabled')),
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(outlet_id) REFERENCES network_outlets(id) ON DELETE RESTRICT,
+        FOREIGN KEY(switch_id) REFERENCES network_switches(id) ON DELETE SET NULL,
+        UNIQUE(outlet_id, jack_number)
+      )
+    ''');
+    await db.execute('INSERT INTO network_outlet_jacks SELECT * FROM _network_jacks_backup');
+    await db.execute('DROP TABLE _network_jacks_backup');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_jacks_outlet_idx ON network_outlet_jacks(outlet_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_jacks_switch_idx ON network_outlet_jacks(switch_id, switch_port_number)');
+    await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS network_jacks_switch_port_unique ON network_outlet_jacks(switch_id, switch_port_number) WHERE switch_id IS NOT NULL AND switch_port_number IS NOT NULL');
+
+    // Preserve immutable cable history while rebuilding its referenced table.
+    await db.execute('CREATE TEMP TABLE _network_cable_history_backup AS SELECT * FROM network_cable_history');
+    await db.execute('DROP TABLE network_cable_history');
+    await db.execute('CREATE TEMP TABLE _network_cables_backup AS SELECT * FROM network_cables');
+    await db.execute('DROP TABLE network_cables');
+    await db.execute('''
+      CREATE TABLE network_cables (
+        id TEXT PRIMARY KEY,
+        cable_number TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        connection_type TEXT NOT NULL CHECK(connection_type IN (
+          'computer_to_outlet','outlet_to_switch','switch_to_switch',
+          'switch_to_hub','hub_to_switch','hub_to_hub','device_to_device','other'
+        )),
+        endpoint_a_type TEXT NOT NULL CHECK(endpoint_a_type IN ('device','outlet_jack','outlet_back','switch_port')),
+        endpoint_a_id TEXT NOT NULL,
+        endpoint_a_port TEXT,
+        endpoint_b_type TEXT NOT NULL CHECK(endpoint_b_type IN ('device','outlet_jack','outlet_back','switch_port')),
+        endpoint_b_id TEXT NOT NULL,
+        endpoint_b_port TEXT,
+        cable_type TEXT NOT NULL DEFAULT 'Cat6',
+        length_m REAL NOT NULL CHECK(length_m > 0),
+        length_kind TEXT NOT NULL DEFAULT 'estimated'
+          CHECK(length_kind IN ('actual','estimated')),
+        usage_type TEXT NOT NULL DEFAULT 'lan',
+        status TEXT NOT NULL DEFAULT 'installed'
+          CHECK(status IN ('installed','spare','faulty','disconnected','removed')),
+        stock_item_id TEXT,
+        stock_warehouse_id TEXT,
+        stock_movement_number TEXT,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(stock_item_id) REFERENCES stock_items(id) ON DELETE RESTRICT,
+        FOREIGN KEY(stock_warehouse_id) REFERENCES warehouses(id) ON DELETE RESTRICT,
+        CHECK(NOT(endpoint_a_type = endpoint_b_type AND endpoint_a_id = endpoint_b_id
+          AND COALESCE(endpoint_a_port,'') = COALESCE(endpoint_b_port,'')))
+      )
+    ''');
+    await db.execute('INSERT INTO network_cables SELECT * FROM _network_cables_backup');
+    await db.execute('DROP TABLE _network_cables_backup');
+    await db.execute('''
+      CREATE TABLE network_cable_history (
+        id TEXT PRIMARY KEY,
+        cable_id TEXT NOT NULL,
+        action TEXT NOT NULL,
+        old_data_json TEXT NOT NULL DEFAULT '{}',
+        new_data_json TEXT NOT NULL DEFAULT '{}',
+        reason TEXT,
+        actor_id TEXT,
+        actor_username TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(cable_id) REFERENCES network_cables(id) ON DELETE RESTRICT,
+        FOREIGN KEY(actor_id) REFERENCES app_users(id) ON DELETE SET NULL
+      )
+    ''');
+    await db.execute('INSERT INTO network_cable_history SELECT * FROM _network_cable_history_backup');
+    await db.execute('DROP TABLE _network_cable_history_backup');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_cables_endpoint_a_idx ON network_cables(endpoint_a_type, endpoint_a_id, endpoint_a_port)');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_cables_endpoint_b_idx ON network_cables(endpoint_b_type, endpoint_b_id, endpoint_b_port)');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_cables_status_idx ON network_cables(status, usage_type)');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_cable_history_cable_date_idx ON network_cable_history(cable_id, created_at)');
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS network_cable_no_double_connection_insert
+      BEFORE INSERT ON network_cables
+      WHEN NEW.status IN ('installed','faulty') AND EXISTS (
+        SELECT 1 FROM network_cables c WHERE c.status IN ('installed','faulty') AND (
+          (c.endpoint_a_type=NEW.endpoint_a_type AND c.endpoint_a_id=NEW.endpoint_a_id AND COALESCE(c.endpoint_a_port,'')=COALESCE(NEW.endpoint_a_port,''))
+          OR (c.endpoint_b_type=NEW.endpoint_a_type AND c.endpoint_b_id=NEW.endpoint_a_id AND COALESCE(c.endpoint_b_port,'')=COALESCE(NEW.endpoint_a_port,''))
+          OR (c.endpoint_a_type=NEW.endpoint_b_type AND c.endpoint_a_id=NEW.endpoint_b_id AND COALESCE(c.endpoint_a_port,'')=COALESCE(NEW.endpoint_b_port,''))
+          OR (c.endpoint_b_type=NEW.endpoint_b_type AND c.endpoint_b_id=NEW.endpoint_b_id AND COALESCE(c.endpoint_b_port,'')=COALESCE(NEW.endpoint_b_port,''))
+        )
+      )
+      BEGIN SELECT RAISE(ABORT, 'network endpoint already connected'); END
+    ''');
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS network_cable_no_double_connection_update
+      BEFORE UPDATE OF status, endpoint_a_type, endpoint_a_id, endpoint_a_port,
+        endpoint_b_type, endpoint_b_id, endpoint_b_port ON network_cables
+      WHEN NEW.status IN ('installed','faulty') AND EXISTS (
+        SELECT 1 FROM network_cables c WHERE c.id <> NEW.id AND c.status IN ('installed','faulty') AND (
+          (c.endpoint_a_type=NEW.endpoint_a_type AND c.endpoint_a_id=NEW.endpoint_a_id AND COALESCE(c.endpoint_a_port,'')=COALESCE(NEW.endpoint_a_port,''))
+          OR (c.endpoint_b_type=NEW.endpoint_a_type AND c.endpoint_b_id=NEW.endpoint_a_id AND COALESCE(c.endpoint_b_port,'')=COALESCE(NEW.endpoint_a_port,''))
+          OR (c.endpoint_a_type=NEW.endpoint_b_type AND c.endpoint_a_id=NEW.endpoint_b_id AND COALESCE(c.endpoint_a_port,'')=COALESCE(NEW.endpoint_b_port,''))
+          OR (c.endpoint_b_type=NEW.endpoint_b_type AND c.endpoint_b_id=NEW.endpoint_b_id AND COALESCE(c.endpoint_b_port,'')=COALESCE(NEW.endpoint_b_port,''))
+        )
+      )
+      BEGIN SELECT RAISE(ABORT, 'network endpoint already connected'); END
+    ''');
+
+    // Route segments and their audit history reference the route hierarchy.
+    // Drop children first, then restore every row after rebuilding the parent.
+    await db.execute('CREATE TEMP TABLE _network_route_segment_history_backup AS SELECT * FROM network_cable_route_segment_history');
+    await db.execute('DROP TABLE network_cable_route_segment_history');
+    await db.execute('CREATE TEMP TABLE _network_route_segments_backup AS SELECT * FROM network_cable_route_segments');
+    await db.execute('DROP TABLE network_cable_route_segments');
+    await db.execute('CREATE TEMP TABLE _network_cable_routes_backup AS SELECT * FROM network_cable_routes');
+    await db.execute('DROP TABLE network_cable_routes');
+    await db.execute('''
+      CREATE TABLE network_cable_routes (
+        id TEXT PRIMARY KEY,
+        route_code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        name TEXT NOT NULL,
+        description TEXT,
+        usage_type TEXT NOT NULL DEFAULT 'lan',
+        status TEXT NOT NULL DEFAULT 'planned'
+          CHECK(status IN ('planned','in_progress','completed','faulty','retired')),
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('INSERT INTO network_cable_routes SELECT * FROM _network_cable_routes_backup');
+    await db.execute('DROP TABLE _network_cable_routes_backup');
+    await db.execute('''
+      CREATE TABLE network_cable_route_segments (
+        id TEXT PRIMARY KEY,
+        route_id TEXT NOT NULL,
+        sequence_number INTEGER NOT NULL CHECK(sequence_number > 0),
+        cable_number TEXT NOT NULL,
+        from_type TEXT NOT NULL CHECK(from_type IN ('device','outlet_jack','outlet_back','switch_port','patch_panel_port')),
+        from_id TEXT NOT NULL,
+        from_port TEXT,
+        to_type TEXT NOT NULL CHECK(to_type IN ('device','outlet_jack','outlet_back','switch_port','patch_panel_port')),
+        to_id TEXT NOT NULL,
+        to_port TEXT,
+        cable_type TEXT NOT NULL,
+        length_m REAL NOT NULL CHECK(length_m > 0),
+        length_kind TEXT NOT NULL CHECK(length_kind IN ('actual','estimated')),
+        status TEXT NOT NULL DEFAULT 'installed' CHECK(status IN ('installed','spare','faulty','disconnected','removed')),
+        stock_item_id TEXT REFERENCES stock_items(id) ON DELETE RESTRICT,
+        stock_warehouse_id TEXT REFERENCES warehouses(id) ON DELETE RESTRICT,
+        stock_movement_number TEXT,
+        data_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(route_id) REFERENCES network_cable_routes(id) ON DELETE RESTRICT,
+        UNIQUE(route_id, sequence_number),
+        UNIQUE(cable_number)
+      )
+    ''');
+    await db.execute('INSERT INTO network_cable_route_segments SELECT * FROM _network_route_segments_backup');
+    await db.execute('DROP TABLE _network_route_segments_backup');
+    await db.execute('CREATE INDEX IF NOT EXISTS network_route_segments_route_idx ON network_cable_route_segments(route_id, sequence_number)');
+    await _createNetworkRouteSegmentHistorySchema(db);
+    await db.execute('INSERT INTO network_cable_route_segment_history SELECT * FROM _network_route_segment_history_backup');
+    await db.execute('DROP TABLE _network_route_segment_history_backup');
   }
 
   Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -712,6 +890,7 @@ class LocalDatabase {
     if (oldVersion < 20) await _createNetworkRouteSegmentHistorySchema(db);
     if (oldVersion < 21) await _createAttachmentDeletionOutboxSchema(db);
     if (oldVersion < 22) await _createCustodyOperationOutboxSchema(db);
+    if (oldVersion >= 17 && oldVersion < 23) await _upgradeFlexibleNetworkUsageTypes(db);
     await db.execute('PRAGMA user_version = $newVersion');
   }
 
