@@ -112,6 +112,21 @@ void main() {
       actorId: admin.id,
       username: admin.username,
     );
+    final customCableId = await infrastructure.createCable(
+      cableNumber: 'CAB-CUSTOM-01',
+      connectionType: 'computer_to_outlet',
+      endpointAType: 'device',
+      endpointAId: 'computer-1',
+      endpointAPort: 'NIC2',
+      endpointBType: 'outlet_jack',
+      endpointBId: location['jack2']!,
+      cableType: 'Cat6',
+      lengthMeters: 3,
+      lengthKind: 'actual',
+      usageType: 'شبكة أجهزة طبية',
+      actorId: admin.id,
+      username: admin.username,
+    );
     final db = await database.database;
     final jackRows = await db.query(
       'network_outlet_jacks',
@@ -125,6 +140,11 @@ void main() {
     );
     expect(jackRows.single['usage_type'], 'شبكة أجهزة طبية');
     expect(routeRows.single['usage_type'], 'شبكة أجهزة طبية');
+    final cableRows = await infrastructure.cables(
+      actorId: admin.id,
+      username: admin.username,
+    );
+    expect(cableRows.singleWhere((row) => row['id'] == customCableId)['usage_type'], 'شبكة أجهزة طبية');
   });
 
   test('records building, floor, room, outlet and individually classified jacks', () async {
