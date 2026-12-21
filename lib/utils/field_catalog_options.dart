@@ -142,7 +142,7 @@ class AssetFlowFieldOptions {
     if (value.contains('مكتبي') || value.contains('mini pc') || value.contains('desktop')) return desktopModels;
     if (value.contains('طابعة') || value.contains('فاكس') || value.contains('بلوتر') || value.contains('ماسح')) return printerModels;
     if (value.contains('سويتش') || value.contains('راوتر') || value.contains('مودم') ||
-        value.contains('شبكة') || value.contains('dvr') || value.contains('nvr')) return networkModels;
+        value.contains('شبكة')) return networkModels;
     if (value.contains('شاشة')) return monitorModels;
     if (value.contains('تخزين') || value.contains('ssd') || value.contains('hdd') || value.contains('nas')) return storageModels;
     if (value.contains('كاميرا ويب')) return <String>['Logitech C920', 'Logitech C922', 'Logitech Brio 4K', 'Poly Studio P5'];
@@ -159,7 +159,6 @@ class AssetFlowFieldOptions {
     if (value.contains('بطارية')) return <String>['Dell 3-Cell Battery', 'Dell 4-Cell Battery', 'HP Long Life Battery', 'Lenovo ThinkPad Battery', 'CR2032 CMOS'];
     if (value.contains('شاحن') || value.contains('محول طاقة')) return <String>['Dell 65W USB-C', 'Dell 90W AC Adapter', 'HP 65W USB-C', 'Lenovo 65W USB-C', 'Apple 67W USB-C'];
     if (value.contains('سماعات') || value.contains('ميكروفون')) return <String>['Logitech H390', 'Logitech Zone Wired', 'Poly Blackwire 3325', 'Jabra Evolve2'];
-    if (value.contains('كاميرا ويب')) return <String>['Logitech C920', 'Logitech C922', 'Logitech Brio 4K', 'Poly Studio P5'];
     if (value.contains('dock')) return <String>['Dell WD19', 'Dell WD22TB4', 'HP Thunderbolt Dock G4', 'Lenovo ThinkPad Universal USB-C Dock'];
     if (value.contains('قاعدة تبريد')) return <String>['Cooler Master NotePal', 'DeepCool Multi Core X6', 'Thermaltake Massive 20'];
     if (value.contains('فأرة')) return <String>['Logitech B100', 'Logitech M185', 'Logitech M720', 'Logitech MX Master 3S', 'Dell MS116'];
@@ -224,9 +223,6 @@ class AssetFlowFieldOptions {
       if(component.contains('كرت صوت')) return <String>[
         'Creative Sound Blaster Audigy', 'Creative Sound Blaster AE',
         'ASUS Xonar',
-      ];
-      if(component.contains('wi-fi')) return <String>[
-        'Intel AX210', 'Intel AX211', 'TP-Link Archer TX3000E', 'ASUS PCE-AXE59BT',
       ];
       if(component.contains('شاحن') || component.contains('محول')) return <String>[
         'Dell 65W USB-C', 'Dell 90W AC Adapter', 'HP 65W USB-C',
