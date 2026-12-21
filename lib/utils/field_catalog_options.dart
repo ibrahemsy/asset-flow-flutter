@@ -25,7 +25,7 @@ class AssetFlowFieldOptions {
     'Acer', 'Adata', 'AMD', 'Apple', 'APC', 'Aruba', 'ASRock', 'ASUS',
     'Axis', 'BenQ', 'Brother', 'Canon', 'Cisco', 'Cooler Master', 'Corsair',
     'Crucial', 'D-Link', 'Dell', 'Eaton', 'Epson', 'Exide', 'Fortinet',
-    'Fujitsu', 'Gigabyte', 'Hikvision', 'HPE', 'Huawei', 'Intel', 'Juniper',
+    'Fujitsu', 'Gigabyte', 'Hikvision', 'HP', 'HPE', 'Huawei', 'Intel', 'Juniper',
     'Kingston', 'Kyocera', 'Lenovo', 'LG', 'Logitech', 'MikroTik', 'Microsoft',
     'MSI', 'Netgear', 'NVIDIA', 'Panasonic', 'Philips', 'QNAP', 'Razer',
     'Ricoh', 'Samsung', 'SanDisk', 'Seagate', 'Sharp', 'Sony', 'Synology',
