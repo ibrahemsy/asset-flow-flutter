@@ -117,7 +117,7 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
     final routeName=connection['route_name']?.toString();
     final cableNumber=connection['cable_number']?.toString()??'وصلة بلا رقم';
     final length=connection['length_m'];
-    final lengthLabel=length is num?'\${length.toStringAsFixed(1)} م':'الطول غير محدد';
+    final lengthLabel=length is num?'${length.toStringAsFixed(1)} م':'الطول غير محدد';
     final usage=connection['usage_type']?.toString().trim()??'';
     final cableType=connection['cable_type']?.toString().trim()??'';
     final status=connection['status'];
@@ -150,7 +150,8 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
             if(cableType.isNotEmpty)cableType,
             lengthLabel,
             if(usage.isNotEmpty)usage,
-            connection['length_kind']=='actual'?'طول فعلي':if(connection['length_kind']=='estimated')'طول تقديري',
+            if(connection['length_kind']=='actual')'طول فعلي',
+            if(connection['length_kind']=='estimated')'طول تقديري',
           ].join(' • '),style:theme.textTheme.bodySmall),
         ]),
       ),
