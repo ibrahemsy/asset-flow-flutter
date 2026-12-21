@@ -5,6 +5,10 @@ void main() {
   group('asset type metadata templates', () {
     test('provides dedicated fields for common equipment types', () {
       expect(assetFieldsForType('حاسوب'), containsAll(['processor', 'ram', 'storage_capacity']));
+      expect(assetFieldsForType('حاسوب محمول'), containsAll(['processor', 'ram', 'storage_capacity']));
+      expect(assetFieldsForType('شاشة حاسوب'), containsAll(['monitor_size', 'monitor_resolution']));
+      expect(assetFieldsForType('Projector'), containsAll(['projector_technology', 'projector_brightness']));
+      expect(assetFieldsForType('نقطة وصول لاسلكية'), containsAll(['router_wireless', 'ip_address']));
       expect(assetFieldsForType('شاشة'), containsAll(['monitor_size', 'monitor_resolution']));
       expect(assetFieldsForType('طابعة'), containsAll(['printer_type', 'printer_ink_system']));
       expect(assetFieldsForType('سويتش'), containsAll(['switch_ports', 'switch_vlan']));
