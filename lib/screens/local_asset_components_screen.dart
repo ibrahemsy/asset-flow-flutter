@@ -44,10 +44,11 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
   Future<void> registerPart() async {
     final number=TextEditingController(), name=TextEditingController(), manufacturer=TextEditingController(), model=TextEditingController(), serial=TextEditingController(), reason=TextEditingController(text:'تسجيل قطعة');
     String type=LocalAssetComponentService.componentTypes.first;
+    final typeController=TextEditingController(text:type);
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
       title:const Text('تسجيل مكوّن داخلي'),content:SizedBox(width:440,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         CatalogAutocompleteField(
-          controller:TextEditingController(text:type),
+          controller:typeController,
           catalogKey:'component_types',
           suggestions:AssetFlowFieldOptions.componentTypes,
           decoration:InputDecoration(labelText:'نوع المكوّن',hintText:'اختر نوع المكوّن أو اكتب نوعاً جديداً',border:const OutlineInputBorder()),
@@ -105,7 +106,7 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
         await load();
       } catch(e) { message('فشل التسجيل: $e'); }
     }
-    for(final x in [number,name,manufacturer,model,serial,reason]) { x.dispose(); }
+    for(final x in [number,name,manufacturer,model,serial,reason,typeController]) { x.dispose(); }
   }
   Future<void> act(Map<String,Object?> p,String action) async {
     if(action=='replace') { await replacePart(p); return; }
