@@ -198,7 +198,7 @@ def setup(doc):
     font(hp.add_run("Asset Flow  |  دليل إدارة الأصول والعهدة"), 8.5, color=MID)
     fp = sec.footer.paragraphs[0]
     rtl(fp, WD_ALIGN_PARAGRAPH.CENTER)
-    font(fp.add_run("دليل المستخدم التشغيلي  •  صفحة "), 8.5, color=MID)
+    font(fp.add_run("دليل المستخدم الفعلي  •  صفحة "), 8.5, color=MID)
     page_field(fp)
 
 def cover_and_toc(doc, lines):
@@ -322,7 +322,7 @@ def main():
         body(doc, " ".join(parts))
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    doc.core_properties.title = "دليل المستخدم التشغيلي - Asset Flow"
+    doc.core_properties.title = "دليل المستخدم الفعلي - Asset Flow"
     doc.core_properties.subject = "شرح تفصيلي لنظام إدارة الأصول والعهدة"
     doc.core_properties.author = "دائرة الاتصالات - وزارة الطوارئ وإدارة الكوارث"
     doc.save(OUT)
