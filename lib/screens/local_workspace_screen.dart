@@ -131,6 +131,11 @@ const Set<String> _assetNumericMetadataKeys = {
   'printer_page_counter','projector_lamp_hours','ups_battery_count',
 };
 bool isNumericAssetMetadataField(String key) => _assetNumericMetadataKeys.contains(key);
+String? _nullIfEmpty(String value) {
+  final trimmed = value.trim();
+  return trimmed.isEmpty ? null : trimmed;
+}
+
 String manufacturerFieldForAssetModel(String key) {
   switch(key) {
     case 'cpu_model':
