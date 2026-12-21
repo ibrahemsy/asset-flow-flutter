@@ -1847,18 +1847,26 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                               e.value.text=selected.isEmpty?'':selected.first['name'].toString();
                             },
                           )
-                        : TextFormField(
-                            controller:e.value,
-                            readOnly:table=='employees' && e.key=='department' && row!=null,
-                            enabled:!(table=='employees' && e.key=='department' && row!=null),
-                            keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
-                            textInputAction:TextInputAction.next,
-                            decoration:InputDecoration(labelText: labels[e.key], hintText: assetFlowFieldHint(labels[e.key]),border:const OutlineInputBorder()),
-                            validator:(v){
-                              if(table=='employees' && e.key=='department')return null;
-                              return (v?.trim().isEmpty??true)?'هذا الحقل مطلوب':null;
-                            },
-                          ),
+                        : (table=='telecom_networks' && e.key=='type')
+                            ? CatalogAutocompleteField(
+                                controller:e.value,
+                                catalogKey:'network_types',
+                                suggestions:AssetFlowFieldOptions.networkTypes,
+                                decoration:InputDecoration(labelText:labels[e.key],hintText:'اختر نوع الشبكة أو اكتب نوعاً جديداً',border:const OutlineInputBorder()),
+                                validator:(v)=>(v?.trim().isEmpty??true)?'هذا الحقل مطلوب':null,
+                              )
+                            : TextFormField(
+                                controller:e.value,
+                                readOnly:table=='employees' && e.key=='department' && row!=null,
+                                enabled:!(table=='employees' && e.key=='department' && row!=null),
+                                keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
+                                textInputAction:TextInputAction.next,
+                                decoration:InputDecoration(labelText: labels[e.key], hintText: assetFlowFieldHint(labels[e.key]),border:const OutlineInputBorder()),
+                                validator:(v){
+                                  if(table=='employees' && e.key=='department')return null;
+                                  return (v?.trim().isEmpty??true)?'هذا الحقل مطلوب':null;
+                                },
+                              ),
               )).toList(),
             ),
           ),
@@ -1885,6 +1893,9 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                 'data_json':jsonEncode({'origin':'windows_local'}),
               };
         await _repo.save(table,id:row?['id']?.toString()??_uuid.v4(),actorId:widget.user.id,actorUsername:widget.user.username,values:values);
+        if(table=='telecom_networks'){
+          await LocalFieldCatalogService().remember('network_types',fields['type']?.text);
+        }
         final resources = _centralResourcesForTable(table);
         final synced = resources.isEmpty ? false : await _syncCentralResources(resources);
         if (_centralApi != null && resources.isNotEmpty && synced) {
