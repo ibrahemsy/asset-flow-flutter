@@ -15,6 +15,12 @@ class AssetFlowFieldOptions {
     'جهاز علمي / قياس', 'معدات ورشة', 'جهاز آخر',
   ];
 
+  static const assetCategories = <String>[
+    'أجهزة حاسوب', 'أجهزة شبكات', 'طابعات وماسحات', 'شاشات وأجهزة عرض',
+    'كاميرات وأنظمة مراقبة', 'تخزين ووسائط', 'طاقة وكهرباء', 'ملحقات',
+    'أجهزة هاتف واتصالات', 'معدات علمية وقياس', 'معدات ورشة', 'أخرى',
+  ];
+
   static const manufacturers = <String>[
     'Acer', 'Adata', 'AMD', 'Apple', 'APC', 'Aruba', 'ASRock', 'ASUS',
     'Axis', 'BenQ', 'Brother', 'Canon', 'Cisco', 'Cooler Master', 'Corsair',
@@ -114,6 +120,7 @@ class AssetFlowFieldOptions {
   }) {
     final key = fieldKey.toLowerCase();
     if (key == 'asset_type') return assetTypes;
+    if (key == 'category') return assetCategories;
     if (key == 'component_type') return componentTypes;
     if (key.contains('manufacturer')) return manufacturers;
     if (key == 'model') return modelsForAssetType(assetType);
@@ -159,6 +166,7 @@ class AssetFlowFieldOptions {
     final key = fieldKey.toLowerCase();
     if (key.contains('manufacturer')) return 'manufacturers';
     if (key == 'asset_type') return 'asset_types';
+    if (key == 'category') return 'asset_categories';
     if (key == 'component_type') return 'component_types';
     if (key == 'model') return 'models.asset.' + (assetType.trim().isEmpty ? 'general' : assetType.trim());
     if (key.contains('model')) return 'models.' + key;
