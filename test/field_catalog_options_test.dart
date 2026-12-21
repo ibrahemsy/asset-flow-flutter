@@ -11,13 +11,15 @@ void main() {
     });
 
     test('provides broad manufacturer choices', () {
-      expect(AssetFlowFieldOptions.manufacturers, containsAll(['Dell', 'HP', 'Lenovo', 'Cisco', 'Samsung']));
+      expect(AssetFlowFieldOptions.manufacturers, containsAll(['Dell', 'HP', 'Lenovo', 'Cisco', 'Samsung', 'Fluke', 'Dahua']));
     });
 
     test('filters model suggestions by asset type', () {
       expect(AssetFlowFieldOptions.modelsForAssetType('حاسوب محمول'), contains('Dell Latitude'));
       expect(AssetFlowFieldOptions.modelsForAssetType('طابعة'), contains('HP LaserJet'));
-      expect(AssetFlowFieldOptions.modelsForAssetType('سويتش'), contains('Cisco Catalyst'));
+      expect(AssetFlowFieldOptions.modelsForAssetType('سويتش'), contains('Cisco Catalyst 9300'));
+      expect(AssetFlowFieldOptions.modelsForAssetType('جدار ناري Firewall'), contains('Fortinet FortiGate 60F'));
+      expect(AssetFlowFieldOptions.modelsForAssetType('خزانة اتصالات Rack'), contains('APC NetShelter SX 42U'));
     });
 
     test('filters component models by component type', () {
@@ -36,6 +38,9 @@ void main() {
       expect(AssetFlowFieldOptions.units, contains('متر'));
       expect(AssetFlowFieldOptions.cableTypes, containsAll(['Cat6', 'Single-Mode Fiber OS2']));
       expect(AssetFlowFieldOptions.networkTypes, contains('شبكة ضيوف'));
+      expect(AssetFlowFieldOptions.networkUsageTypes, contains('أجهزة إنترنت الأشياء IoT'));
+      expect(AssetFlowFieldOptions.suggestionsForField('rack_type'), contains('Wall Mount'));
+      expect(AssetFlowFieldOptions.suggestionsForField('patch_panel_category'), contains('Cat6A'));
     });
 
     test('uses separate locally persisted catalog keys by model family', () {
@@ -48,6 +53,14 @@ void main() {
         'models.component.RAM',
       );
       expect(AssetFlowFieldOptions.catalogKeyForField('manufacturer'), 'manufacturers');
+      expect(
+        AssetFlowFieldOptions.catalogKeyForField('part_number', componentType: 'RAM'),
+        'part_numbers.component.RAM',
+      );
+      expect(
+        AssetFlowFieldOptions.catalogKeyForField('network_usage_type'),
+        'network_usage_types',
+      );
     });
   });
 }
