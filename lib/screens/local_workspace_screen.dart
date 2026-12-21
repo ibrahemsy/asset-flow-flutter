@@ -127,7 +127,30 @@ const Set<String> _assetNumericMetadataKeys = {
   'printer_page_counter','projector_lamp_hours','ups_battery_count',
 };
 bool isNumericAssetMetadataField(String key) => _assetNumericMetadataKeys.contains(key);
-Set<String> assetFieldsForType(String type) => _assetTypeMetadataKeys[type] ?? const <String>{};
+Set<String> assetFieldsForType(String type) {
+  const computerTypes={'حاسوب مكتبي','حاسوب محمول','Workstation','Mini PC'};
+  const displayTypes={'شاشة حاسوب','شاشة عرض تفاعلية'};
+  const printerTypes={'طابعة متعددة الوظائف','فاكس'};
+  const networkTypes={'مودم','نقطة وصول لاسلكية'};
+  const phoneTypes={'هاتف مكتبي'};
+  const surveillanceTypes={'DVR','NVR'};
+  if(computerTypes.contains(type)) return _assetTypeMetadataKeys['حاسوب']!;
+  if(displayTypes.contains(type)) return _assetTypeMetadataKeys['شاشة']!;
+  if(printerTypes.contains(type)) return _assetTypeMetadataKeys['طابعة']!;
+  if(networkTypes.contains(type)) return _assetTypeMetadataKeys['راوتر']!;
+  if(phoneTypes.contains(type)) return _assetTypeMetadataKeys['هاتف']!;
+  if(surveillanceTypes.contains(type)) return _assetTypeMetadataKeys['كاميرا مراقبة']!;
+  if({'وحدة تخزين خارجية HDD','وحدة تخزين خارجية SSD','USB Flash','NAS'}.contains(type)) {
+    return <String>{'external_drive_type','external_drive_capacity','ip_address','mac_address'};
+  }
+  if({'فأرة'}.contains(type)) return <String>{'mouse_manufacturer','mouse_model','mouse_serial'};
+  if({'لوحة مفاتيح'}.contains(type)) return <String>{'keyboard_manufacturer','keyboard_model','keyboard_serial'};
+  if({'كاميرا ويب','كاميرا مراقبة'}.contains(type)) return _assetTypeMetadataKeys['كاميرا مراقبة']!;
+  if({'سماعات','ميكروفون','قارئ بطاقات','USB Hub','شاحن','محول طاقة','بطارية لابتوب','بطارية CMOS','قاعدة تبريد','Docking Station','حقيبة لابتوب','وحدة توزيع كهرباء (PDU)'}.contains(type)) {
+    return <String>{'manufacturer','model','operational_status','notes'};
+  }
+  return _assetTypeMetadataKeys[type] ?? const <String>{};
+}
 Map<String, dynamic> metadataCompatibleWithAssetType(Map<String, dynamic> source, String selectedType) {
   final allowed = <String>{..._assetCommonMetadataKeys,...assetFieldsForType(selectedType)};
   if (selectedType == 'جهاز آخر') allowed.add('asset_type_other');
