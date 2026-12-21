@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../services/local_auth_service.dart';
 import '../services/local_network_service.dart';
+import '../services/local_network_infrastructure_service.dart';
 import '../services/local_repository.dart';
 
 /// Offline topology view derived only from local SQLite network records.
@@ -14,7 +15,8 @@ class LocalNetworkMapScreen extends StatefulWidget {
 class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
   final _repo=LocalRepository();
   final _service=LocalNetworkService();
-  List<Map<String,Object?>> _networks=[],_switches=[],_assignments=[];
+  final _infrastructure=LocalNetworkInfrastructureService();
+  List<Map<String,Object?>> _networks=[],_switches=[],_assignments=[],_cables=[];
   bool _loading=true;
   bool get _canEdit=>widget.user.isAdministrator||widget.user.role=='technician';
   @override
@@ -23,8 +25,13 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
   Future<void> _load()async{
     setState(()=>_loading=true);
     try{
-      final v=await Future.wait([_repo.all('telecom_networks', actorId: widget.user.id, actorUsername: widget.user.username),_service.switches(actorId:widget.user.id,username:widget.user.username),_service.assignments(actorId:widget.user.id,username:widget.user.username)]);
-      if(mounted)setState((){_networks=v[0];_switches=v[1];_assignments=v[2];});
+      final v=await Future.wait([
+        _repo.all('telecom_networks', actorId: widget.user.id, actorUsername: widget.user.username),
+        _service.switches(actorId:widget.user.id,username:widget.user.username),
+        _service.assignments(actorId:widget.user.id,username:widget.user.username),
+        _infrastructure.cables(actorId:widget.user.id,username:widget.user.username),
+      ]);
+      if(mounted)setState((){_networks=v[0];_switches=v[1];_assignments=v[2];_cables=v[3];});
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر إنشاء خريطة الشبكة: '+e.toString())));}
     finally{if(mounted)setState(()=>_loading=false);}
   }
@@ -223,6 +230,19 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
     const SizedBox(height:16),
     if(_networks.isEmpty)const Card(child:Padding(padding:EdgeInsets.all(16),child:Text('أضف أنواع الشبكات أولاً من قسم الشبكات.'))),
     for(final n in _networks)_networkGroup(n),
+    Card(margin:const EdgeInsets.only(bottom:16),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Row(children:[const Icon(Icons.cable_outlined),const SizedBox(width:8),Expanded(child:Text('وصلات الشبكة الفعلية (${_cables.length})',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))),]),
+      const SizedBox(height:8),
+      const Text('تُعرض الوصلات المسجلة بين الغرف ومخارج الشبكة ومنافذ السويتشات والأجهزة. تتحدث هذه القائمة من سجلات الكابلات المحلية عند فتح الخريطة أو تحديثها.'),
+      const Divider(),
+      if(_cables.isEmpty)const Text('لا توجد وصلات كابلات مسجلة بعد.'),
+      for(final cable in _cables) ListTile(
+        dense:true,
+        leading:Icon(cable['status']=='installed'?Icons.link:Icons.link_off,color:cable['status']=='installed'?Colors.green:Colors.orange),
+        title:Text('${cable['endpoint_a_label']??'طرف غير محدد'}  ↔  ${cable['endpoint_b_label']??'طرف غير محدد'}'),
+        subtitle:Text('${cable['cable_number']??'—'} • ${cable['cable_type']??'—'} • ${cable['length_m']??'—'} م • ${cable['status']??'غير محدد'}'),
+      ),
+    ]))),
     if(_unlinked().isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       const Text('سويتشات غير مرتبطة بشبكة',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
       const SizedBox(height:8),
