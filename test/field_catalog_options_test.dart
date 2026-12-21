@@ -8,6 +8,7 @@ void main() {
       expect(AssetFlowFieldOptions.assetTypes, contains('بطارية لابتوب'));
       expect(AssetFlowFieldOptions.assetTypes, contains('نقطة وصول لاسلكية'));
       expect(AssetFlowFieldOptions.assetTypes, isNot(contains('أثاث')));
+      expect(AssetFlowFieldOptions.componentTypes, contains('BIOS/UEFI'));
     });
 
     test('provides broad manufacturer choices', () {
