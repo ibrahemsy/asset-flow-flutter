@@ -113,6 +113,14 @@ class AssetFlowFieldOptions {
     'شبكة إدارة الأجهزة', 'شبكة لاسلكية Wi-Fi', 'شبكة خاصة', 'شبكة احتياطية', 'أخرى',
   ];
 
+  static const networkUsageTypes = <String>[
+    'شبكة محلية LAN', 'إنترنت WAN', 'مشترك',
+    'هواتف IP / VoIP', 'كاميرات مراقبة CCTV', 'شبكة خاصة', 'احتياطي',
+    'شبكة لاسلكية Wi-Fi', 'شبكة الخوادم ومراكز البيانات', 'شبكة الضيوف',
+    'شبكة إدارة الأجهزة', 'شبكة صوت واتصالات', 'التحكم بالدخول والأبواب',
+    'أجهزة إنترنت الأشياء IoT', 'شبكة النسخ الاحتياطي', 'أخرى',
+  ];
+
   static const inventoryCategories = <String>[
     'مستهلكات', 'حبر', 'تونر', 'قطعة غيار', 'مكونات حاسوب',
     'معدات شبكات', 'كابلات', 'ملحقات حاسوب', 'ملحقات طابعات',
@@ -155,6 +163,7 @@ class AssetFlowFieldOptions {
     if (key == 'component_type') return componentTypes;
     if (key == 'cable_type') return cableTypes;
     if (key == 'network_type') return networkTypes;
+    if (key == 'network_usage_type') return networkUsageTypes;
     if (key.contains('manufacturer')) return manufacturers;
     if (key == 'model') return modelsForAssetType(assetType);
     if (key == 'component_model' || key == 'model_component') {
@@ -254,6 +263,7 @@ class AssetFlowFieldOptions {
     if (key == 'category') return 'asset_categories';
     if (key == 'component_type') return 'component_types';
     if (key == 'network_type') return 'network_types';
+    if (key == 'network_usage_type') return 'network_usage_types';
     if (key == 'cable_type') return 'cable_types';
     if (key == 'part_number') return 'part_numbers.component.' + (componentType.trim().isEmpty ? 'general' : componentType.trim());
     if (key == 'model') return 'models.asset.' + (assetType.trim().isEmpty ? 'general' : assetType.trim());
