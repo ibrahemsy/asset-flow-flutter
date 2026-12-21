@@ -2262,6 +2262,9 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             labelText: table == 'employees'
                 ? 'بحث بالاسم أو الرقم الوظيفي أو القسم أو الهاتف'
                 : 'بحث بالاسم أو رقم الهاتف أو القسم',
+            hintText: table == 'employees'
+                ? 'اكتب اسم الموظف أو رقمه أو اسم القسم أو هاتفه'
+                : 'اكتب اسم الشخص أو رقم هاتفه أو القسم',
             prefixIcon: const Icon(Icons.search),
             suffixIcon: IconButton(
               tooltip: 'مسح البحث',
