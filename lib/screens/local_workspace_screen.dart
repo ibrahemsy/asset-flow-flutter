@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:uuid/uuid.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../services/local_auth_service.dart';
+import '../services/asset_flow_api_client.dart';
+import '../services/asset_flow_sync_service.dart';
 import '../services/local_repository.dart';
 import '../services/local_inventory_service.dart';
 import '../services/local_approval_service.dart';
@@ -22,6 +25,7 @@ import 'local_network_map_screen.dart';
 import 'local_network_infrastructure_screen.dart';
 import 'local_asset_components_screen.dart';
 import 'local_inventory_screen.dart';
+import 'local_settings_screen.dart';
 
 /// Return only devices whose stable foreign key points to this employee.
 /// Display names are deliberately not used as an identity fallback because
@@ -84,6 +88,7 @@ List<({String title, IconData icon})> localWorkspaceTabsForRole(String role) {
     if(isDirector)(title:'إدارة المستخدمين',icon:Icons.manage_accounts_outlined),
     if(canWrite)(title:'المكونات الداخلية للأصول',icon:Icons.memory_outlined),
     if(canWrite)(title:'المستودعات والمخزون',icon:Icons.warehouse_outlined),
+    if(isDirector)(title:'إعدادات النظام',icon:Icons.settings_outlined),
     (title:'دليل الموظفين',icon:Icons.badge_outlined),
     (title:'المساعدة',icon:Icons.help_outline),
   ];
@@ -151,6 +156,10 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   final _deviceSearchFocus = FocusNode(debugLabel: 'USB barcode search');
   final _employeeSearchController = TextEditingController();
   final _phoneSearchController = TextEditingController();
+  final _centralStorage = const FlutterSecureStorage();
+  AssetFlowApiClient? _centralApi;
+  bool _centralSyncing = false;
+  String? _centralSyncProgress;
   int _tab = 0;
   bool _loading = true;
   String? _error;
@@ -159,24 +168,151 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   bool get _canWrite => widget.user.role == 'director' || widget.user.role == 'technician';
 
   @override
-  void initState() { super.initState(); _reload(); }
+  void initState() { super.initState(); _reload(); _restoreCentralConnection(); }
   @override
   void dispose() {
     _deviceSearchController.dispose();
     _deviceSearchFocus.dispose();
     _employeeSearchController.dispose();
     _phoneSearchController.dispose();
+    _centralApi?.close();
     super.dispose();
   }
+  Future<bool> _syncCentralResources(Set<String> resources) async {
+    final api = _centralApi;
+    if (api == null) return true;
+    try {
+      final result = await AssetFlowSyncService().synchronize(api, onlyResources: resources);
+      if (result.hasFailures) {
+        _msg('تم الحفظ على الجهاز، لكن بعض البيانات لم تصل إلى الخادم: ${result.failures.take(3).join(' | ')}');
+        return false;
+      }
+      return true;
+    } catch (error) {
+      _msg('تم الحفظ على الجهاز، وتعذرت المزامنة المركزية: $error');
+      return false;
+    }
+  }
+
+  Set<String> _centralResourcesForTable(String table) => switch (table) {
+    'employees' => {'departments', 'employees'},
+    'devices' => {'devices'},
+    'phone_directory' => {'phone-directory'},
+    'telecom_networks' => {'telecom-networks'},
+    'network_switches' => {'network-switches'},
+    'custody_cards' => {'custody-cards'},
+    'maintenance_tickets' => {'maintenance-tickets'},
+    _ => {},
+  };
+
+  String _attachmentMimeType(String fileName) {
+    final extension = fileName.toLowerCase().split('.').last;
+    return switch (extension) {
+      'pdf' => 'application/pdf',
+      'png' => 'image/png',
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'webp' => 'image/webp',
+      'gif' => 'image/gif',
+      'txt' => 'text/plain',
+      'csv' => 'text/csv',
+      'doc' => 'application/msword',
+      'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'xls' => 'application/vnd.ms-excel',
+      'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      _ => 'application/octet-stream',
+    };
+  }
+
+  Future<void> _uploadDeviceAttachments(
+    List<LocalAttachment> attachments,
+    String deviceId,
+  ) async {
+    final api = _centralApi;
+    if (api == null || attachments.isEmpty) return;
+    final failures = <String>[];
+    var uploaded = 0;
+    for (final attachment in attachments) {
+      try {
+        final bytes = await _attachments.readBytes(
+          attachment,
+          actorId: widget.user.id,
+          actorUsername: widget.user.username,
+        );
+        await api.uploadAttachment(
+          id: attachment.id,
+          entityType: 'device',
+          entityId: deviceId,
+          fileName: attachment.originalName,
+          mimeType: _attachmentMimeType(attachment.originalName),
+          bytes: bytes,
+        );
+        uploaded++;
+      } catch (error) {
+        failures.add('${attachment.originalName}: $error');
+      }
+    }
+    if (failures.isNotEmpty) {
+      _msg('حُفظت المرفقات محلياً؛ رُفع $uploaded منها، وتعذر رفع ${failures.length}: ${failures.take(2).join('، ')}');
+    } else {
+      _msg('تم حفظ ${attachments.length} مرفق ورفعه إلى الخادم المركزي.');
+    }
+  }
+
+  Future<List<LocalAttachment>> _loadDeviceAttachments(String deviceId) async {
+    final local = await _attachments.list(
+      entityType: 'device',
+      entityId: deviceId,
+      actorId: widget.user.id,
+      actorUsername: widget.user.username,
+    );
+    final api = _centralApi;
+    if (api == null) return local;
+    final known = local.map((item) => item.id).toSet();
+    try {
+      final remote = await api.listAttachments(entityType: 'device', entityId: deviceId);
+      for (final row in remote) {
+        final id = row['id']?.toString() ?? '';
+        if (id.isEmpty || known.contains(id)) continue;
+        final sha = row['sha256']?.toString() ?? '';
+        if (sha.isEmpty) continue;
+        final bytes = await api.downloadAttachmentBytes(id);
+        await _attachments.importBytes(
+          id: id,
+          entityType: 'device',
+          entityId: deviceId,
+          originalName: row['original_name']?.toString() ?? 'attachment',
+          mimeType: row['mime_type']?.toString() ?? 'application/octet-stream',
+          bytes: bytes,
+          expectedSha256: sha,
+          actorId: widget.user.id,
+          actorUsername: widget.user.username,
+        );
+        known.add(id);
+      }
+    } catch (error) {
+      _msg('تعذر جلب بعض المرفقات المركزية؛ بقيت الملفات المحلية متاحة: $error');
+    }
+    return _attachments.list(
+      entityType: 'device',
+      entityId: deviceId,
+      actorId: widget.user.id,
+      actorUsername: widget.user.username,
+    );
+  }
+
   Future<void> _reload() async {
     setState(() { _loading = true; _error = null; });
     try {
       final privilegedRequests = _admin
-          ? _repo.all(
-              'pending_requests',
-              actorId: widget.user.id,
-              actorUsername: widget.user.username,
-            )
+          ? (_centralApi != null
+              ? _centralApi!.approvals(limit: 500).then(
+                  (rows) => rows.map((row) => Map<String, Object?>.from(row)).toList(),
+                )
+              : _repo.all(
+                  'pending_requests',
+                  actorId: widget.user.id,
+                  actorUsername: widget.user.username,
+                ))
           : Future.value(<Map<String, Object?>>[]);
       final privilegedAudit = _admin
           ? _repo.auditLogs(
@@ -200,7 +336,295 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     } catch(e) { if(mounted) setState(()=>_error=e.toString()); }
     finally { if(mounted) setState(()=>_loading=false); }
   }
+  Future<String> _submitApprovalRequest({
+    required String table,
+    required String action,
+    required String entityId,
+    Map<String, Object?> values = const {},
+    required String details,
+  }) async {
+    final central = _centralApi;
+    if (central == null) {
+      return _approvals.submit(
+        actorId: widget.user.id,
+        actorUsername: widget.user.username,
+        table: table,
+        action: action,
+        entityId: entityId,
+        values: values,
+        details: details,
+      );
+    }
+
+    final result = await central.createApproval(
+      requestType: action,
+      entityType: table,
+      entityId: entityId,
+      data: {
+        'action': action,
+        'table': table,
+        'values': values,
+        'details': details,
+      },
+    );
+    final requestId = result['id']?.toString() ?? '';
+    if (requestId.isEmpty) {
+      throw const AssetFlowApiException('The central server did not return an approval request ID.');
+    }
+    return requestId;
+  }
+
   void _msg(String s) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s))); }
+  Future<void> _restoreCentralConnection() async {
+    try {
+      final savedUrl = await _centralStorage.read(key: 'asset_flow.central_api_url');
+      final configuredUrl = AssetFlowApiClient.configuredBaseUrl.trim();
+      final url = savedUrl != null && savedUrl.trim().isNotEmpty
+          ? savedUrl.trim()
+          : configuredUrl;
+      final boundUsername = await _centralStorage.read(key: 'asset_flow.central_api_username');
+      if (url.isEmpty || boundUsername != widget.user.username) return;
+      final client = AssetFlowApiClient(baseUrl: url);
+      if ((savedUrl == null || savedUrl.trim().isEmpty) && configuredUrl.isNotEmpty) {
+        await _centralStorage.write(key: 'asset_flow.central_api_url', value: configuredUrl);
+      }
+      if (!await client.isAuthenticated) {
+        await client.close();
+        return;
+      }
+      final remoteUser = await client.currentUser();
+      if (remoteUser['username'] != widget.user.username ||
+          remoteUser['role'] != widget.user.role) {
+        await client.signOut();
+        await client.close();
+        return;
+      }
+      if (!mounted) {
+        await client.close();
+        return;
+      }
+      await _centralApi?.close();
+      setState(() => _centralApi = client);
+      await _syncWithCentralServer();
+    } catch (_) {
+      // Keep the local workspace usable while the central server is offline.
+    }
+  }
+
+  Future<void> _connectToCentralServer() async {
+    final savedUrl = await _centralStorage.read(key: 'asset_flow.central_api_url') ?? '';
+    final initialUrl = savedUrl.trim().isNotEmpty
+        ? savedUrl.trim()
+        : AssetFlowApiClient.configuredBaseUrl.trim();
+    final url = TextEditingController(text: initialUrl);
+    final username = TextEditingController(text: widget.user.username);
+    final displayName = TextEditingController(text: widget.user.displayName);
+    final password = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    var bootstrap = false;
+    try {
+      final credentials = await showDialog<({String url, String username, String displayName, String password, bool bootstrap})>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, refresh) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: AlertDialog(
+              title: const Text('ربط التطبيق بالخادم المركزي'),
+              content: SizedBox(
+                width: 480,
+                child: Form(
+                  key: formKey,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('أدخل عنوان خدمة .NET التي تستخدم قاعدة SQLite المركزية. بعد نجاح الدخول ستتم مزامنة السجلات المشتركة مع قاعدة الجهاز.'),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: url,
+                          textDirection: TextDirection.ltr,
+                          keyboardType: TextInputType.url,
+                          decoration: const InputDecoration(labelText: 'عنوان الخادم', hintText: 'https://server.example.com'),
+                          validator: (value) {
+                            final uri = Uri.tryParse(value?.trim() ?? '');
+                            return uri == null || !uri.hasAuthority || !['http', 'https'].contains(uri.scheme)
+                                ? 'أدخل عنوان HTTP أو HTTPS صحيحاً'
+                                : null;
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: username,
+                          textDirection: TextDirection.ltr,
+                          decoration: const InputDecoration(labelText: 'اسم مستخدم الخادم'),
+                          validator: (value) => value == null || value.trim().isEmpty ? 'اسم المستخدم مطلوب' : null,
+                        ),
+                        const SizedBox(height: 12),
+                        if (bootstrap) ...[
+                          TextFormField(
+                            controller: displayName,
+                            decoration: const InputDecoration(labelText: 'الاسم الظاهر للمدير الأول'),
+                            validator: (value) => value == null || value.trim().length < 2 ? 'أدخل الاسم الكامل' : null,
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        TextFormField(
+                          controller: password,
+                          obscureText: true,
+                          textDirection: TextDirection.ltr,
+                          decoration: const InputDecoration(labelText: 'كلمة مرور الخادم'),
+                          validator: (value) => value == null || value.length < 10 ? 'كلمة المرور يجب ألا تقل عن 10 أحرف' : null,
+                        ),
+                        const SizedBox(height: 12),
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          value: bootstrap,
+                          onChanged: (value) => refresh(() => bootstrap = value == true),
+                          title: const Text('إنشاء المدير الأول على الخادم'),
+                          subtitle: const Text('فعّل هذا الخيار في أول تهيئة فقط، عندما لا توجد حسابات مركزية بعد.'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+                FilledButton(
+                  onPressed: () {
+                    if (!formKey.currentState!.validate()) return;
+                    Navigator.pop(dialogContext, (
+                      url: url.text.trim(),
+                      username: username.text.trim(),
+                      displayName: displayName.text.trim(),
+                      password: password.text,
+                      bootstrap: bootstrap,
+                    ));
+                  },
+                  child: const Text('اتصال ومزامنة'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (credentials == null) return;
+      if (credentials.username != widget.user.username) {
+        _msg('يجب استخدام اسم حساب الخادم نفسه المستخدم في تسجيل الدخول المحلي حتى لا تنتقل صلاحيات مستخدم إلى مستخدم آخر.');
+        return;
+      }
+
+      final client = AssetFlowApiClient(baseUrl: credentials.url);
+      try {
+        if (credentials.bootstrap) {
+          await client.bootstrap(
+            username: credentials.username,
+            displayName: credentials.displayName,
+            password: credentials.password,
+          );
+        } else {
+          await client.signIn(username: credentials.username, password: credentials.password);
+        }
+        final remoteUser = await client.currentUser();
+        if (remoteUser['username'] != widget.user.username ||
+            remoteUser['role'] != widget.user.role) {
+          throw StateError('يجب أن يتطابق حساب الخادم ودوره مع حساب التطبيق المحلي.');
+        }
+        await _centralStorage.write(key: 'asset_flow.central_api_url', value: credentials.url);
+        await _centralStorage.write(key: 'asset_flow.central_api_username', value: credentials.username);
+        await _centralApi?.close();
+        if (!mounted) {
+          await client.close();
+          return;
+        }
+        setState(() => _centralApi = client);
+        await _syncWithCentralServer();
+      } catch (error) {
+        await client.close();
+        _msg('تعذر الاتصال بالخادم المركزي: $error');
+      }
+    } finally {
+      url.dispose();
+      username.dispose();
+      displayName.dispose();
+      password.dispose();
+    }
+  }
+
+  Future<void> _syncWithCentralServer() async {
+    final api = _centralApi;
+    if (api == null) {
+      await _connectToCentralServer();
+      return;
+    }
+    if (_centralSyncing) return;
+    setState(() { _centralSyncing = true; _centralSyncProgress = 'بدء المزامنة'; });
+    try {
+      final result = await AssetFlowSyncService().synchronize(
+        api,
+        onProgress: (resource, completed, total) {
+          if (mounted) setState(() => _centralSyncProgress = '$resource ($completed/$total)');
+        },
+      );
+      if (!mounted) return;
+      final summary = StringBuffer()
+        ..writeln('اكتملت دورة المزامنة مع الخادم المركزي.')
+        ..writeln('أُرسلت إلى الخادم: ${result.pushed}')
+        ..writeln('استُقبلت إلى هذا الجهاز: ${result.pulled}')
+        ..writeln('دون تغيير: ${result.unchanged}')
+        ..writeln('تجاوزت لأسباب الحماية أو قواعد العمل: ${result.skipped}');
+      if (result.warnings.isNotEmpty) {
+        summary.writeln('تنبيهات تتطلب إجراءً:');
+        for (final warning in result.warnings.take(8)) {
+          summary.writeln('• $warning');
+        }
+      }
+      if (result.failures.isNotEmpty) {
+        summary.writeln('عمليات لم تكتمل (${result.failures.length}):');
+        for (final failure in result.failures.take(8)) {
+          summary.writeln('• $failure');
+        }
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: Text(result.hasAlerts ? 'اكتملت المزامنة مع تنبيهات' : 'اكتملت المزامنة'),
+            content: SizedBox(
+              width: 520,
+              child: SingleChildScrollView(child: SelectableText(summary.toString())),
+            ),
+            actions: [
+              FilledButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('موافق')),
+            ],
+          ),
+        ),
+      );
+      await _reload();
+    } catch (error) {
+      _msg('فشلت المزامنة: $error');
+    } finally {
+      if (mounted) setState(() { _centralSyncing = false; _centralSyncProgress = null; });
+    }
+  }
+
+  Future<void> _disconnectCentralServer() async {
+    await _centralApi?.signOut();
+    await _centralApi?.close();
+    await _centralStorage.delete(key: 'asset_flow.central_api_url');
+    await _centralStorage.delete(key: 'asset_flow.central_api_username');
+    if (mounted) setState(() => _centralApi = null);
+    _msg('تم فصل الاتصال المركزي. بيانات قاعدة هذا الجهاز لم تُحذف.');
+  }
+
+  Future<void> _logout() async {
+    await _centralApi?.signOut();
+    await _centralApi?.close();
+    _centralApi = null;
+    widget.onLogout();
+  }
+
   Future<void> _changePassword() async {
     final current = TextEditingController();
     final next = TextEditingController();
@@ -529,15 +953,14 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           if(table=='devices')'status':'متاح',
           'data_json':jsonEncode({'origin':'viewer_approval_request'}),
         };
-        await _approvals.submit(
-          actorId:widget.user.id,
-          actorUsername:widget.user.username,
-          table:table,
-          action:'upsert',
-          entityId:_uuid.v4(),
-          values:values,
-          details:'طلب إضافة ${tables[table]}',
+        await _submitApprovalRequest(
+          table: table,
+          action: 'upsert',
+          entityId: _uuid.v4(),
+          values: values,
+          details: 'طلب إضافة ${tables[table]}',
         );
+        await _reload();
         _msg('تم إرسال طلب الإضافة إلى المدير للمراجعة.');
       }catch(e){_msg('تعذر إرسال الطلب: $e');}
     }
@@ -567,11 +990,13 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       ));
       if(confirm!=true)return;
       try{
-        await _approvals.submit(
-          actorId:widget.user.id,actorUsername:widget.user.username,
-          table:table,action:'delete',entityId:id,
-          details:'طلب حذف سجل من نوع $table',
+        await _submitApprovalRequest(
+          table: table,
+          action: 'delete',
+          entityId: id,
+          details: 'طلب حذف سجل من نوع $table',
         );
+        await _reload();
         _msg('تم إرسال طلب الحذف إلى المدير.');
       }catch(e){_msg('تعذر إرسال الطلب: $e');}
       return;
@@ -627,11 +1052,14 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                 for(final e in fields.entries)
                   e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
               };
-        await _approvals.submit(
-          actorId:widget.user.id,actorUsername:widget.user.username,
-          table:table,action:'upsert',entityId:id,values:values,
-          details:'طلب تعديل سجل من نوع $table',
+        await _submitApprovalRequest(
+          table: table,
+          action: 'upsert',
+          entityId: id,
+          values: values,
+          details: 'طلب تعديل سجل من نوع $table',
         );
+        await _reload();
         _msg('تم إرسال طلب التعديل إلى المدير.');
       }catch(e){_msg('تعذر إرسال الطلب: $e');}
     }
@@ -858,7 +1286,11 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           actorUsername:widget.user.username,
           values:baseValues,
         );
-        _msg('تم حفظ الأصل في SQLite على هذا الجهاز.'); await _reload();
+        final synced = await _syncCentralResources({'devices'});
+        _msg(synced && _centralApi != null
+            ? 'تم حفظ الأصل ومزامنته مع الخادم المركزي.'
+            : 'تم حفظ الأصل في SQLite على هذا الجهاز.');
+        await _reload();
       } catch(e) {_msg('فشل الحفظ: $e');}
     }
     for(final c in fields.values){c.dispose();}
@@ -1050,12 +1482,30 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     )));
     if(accepted==true){
       try{
-        await _departments.transferEmployee(
-          employeeId:employee['id'].toString(),destinationDepartmentId:destination!,
-          actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text.trim(),
-        );
+        var centralMessage = '';
+        final central = _centralApi;
+        if (central != null) {
+          await central.transferEmployeeDepartment(
+            employeeId: employee['id'].toString(),
+            departmentId: destination!,
+            reason: reason.text.trim(),
+          );
+          final sync = await AssetFlowSyncService().synchronize(
+            central,
+            onlyResources: {'departments', 'employees', 'employee-department-movements'},
+          );
+          centralMessage = sync.hasFailures
+              ? ' نُفذت الحركة مركزياً، لكن تعذرت مزامنة بعض البيانات: ${sync.failures.take(2).join('، ')}'
+              : ' وتم تسجيل الحركة نفسها على الجهاز والخادم المركزي.';
+        } else {
+          await _departments.transferEmployee(
+            employeeId:employee['id'].toString(),destinationDepartmentId:destination!,
+            actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text.trim(),
+          );
+          centralMessage = ' وسُجلت الحركة محلياً.';
+        }
         await _reload();
-        _msg('تم نقل الموظف وتسجيل الحركة في تاريخه.');
+        _msg('تم نقل الموظف وتسجيل الحركة في تاريخه.$centralMessage');
       }catch(e){_msg('تعذر نقل الموظف: $e');}
     }
     reason.dispose();
@@ -1080,14 +1530,29 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     ));
     if(accepted==true){
       try{
+        final departmentId = _uuid.v4();
         await _departments.createDepartment(
-          id: _uuid.v4(),
+          id: departmentId,
           code: code.text.trim(),
           name: name.text.trim(),
           actorId: widget.user.id,
           actorUsername: widget.user.username,
         );
-        _msg('تم إنشاء القسم.');
+        var message = 'تم إنشاء القسم محلياً.';
+        if (_centralApi != null) {
+          try {
+            await _centralApi!.create('departments', {
+              'id': departmentId,
+              'code': code.text.trim(),
+              'name': name.text.trim(),
+              'is_active': 1,
+            });
+            message = 'تم إنشاء القسم محلياً وعلى الخادم المركزي.';
+          } catch (error) {
+            message = 'تم إنشاء القسم محلياً، وتعذرت إضافته مركزياً: $error';
+          }
+        }
+        _msg(message);
       }catch(e){_msg('تعذر إنشاء القسم: $e');}
     }
     code.dispose();name.dispose();
@@ -1348,13 +1813,37 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                 'data_json':jsonEncode({'origin':'windows_local'}),
               };
         await _repo.save(table,id:row?['id']?.toString()??_uuid.v4(),actorId:widget.user.id,actorUsername:widget.user.username,values:values);
-        _msg(table == 'employees' ? 'تم حفظ بيانات الموظف محلياً.' : 'تم حفظ السجل محلياً.');await _reload();
+        final resources = _centralResourcesForTable(table);
+        final synced = resources.isEmpty ? false : await _syncCentralResources(resources);
+        if (_centralApi != null && resources.isNotEmpty && synced) {
+          _msg(table == 'employees' ? 'تم حفظ بيانات الموظف ومزامنتها مركزياً.' : 'تم حفظ السجل ومزامنته مركزياً.');
+        } else {
+          _msg(table == 'employees' ? 'تم حفظ بيانات الموظف محلياً.' : 'تم حفظ السجل محلياً.');
+        }
+        await _reload();
       }catch(e){_msg('تعذر الحفظ: $e');}
     }
     for(final controller in fields.values){controller.dispose();}
   }
   Future<void> _deleteGeneric(String table, Map<String,Object?> row) async {
     if (table == 'movements') { _msg('لا يمكن حذف سجل حركة مرتبط بتاريخ العهدة.'); return; }
+    final central = _centralApi;
+    if (central != null) {
+      if (!_canWrite) { _msg('لا تملك صلاحية طلب حذف السجلات.'); return; }
+      try {
+        await _submitApprovalRequest(
+          table: table,
+          action: 'delete',
+          entityId: row['id'].toString(),
+          details: 'طلب حذف سجل من نوع ' + table,
+        );
+        await _reload();
+        _msg('أُرسل طلب الحذف إلى قائمة الموافقات؛ لن يُحذف السجل قبل اعتماده.');
+      } catch (error) {
+        _msg('تعذر إرسال طلب الحذف: $error');
+      }
+      return;
+    }
     if (!_canWrite) { _msg('لا تملك صلاحية حذف السجلات.'); return; }
     final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:const Text('تأكيد الحذف'),content:Text(table == 'network_switches' ? 'سيُحذف السويتش وسجل منافذه الفارغة. يجب إلغاء ربط جميع الأجهزة أولاً.' : 'هل تريد حذف هذا السجل؟'),
@@ -1373,6 +1862,23 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   }
 
   Future<void> _deleteDevice(Map<String,Object?> row) async {
+    final central = _centralApi;
+    if (central != null) {
+      if (!_canWrite) { _msg('لا تملك صلاحية طلب حذف الأصول.'); return; }
+      try {
+        await _submitApprovalRequest(
+          table: 'devices',
+          action: 'delete',
+          entityId: row['id'].toString(),
+          details: 'طلب إخراج أصل من السجل',
+        );
+        await _reload();
+        _msg('أُرسل طلب حذف الأصل إلى قائمة الموافقات؛ سيتحقق الخادم من العهدة والروابط قبل التنفيذ.');
+      } catch (error) {
+        _msg('تعذر إرسال طلب حذف الأصل: $error');
+      }
+      return;
+    }
     if (!_canWrite) { _msg('لا تملك صلاحية حذف الأصول.'); return; }
     final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('حذف الأصل'),content:Text('هل تريد حذف ${row['name']}؟'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
     if(yes!=true)return;
@@ -1383,10 +1889,24 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     final tabs = localWorkspaceTabsForRole(widget.user.role);
     return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
       appBar:AppBar(title:const Text('نظام إدارة الأصول والعهدة'),actions:[
+        if (_centralSyncing)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Center(child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, semanticsLabel: _centralSyncProgress))),
+          ),
+        if (_centralApi != null)
+          IconButton(
+            onPressed: _centralSyncing ? null : _syncWithCentralServer,
+            tooltip: _centralSyncing ? (_centralSyncProgress ?? 'المزامنة جارية') : 'مزامنة مع الخادم المركزي',
+            icon: const Icon(Icons.sync),
+          ),
         if(widget.user.role=='viewer')IconButton(onPressed:_requestNewRecord,tooltip:'طلب إضافة سجل للموافقة',icon:const Icon(Icons.post_add_outlined)),
         IconButton(onPressed:_reload,tooltip:'تحديث',icon:const Icon(Icons.refresh)),
         PopupMenuButton<String>(onSelected:(v)async{
-          if(v=='logout')widget.onLogout();
+          if(v=='centralConnect') await _connectToCentralServer();
+          if(v=='centralSync') await _syncWithCentralServer();
+          if(v=='centralDisconnect') await _disconnectCentralServer();
+          if(v=='logout')await _logout();
           if(v=='password')await _changePassword();
           if(v=='recovery')await _setBackupPassword();
           if(v=='backup'){
@@ -1431,6 +1951,9 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           }
         },itemBuilder:(_)=>[
           PopupMenuItem(enabled:false,child:Text('${widget.user.displayName} — ${widget.user.username}')),
+          const PopupMenuItem(value:'centralConnect',child:Text('ربط أو تغيير الخادم المركزي')),
+          if (_centralApi != null) const PopupMenuItem(value:'centralSync',child:Text('مزامنة البيانات مع الخادم')),
+          if (_centralApi != null) const PopupMenuItem(value:'centralDisconnect',child:Text('فصل الخادم المركزي')),
           const PopupMenuItem(value:'password',child:Text('تغيير كلمة المرور')),
           if(_admin)const PopupMenuItem(value:'recovery',child:Text('إعداد كلمة المرور الاحتياطية')),
           if(_admin)const PopupMenuItem(value:'backup',child:Text('نسخ احتياطي محلي')),
@@ -1568,20 +2091,21 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     if(_tab==1)return _list('الأصول والأجهزة',_devices,table:'devices',editable:true);
     if(_tab==2)return _list('العهد',_cards,table:'custody_cards',editable:true);
     if(_tab==3)return _list('الحركات',_moves,table:'movements',editable:false);
-    if(_tab==4)return LocalMaintenanceScreen(user:widget.user);
+    if(_tab==4)return LocalMaintenanceScreen(user:widget.user, centralApi:_centralApi);
     if(_tab==5)return _list('دليل الهواتف',_phones,table:'phone_directory',editable:true);
     if(_tab==6)return _list('الشبكات',_networks,table:'telecom_networks',editable:true);
     if(_tab==7)return _list('السويتشات',_switches,table:'network_switches',editable:true);
     if(_tab==8)return LocalNetworkPortsScreen(user:widget.user);
-    if(_tab==9)return LocalCustodyScreen(user:widget.user);
-    if(_tab==10)return LocalReportsScreen(user:widget.user);
+    if(_tab==9)return LocalCustodyScreen(user:widget.user, centralApi:_centralApi);
+    if(_tab==10)return LocalReportsScreen(user:widget.user, centralApi:_centralApi);
     if(_tab==11)return LocalNetworkMapScreen(user:widget.user);
-    if(_tab==12)return LocalNetworkInfrastructureScreen(user:widget.user);
+    if(_tab==12)return LocalNetworkInfrastructureScreen(user:widget.user, centralApi:_centralApi);
     if(_admin&&_tab==13)return _list('سجل التدقيق',_auditLogs,table:'audit_logs');
     if(_admin&&_tab==14)return _list('طلبات الموافقة',_requests,table:'pending_requests');
-    if(_admin&&_tab==15)return LocalUserAdministrationScreen(administrator:widget.user);
-    if(_canWrite&&_tab==(_admin?16:13))return LocalAssetComponentsScreen(user:widget.user);
-    if(_canWrite&&_tab==(_admin?17:14))return LocalInventoryScreen(user:widget.user);
+    if(_admin&&_tab==15)return LocalUserAdministrationScreen(administrator:widget.user, centralApi:_centralApi);
+    if(_canWrite&&_tab==(_admin?16:13))return LocalAssetComponentsScreen(user:widget.user, centralApi:_centralApi);
+    if(_canWrite&&_tab==(_admin?17:14))return LocalInventoryScreen(user:widget.user, centralApi:_centralApi);
+    if(_admin&&_tab==18)return LocalSettingsScreen(user:widget.user);
     if(_tab==tabCount-2)return _list('دليل الموظفين',_employees,table:'employees',editable:true);
     if(_tab==tabCount-1)return const LocalHelpScreen();
     return const Center(child:Text('القسم غير متاح'));
@@ -1811,7 +2335,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           if(v=='edit'&&_canWrite){if(table=='devices')_editDevice(r);else _editGeneric(table,_fieldsFor(table),r);}
           if(v=='delete'&&_canWrite){if(table=='devices')_deleteDevice(r);else _deleteGeneric(table,r);}
           if(v=='attach'&&table=='devices'&&_canWrite){
-            try{final added=await _attachments.addFiles(entityType:'device',entityId:r['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);_msg('تمت إضافة ${added.length} مرفق.');}
+            try{final added=await _attachments.addFiles(entityType:'device',entityId:r['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);if(_centralApi!=null){await _uploadDeviceAttachments(added,r['id'].toString());}else{_msg('تم حفظ ${added.length} مرفق محلياً.');}}
             catch(e){_msg('تعذرت إضافة المرفق: $e');}
           }
           if((v=='approve'||v=='reject')&&table=='pending_requests'){
@@ -1837,13 +2361,42 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
               reason=controller.text.trim();controller.dispose();if(accepted!=true)return;
             }
             try{
-              await _approvals.review(requestId:r['id'].toString(),administratorId:widget.user.id,administratorUsername:widget.user.username,approve:v=='approve',reason:reason);
-              _msg(v=='approve'?'تم اعتماد الطلب وتنفيذ التعديل محلياً.':'تم رفض الطلب.');await _reload();
+              final central = _centralApi;
+              if (central != null) {
+                await central.reviewApproval(
+                  r['id'].toString(),
+                  decision: v == 'approve' ? 'approved' : 'rejected',
+                  reason: reason,
+                );
+                if (v == 'approve') {
+                  final resources = _centralResourcesForTable(
+                    r['entity_type']?.toString() ?? '',
+                  );
+                  if (resources.isNotEmpty) {
+                    await AssetFlowSyncService().synchronize(
+                      central,
+                      onlyResources: resources,
+                    );
+                  }
+                }
+              } else {
+                await _approvals.review(
+                  requestId: r['id'].toString(),
+                  administratorId: widget.user.id,
+                  administratorUsername: widget.user.username,
+                  approve: v == 'approve',
+                  reason: reason,
+                );
+              }
+              _msg(v=='approve'
+                  ? (central != null ? 'تم اعتماد الطلب وتنفيذ التعديل على الخادم المركزي.' : 'تم اعتماد الطلب وتنفيذ التعديل محلياً.')
+                  : 'تم رفض الطلب.');
+              await _reload();
             }catch(e){_msg('تعذرت مراجعة الطلب: $e');}
           }
           if(v=='view_attach'&&table=='devices'){
             try{
-              final items=await _attachments.list(entityType:'device',entityId:r['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username);
+              final items=await _loadDeviceAttachments(r['id'].toString());
               if(!mounted)return;
               showDialog(context:context,builder:(ctx)=>AlertDialog(
                 title:Text('مرفقات الأصل — ${r['name']??r['asset_number']??''}'),
@@ -1858,10 +2411,31 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                       icon:const Icon(Icons.delete_outline),
                       onPressed:()async{
                         try{
-                          await _attachments.delete(a.id,actorId:widget.user.id,actorUsername:widget.user.username);
+                          // Persist the local deletion tombstone first so an
+                          // offline or interrupted request can be replayed.
+                          await _attachments.delete(
+                            a.id,
+                            actorId: widget.user.id,
+                            actorUsername: widget.user.username,
+                          );
+                          var queuedForSync = _centralApi == null;
+                          final central = _centralApi;
+                          if (central != null) {
+                            try {
+                              await central.deleteAttachment(a.id);
+                            } on AssetFlowApiException catch (error) {
+                              if (error.statusCode != 404) queuedForSync = true;
+                            } catch (_) {
+                              queuedForSync = true;
+                            }
+                          }
                           if(ctx.mounted)Navigator.pop(ctx);
-                          _msg('تم حذف المرفق.');
-                        }catch(error){_msg('تعذر حذف المرفق: $error');}
+                          _msg(
+                            queuedForSync
+                                ? 'حُذف المرفق محلياً، وحُفظ طلب الحذف لإرساله عند عودة الاتصال.'
+                                : 'تم حذف المرفق محلياً ومركزياً.',
+                          );
+                        }catch(error){_msg('تعذر حذف المرفق محلياً: $error');}
                       },
                     ),
                   )).toList())),

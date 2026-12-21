@@ -28,7 +28,7 @@ void main() {
       () async {
     final db = await database.database;
     final version = await db.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 20);
+    expect(version.single.values.single, 22);
 
     final tableRows = await db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table'",
@@ -52,6 +52,8 @@ void main() {
     expect(segmentColumns.map((row) => row['name']), containsAll(['stock_item_id','stock_warehouse_id','stock_movement_number']));
     final historyTables = await db.rawQuery("SELECT name FROM sqlite_master WHERE type='table'");
     expect(historyTables.map((row)=>row['name']), contains('network_cable_route_segment_history'));
+    expect(historyTables.map((row)=>row['name']), contains('attachment_deletion_outbox'));
+    expect(historyTables.map((row)=>row['name']), contains('custody_operation_outbox'));
     final cableColumns = await db.rawQuery('PRAGMA table_info(network_cables)');
     expect(cableColumns.map((row) => row['name']),
       containsAll(['stock_item_id', 'stock_warehouse_id', 'stock_movement_number']));
@@ -60,6 +62,8 @@ void main() {
       'app_users',
       'local_password_recovery',
       'app_settings',
+      'attachment_deletion_outbox',
+      'custody_operation_outbox',
       'devices',
       'employees',
       'departments',
@@ -167,7 +171,7 @@ void main() {
     await database.close();
 
     final upgraded = await database.database;
-    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 20);
+    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 22);
     final tables = (await upgraded.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table'",
     )).map((row) => row['name'].toString()).toSet();

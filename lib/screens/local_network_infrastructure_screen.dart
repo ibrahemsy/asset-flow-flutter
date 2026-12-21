@@ -1,12 +1,15 @@
 import 'dart:convert';
+import '../services/asset_flow_api_client.dart';
+import '../services/asset_flow_sync_service.dart';
 import 'package:flutter/material.dart';
 
 import '../services/local_auth_service.dart';
 import '../services/local_network_infrastructure_service.dart';
 
 class LocalNetworkInfrastructureScreen extends StatefulWidget {
-  const LocalNetworkInfrastructureScreen({super.key, required this.user});
+  const LocalNetworkInfrastructureScreen({super.key, required this.user, this.centralApi});
   final LocalUser user;
+  final AssetFlowApiClient? centralApi;
 
   @override
   State<LocalNetworkInfrastructureScreen> createState() => _LocalNetworkInfrastructureScreenState();
@@ -84,6 +87,16 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
   Future<void> _load() async {
     if (mounted) setState(() => _loading = true);
     try {
+      if (widget.centralApi != null) {
+        final sync = await AssetFlowSyncService().synchronize(widget.centralApi!);
+        if (sync.hasAlerts && mounted) {
+          final details = [
+            ...sync.warnings.take(2),
+            ...sync.failures.take(2),
+          ].join(' | ');
+          _message('تنبيهات تحديث عناصر الشبكة: $details');
+        }
+      }
       final values = await Future.wait([
         _service.buildings(actorId: widget.user.id, username: widget.user.username),
         _service.outlets(actorId: widget.user.id, username: widget.user.username),
@@ -455,20 +468,44 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     ));
     if (accepted == true) {
       await _runSave(() async {
-        await _service.createCable(
-          cableNumber: _cableNumber.text,
-          connectionType: connection,
-          endpointAType: aType, endpointAId: aId!,
-          endpointAPort: aType == 'device' ? _endpointAPort.text : null,
-          endpointBType: bType, endpointBId: bId!,
-          endpointBPort: bType == 'device' ? _endpointBPort.text : null,
-          cableType: _cableType.text,
-          lengthMeters: double.parse(_length.text.trim().replaceAll(',', '.')),
-          lengthKind: lengthKind, usageType: usage,
-          stockItemId: issueFromStock ? selectedStockItemId : null,
-          stockWarehouseId: issueFromStock ? selectedWarehouseId : null,
-          actorId: widget.user.id, username: widget.user.username,
-        );
+        final amount = double.parse(_length.text.trim().replaceAll(',', '.'));
+        final central = widget.centralApi;
+        if (central != null) {
+          await central.createNetworkCable({
+            'id': DateTime.now().microsecondsSinceEpoch.toString(),
+            'cableNumber': _cableNumber.text.trim(),
+            'connectionType': connection,
+            'endpointAType': aType,
+            'endpointAId': aId!,
+            'endpointAPort': aType == 'device' ? _endpointAPort.text.trim() : null,
+            'endpointBType': bType,
+            'endpointBId': bId!,
+            'endpointBPort': bType == 'device' ? _endpointBPort.text.trim() : null,
+            'cableType': _cableType.text.trim(),
+            'lengthMeters': amount,
+            'lengthKind': lengthKind,
+            'usageType': usage,
+            'status': 'installed',
+            'stockItemId': issueFromStock ? selectedStockItemId : null,
+            'stockWarehouseId': issueFromStock ? selectedWarehouseId : null,
+            'notes': null,
+          });
+        } else {
+          await _service.createCable(
+            cableNumber: _cableNumber.text,
+            connectionType: connection,
+            endpointAType: aType, endpointAId: aId!,
+            endpointAPort: aType == 'device' ? _endpointAPort.text : null,
+            endpointBType: bType, endpointBId: bId!,
+            endpointBPort: bType == 'device' ? _endpointBPort.text : null,
+            cableType: _cableType.text,
+            lengthMeters: amount,
+            lengthKind: lengthKind, usageType: usage,
+            stockItemId: issueFromStock ? selectedStockItemId : null,
+            stockWarehouseId: issueFromStock ? selectedWarehouseId : null,
+            actorId: widget.user.id, username: widget.user.username,
+          );
+        }
       }, 'تم تسجيل الكابل وحفظ أطرافه وطوله.');
     }
   }
@@ -491,10 +528,28 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
       ],
     ));
     if (accepted == true) {
-      await _runSave(() => _service.updateCableStatus(
-        cableId: cable['id'].toString(), status: status, reason: reason.text,
-        actorId: widget.user.id, username: widget.user.username,
-      ), 'تم تحديث حالة الكابل وحفظ الحركة التاريخية.');
+      await _runSave(() async {
+        final central = widget.centralApi;
+        if (central != null) {
+          if (status == 'removed') {
+            await central.removeNetworkCable(
+              cable['id'].toString(),
+              reason: reason.text.trim().isEmpty ? 'إزالة الكابل من الخدمة' : reason.text.trim(),
+              recoverStock: true,
+            );
+          } else {
+            await central.updateNetworkCable(cable['id'].toString(), {
+              'status': status,
+              'notes': reason.text.trim(),
+            });
+          }
+        } else {
+          await _service.updateCableStatus(
+            cableId: cable['id'].toString(), status: status, reason: reason.text,
+            actorId: widget.user.id, username: widget.user.username,
+          );
+        }
+      }, 'تم تحديث حالة الكابل وحفظ الحركة التاريخية.');
     }
     reason.dispose();
   }
@@ -581,19 +636,48 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     if (accepted == true) {
       await _runSave(() async {
         if (fromId == null || toId == null) throw StateError('اختر طرفي المقطع أولاً.');
-        await _service.addCableRouteSegment(routeId: routeId, sequenceNumber: nextSequence,
-          cableNumber: number.text, fromType: fromType, fromId: fromId!, fromPort: fromType == 'patch_panel_port' ? fromSide : (fromType == 'device' ? fromDevicePort.text.trim() : null),
-          toType: toType, toId: toId!, toPort: toType == 'patch_panel_port' ? toSide : (toType == 'device' ? toDevicePort.text.trim() : null),
-          cableType: cableType.text, lengthMeters: double.parse(length.text.replaceAll(',', '.')), lengthKind: lengthKind,
-          stockItemId: issueFromStock ? selectedStockItemId : null,
-          stockWarehouseId: issueFromStock ? selectedWarehouseId : null,
-          actorId: widget.user.id, username: widget.user.username);
+        final measuredLength = double.parse(length.text.replaceAll(',', '.'));
+        final cableNumber = number.text.trim();
+        final fromPort = fromType == 'patch_panel_port' ? fromSide : (fromType == 'device' ? fromDevicePort.text.trim() : null);
+        final toPort = toType == 'patch_panel_port' ? toSide : (toType == 'device' ? toDevicePort.text.trim() : null);
+        final stockItem = issueFromStock ? selectedStockItemId : null;
+        final stockWarehouse = issueFromStock ? selectedWarehouseId : null;
+        final central = widget.centralApi;
+        if (central != null) {
+          await central.createRouteSegment(routeId, {
+            'id': DateTime.now().microsecondsSinceEpoch.toString(),
+            'sequenceNumber': nextSequence,
+            'cableNumber': cableNumber,
+            'fromType': fromType,
+            'fromId': fromId!,
+            'fromPort': fromPort,
+            'toType': toType,
+            'toId': toId!,
+            'toPort': toPort,
+            'cableType': cableType.text.trim(),
+            'lengthMeters': measuredLength,
+            'lengthKind': lengthKind,
+            'status': 'installed',
+            'stockItemId': stockItem,
+            'stockWarehouseId': stockWarehouse,
+          });
+        } else {
+          await _service.addCableRouteSegment(routeId: routeId, sequenceNumber: nextSequence,
+            cableNumber: cableNumber, fromType: fromType, fromId: fromId!, fromPort: fromPort,
+            toType: toType, toId: toId!, toPort: toPort,
+            cableType: cableType.text, lengthMeters: measuredLength, lengthKind: lengthKind,
+            stockItemId: stockItem, stockWarehouseId: stockWarehouse,
+            actorId: widget.user.id, username: widget.user.username);
+        }
       }, 'تم حفظ مقطع المسار.');
     }
     number.dispose(); length.dispose(); cableType.dispose(); fromDevicePort.dispose(); toDevicePort.dispose();
   }
 
   Future<void> _showRouteSegmentHistory(Map<String, Object?> segment) async {
+    if (widget.centralApi != null) {
+      await AssetFlowSyncService().synchronize(widget.centralApi!);
+    }
     final rows = await _service.cableRouteSegmentHistory(segmentId: segment['id'].toString(), actorId: widget.user.id, username: widget.user.username);
     if (!mounted) return;
     String value(Object? raw, String key) {
@@ -676,10 +760,25 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     if (accepted == true) {
       final quantity = double.tryParse(recovered.text.trim().replaceAll(',', '.'));
       if (quantity == null) _message('أدخل طولاً مسترجعاً صحيحاً.');
-      else await _runSave(() => _service.removeCableRouteSegment(segmentId:segment['id'].toString(), reason:reason.text,
-        recoveredLengthMeters:quantity, recoveredStockItemId:quantity > 0 ? itemId : null,
-        recoveryWarehouseId:quantity > 0 ? warehouseId : null, actorId:widget.user.id, username:widget.user.username),
-        'تمت إزالة المقطع وتوثيق حركة الاسترجاع إن وُجدت.');
+      else await _runSave(() async {
+        final central = widget.centralApi;
+        if (central != null) {
+          await central.removeRouteSegment(
+            segment['id'].toString(),
+            reason: reason.text.trim(),
+            recoveredLengthMeters: quantity,
+            recoveredStockItemId: itemId,
+            recoveryWarehouseId: warehouseId,
+          );
+        } else {
+          await _service.removeCableRouteSegment(
+            segmentId:segment['id'].toString(), reason:reason.text,
+            recoveredLengthMeters:quantity, recoveredStockItemId:quantity > 0 ? itemId : null,
+            recoveryWarehouseId:quantity > 0 ? warehouseId : null,
+            actorId:widget.user.id, username:widget.user.username,
+          );
+        }
+      }, 'تمت إزالة المقطع وتوثيق حركة الاسترجاع إن وُجدت.');
     }
     reason.dispose(); recovered.dispose();
   }

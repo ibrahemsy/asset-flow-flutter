@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../services/local_auth_service.dart';
+import '../services/asset_flow_api_client.dart';
 
 class LocalUserAdministrationScreen extends StatefulWidget {
-  const LocalUserAdministrationScreen({super.key, required this.administrator});
+  const LocalUserAdministrationScreen({super.key, required this.administrator, this.centralApi});
   final LocalUser administrator;
+  final AssetFlowApiClient? centralApi;
   @override
   State<LocalUserAdministrationScreen> createState() => _LocalUserAdministrationScreenState();
 }
@@ -11,12 +13,20 @@ class LocalUserAdministrationScreen extends StatefulWidget {
 class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationScreen> {
   final _auth = LocalAuthService();
   List<LocalUser> _users = [];
+  List<Map<String, dynamic>> _centralUsers = [];
   bool _loading = true;
 
   @override
   void initState() {
     super.initState();
     _reload();
+  }
+
+  Map<String, dynamic>? _centralUserFor(String username) {
+    for (final row in _centralUsers) {
+      if (row['username']?.toString().toLowerCase() == username.toLowerCase()) return row;
+    }
+    return null;
   }
 
   void _message(String value) {
@@ -28,7 +38,15 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
     setState(() => _loading = true);
     try {
       final users = await _auth.listUsers(actingAdministratorId: widget.administrator.id);
-      if (mounted) setState(() => _users = users);
+      var centralUsers = <Map<String, dynamic>>[];
+      if (widget.centralApi != null) {
+        try {
+          centralUsers = await widget.centralApi!.users();
+        } catch (error) {
+          if (mounted) _message('تعذر تحديث قائمة الحسابات المركزية: $error');
+        }
+      }
+      if (mounted) setState(() { _users = users; _centralUsers = centralUsers; });
     } catch (error) {
       _message('تعذر تحميل المستخدمين: ' + error.toString());
     } finally {
@@ -157,7 +175,21 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
         role: role,
         actingAdministratorId: widget.administrator.id,
       );
-      _message('تم إنشاء المستخدم محلياً.');
+      var message = 'تم إنشاء المستخدم في قاعدة الجهاز.';
+      if (widget.centralApi != null) {
+        try {
+          await widget.centralApi!.createUser(
+            username: normalizedUsername,
+            displayName: name.text.trim(),
+            password: password.text,
+            role: role,
+          );
+          message = 'تم إنشاء المستخدم محلياً وعلى الخادم المركزي.';
+        } catch (error) {
+          message = 'تم إنشاء المستخدم محلياً، لكن إنشاءه مركزياً لم يكتمل: $error';
+        }
+      }
+      _message(message);
       await _reload();
     } catch (error) {
       _message('تعذر إنشاء المستخدم: ' + error.toString());
@@ -219,7 +251,21 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
           targetUserId: user.id,
           newPassword: password.text,
         );
-        _message('تم تغيير كلمة المرور.');
+        var message = 'تم تغيير كلمة المرور المحلية.';
+        if (widget.centralApi != null) {
+          final remote = _centralUserFor(user.username);
+          if (remote != null) {
+            try {
+              await widget.centralApi!.resetUserPassword(remote['id'].toString(), password.text);
+              message = 'تم تغيير كلمة المرور محلياً ومركزياً.';
+            } catch (error) {
+              message = 'تغيرت كلمة المرور المحلية، وتعذر تحديث المركزية: $error';
+            }
+          } else {
+            message = 'تغيرت كلمة المرور المحلية، لكن حساباً مطابقاً لم يوجد على الخادم.';
+          }
+        }
+        _message(message);
         await _reload();
       } catch (error) {
         _message('تعذر تغيير كلمة المرور: ' + error.toString());
@@ -235,6 +281,21 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
         targetUserId: user.id,
         role: role,
       );
+      var message = 'تم تحديث الصلاحية المحلية.';
+      if (widget.centralApi != null) {
+        final remote = _centralUserFor(user.username);
+        if (remote != null) {
+          try {
+            await widget.centralApi!.setUserRole(remote['id'].toString(), role);
+            message = 'تم تحديث الصلاحية محلياً ومركزياً.';
+          } catch (error) {
+            message = 'تم تحديث الصلاحية المحلية، وتعذر تحديث المركزية: $error';
+          }
+        } else {
+          message = 'تم تحديث الصلاحية المحلية، لكن الحساب غير موجود مركزياً.';
+        }
+      }
+      _message(message);
       await _reload();
     } catch (error) {
       _message(error.toString());
@@ -248,6 +309,21 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
         targetUserId: user.id,
         active: active,
       );
+      var message = active ? 'تم تفعيل الحساب المحلي.' : 'تم إيقاف الحساب المحلي.';
+      if (widget.centralApi != null) {
+        final remote = _centralUserFor(user.username);
+        if (remote != null) {
+          try {
+            await widget.centralApi!.setUserActive(remote['id'].toString(), active);
+            message = active ? 'تم تفعيل الحساب محلياً ومركزياً.' : 'تم إيقاف الحساب محلياً ومركزياً.';
+          } catch (error) {
+            message = 'تم تحديث الحالة المحلية، وتعذر تحديث المركزية: $error';
+          }
+        } else {
+          message = 'تم تحديث الحالة المحلية، لكن الحساب غير موجود مركزياً.';
+        }
+      }
+      _message(message);
       await _reload();
     } catch (error) {
       _message(error.toString());
@@ -260,7 +336,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('إدارة المستخدمين المحليين'),
+          title: const Text('إدارة المستخدمين'),
           actions: [
             IconButton(onPressed: _reload, icon: const Icon(Icons.refresh)),
             IconButton(onPressed: _createUser, icon: const Icon(Icons.person_add_alt_1)),
@@ -268,14 +344,31 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
         ),
         body: _loading
             ? const Center(child: CircularProgressIndicator())
-            : _users.isEmpty
+            : _users.isEmpty && _centralUsers.isEmpty
                 ? const Center(child: Text('لا يوجد مستخدمون.'))
-                : ListView.separated(
+                : ListView(
                     padding: const EdgeInsets.all(16),
-                    itemCount: _users.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final user = _users[index];
+                    children: [
+                      if (widget.centralApi != null)
+                        Card(
+                          child: ExpansionTile(
+                            initiallyExpanded: _centralUsers.isNotEmpty,
+                            title: Text('الحسابات على الخادم المركزي (${_centralUsers.length})'),
+                            subtitle: const Text('تُدار كلمات المرور والصلاحيات المركزية من هذه الشاشة عند اتصال الخادم.'),
+                            children: _centralUsers.map((remote) => ListTile(
+                              leading: const Icon(Icons.cloud_outlined),
+                              title: Text((remote['displayName'] ?? remote['username'] ?? '').toString()),
+                              subtitle: Text('@${remote['username'] ?? ''} • ${remote['role'] ?? ''}'),
+                              trailing: Chip(label: Text(remote['isActive'] == true ? 'نشط' : 'موقوف')),
+                            )).toList(),
+                          ),
+                        ),
+                      if (_users.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Center(child: Text('لا يوجد مستخدمون محليون.')),
+                        ),
+                      ..._users.map((user) {
                       return Card(
                         child: Padding(
                           padding: const EdgeInsets.all(12),
@@ -326,7 +419,8 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
                           ]),
                         ),
                       );
-                    },
+                    }),
+                    ],
                   ),
         floatingActionButton: FloatingActionButton.extended(
           onPressed: _createUser,

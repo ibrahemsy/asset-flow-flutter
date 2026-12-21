@@ -1,0 +1,276 @@
+name: Asset Flow Flutter multi-platform validation
+
+on:
+  push:
+    branches: [feature/network-outlet-cabling-management]
+  pull_request:
+    branches: [feature/network-outlet-cabling-management]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Keep push and pull_request in separate groups, but supersede older commits
+  # on the same branch/event so obsolete six-job matrices do not fill the queue.
+  group: asset-flow-flutter-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.3
+
+jobs:
+  web:
+    name: Flutter Web
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Resolve packages
+        run: flutter pub get
+      - name: Prepare encrypted SQLite WebAssembly assets for Web release
+        run: dart run sqflite_common_ffi_web:setup --sqlite3mc
+      - name: Prepare encrypted SQLite WebAssembly assets for Chrome tests
+        run: dart run sqflite_common_ffi_web:setup --sqlite3mc --no-sqlite3-wasm --dir test
+      - name: Static analysis
+        run: flutter analyze --no-fatal-infos
+      - name: Flutter Web-compatible tests (without native encrypted SQLite)
+        run: |
+          flutter test --reporter expanded --concurrency 2 \
+            test/app_theme_input_test.dart \
+            test/device_lookup_test.dart \
+            test/first_admin_keyboard_test.dart \
+            test/local_asset_type_fields_test.dart \
+            test/local_custody_document_html_test.dart \
+            test/local_workspace_navigation_test.dart \
+            test/safe_csv_test.dart \
+            test/welcome_screen_test.dart \
+            test/widget_test.dart
+      - name: Run encrypted IndexedDB and secure-storage browser acceptance tests
+        run: flutter test --platform chrome --reporter expanded test/local_database_web_encryption_test.dart
+      - name: Build Web release
+        run: flutter build web --release --dart-define=ASSETFLOW_API_BASE_URL=${{ vars.ASSETFLOW_API_BASE_URL }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asset-flow-web
+          path: build/web
+          if-no-files-found: error
+
+  android:
+    name: Flutter Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Generate Android platform files
+        run: flutter create --platforms=android --org com.ibrahemsy --project-name asset_flow_flutter --no-pub .
+      - name: Resolve packages
+        run: flutter pub get
+      - name: Verify production Android builds fail without owner signing
+        shell: bash
+        run: |
+          set +e
+          (cd android && ASSETFLOW_REQUIRE_RELEASE_SIGNING=true ./gradlew :app:assembleRelease --stacktrace) > "$RUNNER_TEMP/asset-flow-signing-guard.log" 2>&1
+          result=$?
+          set -e
+          cat "$RUNNER_TEMP/asset-flow-signing-guard.log"
+          if [ "$result" -eq 0 ]; then
+            echo "::error::Production signing guard accepted a release build without an owner keystore."
+            exit 1
+          fi
+          if ! grep -Fq "Production Android release signing is required" "$RUNNER_TEMP/asset-flow-signing-guard.log"; then
+            echo "::error::The release build failed, but not because the owner-signing guard rejected missing credentials."
+            exit 1
+          fi
+      - name: Build Android release APK
+        run: flutter build apk --release --dart-define=ASSETFLOW_API_BASE_URL=${{ vars.ASSETFLOW_API_BASE_URL }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asset-flow-android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+  windows:
+    name: Flutter Windows Desktop
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Generate Windows platform files
+        run: flutter create --platforms=windows --org com.ibrahemsy --project-name asset_flow_flutter --no-pub .
+      - name: Resolve packages
+        run: flutter pub get
+      - name: Full Flutter test suite with Windows SQLite3MC driver
+        run: flutter test --reporter expanded --concurrency 2
+      - name: Build Windows release
+        run: flutter build windows --release --obfuscate --split-debug-info=build/symbols/windows --dart-define=ASSETFLOW_API_BASE_URL=${{ vars.ASSETFLOW_API_BASE_URL }}
+      - name: Remove development symbols and include SQLite3MC notices
+        shell: pwsh
+        run: |
+          $source = "build/windows/x64/runner/Release"
+          Get-ChildItem -Path $source -Recurse -File -Include *.pdb,*.ilk,*.map | Remove-Item -Force
+          $licenseSource = "third_party/sqlite3mc"
+          $licenseDestination = Join-Path $source "licenses/sqlite3mc"
+          New-Item -ItemType Directory -Force -Path $licenseDestination | Out-Null
+          Copy-Item "$licenseSource/LICENSE" -Destination $licenseDestination -Force
+          Copy-Item "$licenseSource/LICENSE.spdx" -Destination $licenseDestination -Force
+          Copy-Item "$licenseSource/THIRD_PARTY_NOTICES.md" -Destination $licenseDestination -Force
+          Copy-Item "$licenseSource/UPSTREAM_VERSION.md" -Destination $licenseDestination -Force
+          Copy-Item "$licenseSource/licenses" -Destination $licenseDestination -Recurse -Force
+      - name: Package portable Windows desktop
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          if (!(Test-Path "build/windows/x64/runner/Release/asset_flow_flutter.exe")) {
+            throw "Windows executable missing."
+          }
+          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "dist/asset-flow-windows-x64.zip" -Force
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw "Inno Setup compiler was not installed." }
+          & $iscc /DAppVersion=1.0.0 packaging/windows/AssetFlow.iss
+          if (!(Test-Path "dist/AssetFlow-Setup.exe")) { throw "Windows installer missing." }
+      - name: Verify Windows packages
+        shell: pwsh
+        run: |
+          Get-FileHash "dist/asset-flow-windows-x64.zip" -Algorithm SHA256
+          Get-FileHash "dist/AssetFlow-Setup.exe" -Algorithm SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asset-flow-windows-desktop
+          path: |
+            dist/asset-flow-windows-x64.zip
+            dist/AssetFlow-Setup.exe
+          if-no-files-found: error
+
+  ios:
+    name: Flutter iOS device build (unsigned)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Generate iOS platform files
+        run: flutter create --platforms=ios --org com.ibrahemsy --project-name asset_flow_flutter --no-pub .
+      - name: Resolve packages
+        run: flutter pub get
+      - name: Build iOS device app without signing (verbose diagnostics)
+        shell: bash
+        run: |
+          set +e
+          set -o pipefail
+          flutter build ios --release --no-codesign --verbose --dart-define=ASSETFLOW_API_BASE_URL=${{ vars.ASSETFLOW_API_BASE_URL }} 2>&1 | tee "$RUNNER_TEMP/asset-flow-ios-build.log"
+          build_status=${PIPESTATUS[0]}
+          set -e
+          APP_PATH="build/ios/iphoneos/Runner.app"
+          if [ "$build_status" -ne 0 ]; then
+            if ! grep -q "Building a deployable iOS app requires a selected Development Team" "$RUNNER_TEMP/asset-flow-ios-build.log"; then
+              echo "Flutter/Xcode compilation failed for a reason other than missing Apple signing credentials."
+              exit "$build_status"
+            fi
+            test -d "$APP_PATH"
+            test -f "$APP_PATH/Info.plist"
+            test -f "$APP_PATH/Runner"
+            file "$APP_PATH/Runner" | grep -q "Mach-O"
+            echo "Xcode produced an unsigned iOS device app; Flutter's final deployability check requires an Apple Development Team and provisioning profile."
+          fi
+          test -d "$APP_PATH"
+          test -f "$APP_PATH/Info.plist"
+          test -f "$APP_PATH/Runner"
+          file "$APP_PATH/Runner" | grep -q "Mach-O"
+      - name: Package unsigned iOS app
+        run: |
+          APP_PATH="build/ios/iphoneos/Runner.app"
+          test -d "$APP_PATH"
+          cd build/ios/iphoneos
+          zip -r "$GITHUB_WORKSPACE/asset-flow-ios-unsigned.zip" Runner.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asset-flow-ios-unsigned
+          path: asset-flow-ios-unsigned.zip
+          if-no-files-found: error
+
+  android-encrypted-sqlite-runtime:
+    name: Android emulator encrypted SQLite runtime
+    # GitHub-hosted Ubuntu runners may not expose KVM to nested Android
+    # emulators. Android Emulator 37 requires this explicit opt-in for TCG.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ANDROID_I_WANT_MY_TCG: "yes"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Generate Android platform files
+        run: flutter create --platforms=android --org com.ibrahemsy --project-name asset_flow_flutter --no-pub .
+      - name: Resolve packages
+        run: flutter pub get
+      - name: Run encrypted SQLite integration test on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 4096
+          heap-size: 512
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics
+          emulator-boot-timeout: 900
+          script: flutter test integration_test/native_sqlite_encryption_test.dart -d emulator-5554 --reporter expanded
+
+  ios-encrypted-sqlite-runtime:
+    name: iOS simulator encrypted SQLite runtime
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Generate iOS simulator project files
+        run: flutter create --platforms=ios --org com.ibrahemsy --project-name asset_flow_flutter --no-pub .
+      - name: Resolve packages
+        run: flutter pub get
+      - name: Boot an available iPhone simulator
+        shell: bash
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ { print $2; exit }')"
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone simulator was found."
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "DEVICE_ID=$DEVICE_ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$DEVICE_ID" || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+      - name: Run encrypted SQLite integration test on iOS simulator
+        run: flutter test integration_test/native_sqlite_encryption_test.dart -d "$DEVICE_ID" --reporter expanded

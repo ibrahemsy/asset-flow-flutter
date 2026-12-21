@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 import 'local_database.dart';
 
@@ -109,6 +109,26 @@ class LocalCustodyService {
       await txn.update('devices',{'assigned_employee':resolvedEmployee,'assigned_employee_id':resolvedEmployeeId,'status':'بعهدة موظف','updated_at':now},where:'id=?',whereArgs:[newDeviceId]);
       await _movement(txn,oldDeviceId,'replacement_return',now,number,actorId,actorUsername,{'employee':normalizedEmployee,'employee_id':resolvedEmployeeId,'replacement_device_id':newDeviceId,'condition':condition,'returned_accessories':oldAccessories});
       await _movement(txn,newDeviceId,'replacement_handover',now,number,actorId,actorUsername,{'employee':normalizedEmployee,'employee_id':resolvedEmployeeId,'replaced_device_id':oldDeviceId,'issued_accessories':newAccessories});
+      await _enqueueCustodyOperation(txn,
+        operationId: docId,
+        documentId: docId,
+        documentNumber: number,
+        documentType: 'replacement',
+        actorId: actorId,
+        actorUsername: actorUsername,
+        createdAt: now,
+        request: {
+          'operationId': docId,
+          'employeeToId': resolvedEmployeeId,
+          'oldDeviceId': oldDeviceId,
+          'newDeviceId': newDeviceId,
+          'conditionOnIssue': 'good',
+          'conditionOnReturn': _serverCondition(condition),
+          'oldAccessories': oldAccessories,
+          'newAccessories': newAccessories,
+          'notes': notes,
+        },
+      );
       return number;
     });
   }
@@ -166,9 +186,62 @@ class LocalCustodyService {
           await _syncAttachedAccessories(txn, deviceId: id, documentId: docId, documentNumber: number, movementType: 'custody_transfer', fromEmployee: resolvedFrom, fromEmployeeId: resolvedFromId, toEmployee: resolvedTo, toEmployeeId: resolvedToId, actorId: actorId, actorUsername: actorUsername, reason: notes);
         }
       }
+      final operationRequest = <String, Object?>{
+        'operationId': docId,
+        'deviceIds': deviceIds,
+        'conditionOnIssue': type == 'return' ? null : _serverCondition(condition),
+        'conditionOnReturn': type == 'return' ? _serverCondition(condition) : null,
+        'accessories': accessories,
+        'accessoriesByDevice': accessoriesByDevice,
+        'notes': notes,
+        if (resolvedFromId != null) 'employeeFromId': resolvedFromId,
+        if (resolvedToId != null) 'employeeToId': resolvedToId,
+      };
+      await _enqueueCustodyOperation(txn,
+        operationId: docId,
+        documentId: docId,
+        documentNumber: number,
+        documentType: type,
+        actorId: actorId,
+        actorUsername: actorUsername,
+        createdAt: now,
+        request: operationRequest,
+      );
       return number;
     });
   }
+
+  String _serverCondition(String value) => switch (value) {
+    'سليم' => 'good',
+    'يحتاج فحص' => 'needs_inspection',
+    'متضرر' => 'damaged',
+    _ => value,
+  };
+
+  Future<void> _enqueueCustodyOperation(Transaction txn, {
+    required String operationId,
+    required String documentId,
+    required String documentNumber,
+    required String documentType,
+    required String actorId,
+    required String actorUsername,
+    required String createdAt,
+    required Map<String, Object?> request,
+  }) async {
+    await txn.insert('custody_operation_outbox', {
+      'operation_id': operationId,
+      'document_id': documentId,
+      'document_number': documentNumber,
+      'document_type': documentType,
+      'request_json': jsonEncode(request),
+      'actor_id': actorId,
+      'actor_username': actorUsername,
+      'created_at': createdAt,
+      'attempts': 0,
+      'last_error': null,
+    });
+  }
+
   Future<void> _syncAttachedAccessories(Transaction txn, {
     required String deviceId, required String documentId, required String documentNumber,
     required String movementType, required String? fromEmployee, required String? fromEmployeeId, required String? toEmployee, required String? toEmployeeId,

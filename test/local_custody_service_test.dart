@@ -103,6 +103,44 @@ void main() {
     expect(await custody.documentItems(doc['id'].toString(), actorId:director.id,actorUsername:director.username),hasLength(2));
   });
 
+  test('offline custody operation is saved with a stable idempotency key', () async {
+    final number = await custody.handover(
+      employee: 'أحمد',
+      employeeId: 'employee-ahmad',
+      deviceIds: ['available-1', 'available-2'],
+      actorId: director.id,
+      actorUsername: director.username,
+      accessoriesByDevice: {
+        'available-1': 'شاحن',
+        'available-2': 'فأرة',
+      },
+      notes: 'تسليم دون اتصال',
+    );
+    final db = await database.database;
+    final rows = await db.query(
+      'custody_operation_outbox',
+      where: 'document_number = ?',
+      whereArgs: [number],
+    );
+    expect(rows, hasLength(1));
+    final outbox = rows.single;
+    expect(outbox['document_id'], isNotEmpty);
+    expect(outbox['operation_id'], outbox['document_id']);
+    expect(outbox['document_type'], 'handover');
+    expect(outbox['actor_id'], director.id);
+    expect(outbox['actor_username'], director.username);
+    expect(outbox['attempts'], 0);
+    final request = jsonDecode(outbox['request_json'].toString()) as Map<String, dynamic>;
+    expect(request['operationId'], outbox['operation_id']);
+    expect(request['employeeToId'], 'employee-ahmad');
+    expect(request['deviceIds'], ['available-1', 'available-2']);
+    expect(request['accessoriesByDevice'], {
+      'available-1': 'شاحن',
+      'available-2': 'فأرة',
+    });
+    expect(request['notes'], 'تسليم دون اتصال');
+  });
+
   test('batch handover stores accessories separately for each device', () async {
     final number = await custody.handover(
       employee: 'أحمد',
@@ -219,6 +257,16 @@ void main() {
     var device=(await db.query('devices',where:'id = ?',whereArgs:['assigned-1'])).single;
     expect(transfer,startsWith('TRF-'));
     expect(device['assigned_employee'],'سارة');
+    var outbox = (await db.query(
+      'custody_operation_outbox',
+      where: 'document_number = ?',
+      whereArgs: [transfer],
+    )).single;
+    expect(outbox['document_type'], 'transfer');
+    final transferRequest = jsonDecode(outbox['request_json'].toString()) as Map<String, dynamic>;
+    expect(transferRequest['operationId'], outbox['operation_id']);
+    expect(transferRequest['employeeFromId'], 'employee-ahmad');
+    expect(transferRequest['employeeToId'], 'employee-sara');
     final transferDoc=(await custody.documents(actorId:director.id,actorUsername:director.username)).single;
     expect((await custody.documentItems(transferDoc['id'].toString(), actorId:director.id,actorUsername:director.username)).single['accessories'],'شاحن وحقيبة');
     final returned=await custody.returnDevices(employee:'سارة',deviceIds:['assigned-1'],actorId:director.id,actorUsername:director.username,condition:'يحتاج فحص');
@@ -226,6 +274,16 @@ void main() {
     device=(await db.query('devices',where:'id = ?',whereArgs:['assigned-1'])).single;
     expect(returned,startsWith('RTN-'));
     expect(device['assigned_employee'],isNull);
+    outbox = (await db.query(
+      'custody_operation_outbox',
+      where: 'document_number = ?',
+      whereArgs: [returned],
+    )).single;
+    expect(outbox['document_type'], 'return');
+    final returnRequest = jsonDecode(outbox['request_json'].toString()) as Map<String, dynamic>;
+    expect(returnRequest['operationId'], outbox['operation_id']);
+    expect(returnRequest['employeeFromId'], 'employee-sara');
+    expect(returnRequest['deviceIds'], ['assigned-1']);
     expect(device['status'],'يحتاج فحص');
     await expectLater(
       custody.handover(employee:'سارة',deviceIds:['assigned-1'],actorId:director.id,actorUsername:director.username),
@@ -365,6 +423,17 @@ void main() {
     final oldDevice = (await db.query('devices', where: 'id = ?', whereArgs: ['assigned-1'])).single;
     final newDevice = (await db.query('devices', where: 'id = ?', whereArgs: ['available-1'])).single;
     expect(number, startsWith('REP-'));
+    final replacementOutbox = (await db.query(
+      'custody_operation_outbox',
+      where: 'document_number = ?',
+      whereArgs: [number],
+    )).single;
+    expect(replacementOutbox['document_type'], 'replacement');
+    final replacementRequest =
+        jsonDecode(replacementOutbox['request_json'].toString()) as Map<String, dynamic>;
+    expect(replacementRequest['operationId'], replacementOutbox['operation_id']);
+    expect(replacementRequest['oldDeviceId'], 'assigned-1');
+    expect(replacementRequest['newDeviceId'], 'available-1');
     expect(oldDevice['assigned_employee'], isNull);
     expect(oldDevice['status'], 'متاح');
     expect(newDevice['assigned_employee'], 'أحمد');

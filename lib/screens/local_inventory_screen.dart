@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../services/asset_flow_api_client.dart';
+import '../services/asset_flow_sync_service.dart';
 import 'package:uuid/uuid.dart';
 
 import '../services/local_auth_service.dart';
@@ -6,8 +8,9 @@ import '../services/local_inventory_service.dart';
 
 /// واجهة إدارة المخزون المحلي والمستودعات وسجل حركاتها.
 class LocalInventoryScreen extends StatefulWidget {
-  const LocalInventoryScreen({super.key, required this.user});
+  const LocalInventoryScreen({super.key, required this.user, this.centralApi});
   final LocalUser user;
+  final AssetFlowApiClient? centralApi;
 
   @override
   State<LocalInventoryScreen> createState() => _LocalInventoryScreenState();
@@ -38,6 +41,12 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
   Future<void> _load() async {
     setState(() { _busy = true; _error = null; });
     try {
+      if (widget.centralApi != null) {
+        final sync = await AssetFlowSyncService().synchronize(widget.centralApi!);
+        if (sync.hasFailures && mounted) {
+          setState(() => _error = 'تعذر تحديث بعض بيانات الخادم: ${sync.failures.take(3).join(' | ')}');
+        }
+      }
       final values = await Future.wait([
         _service.warehouses(actorId: widget.user.id, actorUsername: widget.user.username),
         _service.items(actorId: widget.user.id, actorUsername: widget.user.username),
@@ -295,7 +304,18 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     if (form == null) return;
     final amount = double.parse(form['quantity']!);
     await _run(() async {
-      if (receipt) {
+      final central = widget.centralApi;
+      if (central != null) {
+        await central.createInventoryMovement(
+          movementType: receipt ? 'receipt' : 'issue',
+          itemId: form['item']!,
+          quantity: amount,
+          sourceWarehouseId: receipt ? null : form['warehouse']!,
+          destinationWarehouseId: receipt ? form['warehouse']! : null,
+          reason: form['reason']!,
+          deviceId: form['device']!.isEmpty ? null : form['device'],
+        );
+      } else if (receipt) {
         await _service.receive(itemId: form['item']!, warehouseId: form['warehouse']!, quantity: amount, actorId: widget.user.id, actorUsername: widget.user.username, reason: form['reason']!);
       } else if (form['device']!.isNotEmpty) {
         await _service.issueForDevice(itemId: form['item']!, warehouseId: form['warehouse']!, deviceId: form['device']!, quantity: amount, actorId: widget.user.id, actorUsername: widget.user.username, reason: form['reason']!);
@@ -432,11 +452,23 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     quantity.dispose();
     if (form == null) return;
     await _run(() async {
-      await _service.transfer(
-        itemId: form['item']!, fromWarehouseId: form['from']!,
-        toWarehouseId: form['to']!, quantity: double.parse(form['quantity']!),
-        actorId: widget.user.id, actorUsername: widget.user.username,
-      );
+      final central = widget.centralApi;
+      if (central != null) {
+        await central.createInventoryMovement(
+          movementType: 'transfer',
+          itemId: form['item']!,
+          quantity: double.parse(form['quantity']!),
+          sourceWarehouseId: form['from']!,
+          destinationWarehouseId: form['to']!,
+          reason: 'تحويل بين المستودعات',
+        );
+      } else {
+        await _service.transfer(
+          itemId: form['item']!, fromWarehouseId: form['from']!,
+          toWarehouseId: form['to']!, quantity: double.parse(form['quantity']!),
+          actorId: widget.user.id, actorUsername: widget.user.username,
+        );
+      }
     });
   }
 
@@ -594,7 +626,26 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
     if (result == null) return;
     final serialNumbers = serialText.split(RegExp(r'[\r\n,;]+')).map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
     await _run(() async {
-      if (operation == 'receipt') {
+      final central = widget.centralApi;
+      if (central != null) {
+        if (operation == 'transfer' && result['warehouse'] == result['toWarehouse']) {
+          throw ArgumentError('يجب اختيار مستودعين مختلفين.');
+        }
+        final movementType = operation == 'return' ? 'return' : operation;
+        await central.createInventoryMovement(
+          movementType: movementType,
+          itemId: result['item']!,
+          quantity: serialNumbers.length,
+          sourceWarehouseId: operation == 'issue' || operation == 'transfer' ? result['warehouse'] : null,
+          destinationWarehouseId: operation == 'receipt' || operation == 'return'
+              ? result['warehouse']
+              : operation == 'transfer' ? result['toWarehouse'] : null,
+          reason: reasonText,
+          serialNumbers: serialNumbers,
+          deviceId: result['device']!.isEmpty ? null : result['device'],
+          employeeId: result['employeeId']!.isEmpty ? null : result['employeeId'],
+        );
+      } else if (operation == 'receipt') {
         await _service.receiveSerials(
           itemId: result['item']!, warehouseId: result['warehouse']!,
           serialNumbers: serialNumbers, actorId: widget.user.id,

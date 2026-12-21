@@ -1,0 +1,744 @@
+name: Asset Flow .NET SQLite API
+
+on:
+  push:
+    branches: [feature/asset-flow-dotnet-sqlite-platform]
+    paths: ['backend/**', '.github/workflows/dotnet-backend.yml']
+  pull_request:
+    paths: ['backend/**', '.github/workflows/dotnet-backend.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asset-flow-dotnet-sqlite-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-integration-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore backend/src/AssetFlow.Api/AssetFlow.Api.csproj
+      - name: Build
+        run: dotnet build backend/src/AssetFlow.Api/AssetFlow.Api.csproj --configuration Release --no-restore
+      - name: Publish self-contained Windows x64 API
+        run: |
+          dotnet publish backend/src/AssetFlow.Api/AssetFlow.Api.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o "$RUNNER_TEMP/asset-flow-backend-win"
+          cp backend/deploy/windows/Start-AssetFlow.ps1 "$RUNNER_TEMP/asset-flow-backend-win/"
+          cp backend/deploy/windows/README.txt "$RUNNER_TEMP/asset-flow-backend-win/"
+          find "$RUNNER_TEMP/asset-flow-backend-win" -type f \( -name '*.pdb' -o -name '*.dbg' -o -name '*.map' \) -delete
+          cd "$RUNNER_TEMP"
+          zip -qr asset-flow-backend-windows-x64.zip asset-flow-backend-win
+          sha256sum asset-flow-backend-windows-x64.zip > SHA256SUMS.txt
+      - name: Upload Windows API package
+        uses: actions/upload-artifact@v4
+        with:
+          name: asset-flow-backend-windows-x64
+          path: |
+            ${{ runner.temp }}/asset-flow-backend-windows-x64.zip
+            ${{ runner.temp }}/SHA256SUMS.txt
+          if-no-files-found: error
+      - name: Start API and verify SQLite schema, authentication and CRUD
+        shell: bash
+        run: |
+          export ASSETFLOW_DB_PATH="$RUNNER_TEMP/asset-flow-smoke.db"
+          export ASSETFLOW_ATTACHMENTS_DIR="$RUNNER_TEMP/asset-flow-smoke-attachments"
+          export ASPNETCORE_URLS="http://127.0.0.1:5080"
+          export ASPNETCORE_ENVIRONMENT="Development"
+          dotnet run --project backend/src/AssetFlow.Api/AssetFlow.Api.csproj --configuration Release --no-build > "$RUNNER_TEMP/asset-flow-api.log" 2>&1 &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:5080/health/ready >/dev/null; then
+              break
+            fi
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              cat "$RUNNER_TEMP/asset-flow-api.log"
+              exit 1
+            fi
+            sleep 1
+          done
+          python3 - "$ASSETFLOW_DB_PATH" <<'PY'
+          import hashlib
+          import json
+          import os
+          import sqlite3
+          import sys
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          base = "http://127.0.0.1:5080"
+          path = sys.argv[1]
+          with sqlite3.connect(path) as db:
+              tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+              expected = {
+                  "app_users", "devices", "employees", "departments", "custody_documents",
+                  "custody_document_items", "maintenance_tickets", "asset_accessories",
+                  "device_components", "stock_items", "stock_balances", "stock_movements",
+                  "network_buildings", "network_floors", "network_rooms", "network_outlets",
+                  "network_outlet_jacks", "network_cables", "network_cable_routes",
+                  "network_cable_route_segments", "network_racks", "network_patch_panels",
+                  "network_patch_panel_ports", "pending_requests", "audit_logs", "attachments"
+              }
+              missing = expected - tables
+              assert not missing, f"missing schema tables: {sorted(missing)}"
+              migrations = {row[0] for row in db.execute("SELECT migration_id FROM schema_migrations")}
+              assert "001_asset_flow_schema_v20" in migrations, f"missing migration history: {migrations}"
+              employee_columns = {row[1] for row in db.execute("PRAGMA table_info(employees)")}
+              assert {"employee_number", "full_name", "department_id", "email"} <= employee_columns
+              cable_columns = {row[1] for row in db.execute("PRAGMA table_info(network_cables)")}
+              assert {"connection_type", "endpoint_a_type", "endpoint_b_type", "length_m", "length_kind"} <= cable_columns
+              segment_columns = {row[1] for row in db.execute("PRAGMA table_info(network_cable_route_segments)")}
+              assert {"from_type", "to_type", "length_m", "length_kind"} <= segment_columns
+              print(f"Verified SQLite v20 schema: {len(tables)} tables; migration={sorted(migrations)}")
+
+          def call(method, route, payload=None, token=None):
+              data = None if payload is None else json.dumps(payload).encode()
+              headers = {"Content-Type": "application/json"}
+              if token:
+                  headers["Authorization"] = "Bearer " + token
+              req = urllib.request.Request(base + route, data=data, headers=headers, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=8) as response:
+                      raw = response.read()
+                      return response.status, (json.loads(raw) if raw else None)
+              except urllib.error.HTTPError as error:
+                  raw = error.read()
+                  try:
+                      detail = json.loads(raw)
+                  except Exception:
+                      detail = raw.decode(errors="replace")
+                  raise AssertionError(f"{method} {route} returned HTTP {error.code}: {detail}") from error
+
+          status, admin = call("POST", "/api/v1/auth/bootstrap", {
+              "username": "ci.admin",
+              "displayName": "CI Administrator",
+              "password": "CI-Only-Password-2026!"
+          })
+          assert status == 200 and admin["user"]["role"] == "director"
+          token = admin["accessToken"]
+          status, me = call("GET", "/api/v1/auth/me", token=token)
+          assert status == 200 and me["username"] == "ci.admin"
+          status, employee = call("POST", "/api/v1/data/employees", {
+              "employee_number": "CI-100",
+              "full_name": "CI Test Employee"
+          }, token)
+          assert status == 201 and employee["id"]
+          status, stored = call("GET", "/api/v1/data/employees/" + employee["id"], token=token)
+          assert status == 200 and stored["employee_number"] == "CI-100"
+          status, updated = call("PUT", "/api/v1/data/employees/" + employee["id"], {
+              "phone": "5550001"
+          }, token)
+          assert status == 200 and updated["updated"]
+          status, users = call("GET", "/api/v1/users/", token=token)
+          assert status == 200 and len(users) == 1 and users[0]["role"] == "director"
+
+          # Approval requests must apply the approved mutation atomically on the central SQLite database.
+          approved_employee_id = "ci-approved-employee-001"
+          status, approval = call("POST", "/api/v1/approvals/", {
+              "requestType": "upsert",
+              "entityType": "employees",
+              "entityId": approved_employee_id,
+              "data": {
+                  "action": "upsert",
+                  "table": "employees",
+                  "values": {
+                      "employee_number": "CI-APPROVED-001",
+                      "full_name": "CI Approved Employee",
+                      "status": "active"
+                  },
+                  "details": "CI central approval"
+              }
+          }, token)
+          assert status == 201 and approval["id"]
+          status, pending_approvals = call("GET", "/api/v1/approvals/?limit=100", token=token)
+          assert status == 200 and any(x["id"] == approval["id"] and x["status"] == "pending" for x in pending_approvals)
+          status, reviewed_approval = call("POST", "/api/v1/approvals/" + approval["id"] + "/review", {
+              "decision": "approved", "reason": "CI approval execution"
+          }, token)
+          assert status == 200 and reviewed_approval["applied"] is True
+          status, approved_employee = call("GET", "/api/v1/data/employees/" + approved_employee_id, token=token)
+          assert status == 200 and approved_employee["full_name"] == "CI Approved Employee"
+
+          rejected_employee_id = "ci-rejected-employee-001"
+          status, rejected_request = call("POST", "/api/v1/approvals/", {
+              "requestType": "upsert",
+              "entityType": "employees",
+              "entityId": rejected_employee_id,
+              "data": {
+                  "action": "upsert",
+                  "table": "employees",
+                  "values": {
+                      "employee_number": "CI-REJECTED-001",
+                      "full_name": "CI Rejected Employee",
+                      "status": "active"
+                  }
+              }
+          }, token)
+          assert status == 201
+          status, rejected_result = call("POST", "/api/v1/approvals/" + rejected_request["id"] + "/review", {
+              "decision": "rejected", "reason": "CI rejection test"
+          }, token)
+          assert status == 200 and rejected_result["applied"] is False
+          try:
+              call("GET", "/api/v1/data/employees/" + rejected_employee_id, token=token)
+              raise AssertionError("Rejected approval unexpectedly created the employee.")
+          except AssertionError as error:
+              assert "returned HTTP 404" in str(error), f"expected missing employee after rejection, got: {error}"
+
+          # Requester-scoped approvals and audit-log confidentiality.
+          status, viewer_user = call("POST", "/api/v1/users/", {
+              "username": "ci.viewer",
+              "displayName": "CI Read Only",
+              "password": "CI-Only-Viewer-Password-2026!",
+              "role": "viewer"
+          }, token)
+          assert status == 201
+          status, viewer_login = call("POST", "/api/v1/auth/login", {
+              "username": "ci.viewer",
+              "password": "CI-Only-Viewer-Password-2026!"
+          })
+          assert status == 200
+          viewer_token = viewer_login["accessToken"]
+          status, viewer_initial_approvals = call("GET", "/api/v1/approvals/?limit=100", token=viewer_token)
+          assert status == 200 and len(viewer_initial_approvals) == 0
+          viewer_request_id = "ci-viewer-request-001"
+          status, viewer_request = call("POST", "/api/v1/approvals/", {
+              "requestType": "upsert",
+              "entityType": "employees",
+              "entityId": viewer_request_id,
+              "data": {
+                  "action": "upsert",
+                  "table": "employees",
+                  "values": {
+                      "employee_number": "CI-VIEWER-001",
+                      "full_name": "CI Viewer Request",
+                      "status": "active"
+                  },
+                  "details": "Viewer self-scoped request"
+              }
+          }, viewer_token)
+          assert status == 201
+          status, viewer_own_approvals = call("GET", "/api/v1/approvals/?limit=100", token=viewer_token)
+          assert status == 200 and len(viewer_own_approvals) == 1
+          assert viewer_own_approvals[0]["id"] == viewer_request["id"]
+          status, viewer_generic_requests = call("GET", "/api/v1/data/pending-requests?limit=100", token=viewer_token)
+          assert status == 200 and len(viewer_generic_requests["items"]) == 1
+          status, own_request = call("GET", "/api/v1/data/pending-requests/" + viewer_request["id"], token=viewer_token)
+          assert status == 200 and own_request["id"] == viewer_request["id"]
+          try:
+              call("GET", "/api/v1/data/pending-requests/" + approval["id"], token=viewer_token)
+              raise AssertionError("Viewer could read another user's approval request.")
+          except AssertionError as error:
+              assert "returned HTTP 404" in str(error), f"expected scoped 404 for another user's request, got: {error}"
+          try:
+              call("GET", "/api/v1/data/audit-logs?limit=100", token=viewer_token)
+              raise AssertionError("Viewer could read audit logs.")
+          except AssertionError as error:
+              assert "returned HTTP 403" in str(error), f"expected audit log access to be forbidden, got: {error}"
+          try:
+              call("POST", "/api/v1/approvals/" + viewer_request["id"] + "/review", {
+                  "decision": "approved"
+              }, viewer_token)
+              raise AssertionError("Viewer could review approval requests.")
+          except AssertionError as error:
+              assert "returned HTTP 403" in str(error), f"expected viewer review to be forbidden, got: {error}"
+
+          # Cable types/endpoints are validated; duplicate use of an installed endpoint is rejected.
+          _, device_a = call("POST", "/api/v1/data/devices", {"name": "CI Workstation A"}, token)
+          _, device_b = call("POST", "/api/v1/data/devices", {"name": "CI Workstation B"}, token)
+
+          # Attachments are encrypted at rest and SHA-256 is checked on download.
+          attachment_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+          attachment_bytes = b"Asset Flow authenticated attachment integrity test."
+          attachment_sha = hashlib.sha256(attachment_bytes).hexdigest()
+          attachment_request = urllib.request.Request(
+              base + "/api/v1/attachments/device/" + device_a["id"],
+              data=attachment_bytes,
+              headers={
+                  "Authorization": "Bearer " + token,
+                  "Content-Type": "text/plain",
+                  "X-File-Name": urllib.parse.quote("CI attachment.txt"),
+                  "X-AssetFlow-Attachment-Id": attachment_id,
+              },
+              method="POST",
+          )
+          with urllib.request.urlopen(attachment_request, timeout=8) as response:
+              attachment_created = json.loads(response.read())
+              assert response.status == 201
+          assert attachment_created["id"] == attachment_id
+          assert attachment_created["sha256"] == attachment_sha
+          status, attachment_rows = call(
+              "GET",
+              "/api/v1/attachments/?" + urllib.parse.urlencode({"entityType": "device", "entityId": device_a["id"]}),
+              token=token,
+          )
+          assert status == 200 and len(attachment_rows) == 1
+          status, all_attachment_rows = call(
+              "GET", "/api/v1/attachments/all?limit=10&offset=0", token=token
+          )
+          assert status == 200 and any(row["id"] == attachment_id for row in all_attachment_rows)
+          status, attachment_page = call(
+              "GET", "/api/v1/attachments/all?limit=1&offset=0", token=token
+          )
+          assert status == 200 and len(attachment_page) == 1
+          status, attachment_page_2 = call(
+              "GET", "/api/v1/attachments/all?limit=1&offset=1", token=token
+          )
+          assert status == 200 and all(row["id"] != attachment_id for row in attachment_page_2)
+          with sqlite3.connect(path) as db:
+              relative = db.execute("SELECT relative_path FROM attachments WHERE id=?", (attachment_id,)).fetchone()[0]
+              encrypted_path = os.path.join(os.environ["ASSETFLOW_ATTACHMENTS_DIR"], relative)
+              encrypted_bytes = open(encrypted_path, "rb").read()
+              assert encrypted_bytes.startswith(b"AFATT01") and encrypted_bytes != attachment_bytes
+          download_request = urllib.request.Request(
+              base + "/api/v1/attachments/" + attachment_id + "/content",
+              headers={"Authorization": "Bearer " + token},
+          )
+          with urllib.request.urlopen(download_request, timeout=8) as response:
+              assert response.read() == attachment_bytes
+          status, deleted_attachment = call("DELETE", "/api/v1/attachments/" + attachment_id, token=token)
+          assert status == 200 and deleted_attachment["deleted"] is True
+          assert not os.path.exists(encrypted_path)
+          cable_request = {
+              "connectionType": "device_to_device",
+              "endpointAType": "device", "endpointAId": device_a["id"],
+              "endpointBType": "device", "endpointBId": device_b["id"],
+              "cableType": "Cat6", "lengthMeters": 12.5,
+              "lengthKind": "actual", "usageType": "lan", "status": "installed"
+          }
+          status, cable = call("POST", "/api/v1/network/cables", cable_request, token)
+          assert status == 201 and cable["cableNumber"].startswith("CBL-")
+          status, stored_cable = call("GET", "/api/v1/network/cables/" + cable["id"], token=token)
+          assert status == 200 and len(stored_cable["history"]) == 1
+          try:
+              call("POST", "/api/v1/network/cables", cable_request, token)
+              raise AssertionError("duplicate installed cable endpoint was accepted")
+          except AssertionError as error:
+              assert "returned HTTP 409" in str(error), f"expected cable endpoint conflict, got: {error}"
+
+          # Multi-device issue, transfer, return, and single-device replacement are atomic workflows.
+          _, employee2 = call("POST", "/api/v1/data/employees", {
+              "employee_number": "CI-101", "full_name": "CI Destination Employee"
+          }, token)
+          _, device_c = call("POST", "/api/v1/data/devices", {"name": "CI Custody Device C"}, token)
+          _, device_d = call("POST", "/api/v1/data/devices", {"name": "CI Custody Device D"}, token)
+          _, device_e = call("POST", "/api/v1/data/devices", {"name": "CI Replacement Device E"}, token)
+          _, device_f = call("POST", "/api/v1/data/devices", {"name": "CI Replacement Device F"}, token)
+
+          # Accessories physically attached to an asset must follow its custody owner.
+          _, custody_accessory_c = call("POST", "/api/v1/data/asset-accessories", {
+              "accessory_number": "CI-CUSTODY-ACC-C",
+              "name": "CI Custody Power Adapter C",
+              "category": "power_adapter"
+          }, token)
+          _, custody_accessory_e = call("POST", "/api/v1/data/asset-accessories", {
+              "accessory_number": "CI-CUSTODY-ACC-E",
+              "name": "CI Replacement Dock E",
+              "category": "dock"
+          }, token)
+          status, attached_c = call("POST", "/api/v1/accessories/" + custody_accessory_c["id"] + "/actions", {
+              "action": "attach", "deviceId": device_c["id"], "reason": "CI custody attachment"
+          }, token)
+          assert status == 200 and attached_c["status"] == "attached"
+          status, attached_e = call("POST", "/api/v1/accessories/" + custody_accessory_e["id"] + "/actions", {
+              "action": "attach", "deviceId": device_e["id"], "reason": "CI replacement attachment"
+          }, token)
+          assert status == 200 and attached_e["status"] == "attached"
+
+          handover_operation_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+          handover_request = {
+              "operationId": handover_operation_id,
+              "employeeToId": employee["id"],
+              "deviceIds": [device_c["id"], device_d["id"]],
+              "conditionOnIssue": "good",
+              "accessories": "ملحقات عامة للمحضر",
+              "accessoriesByDevice": {
+                  device_c["id"]: "شاحن 65W، فأرة",
+                  device_d["id"]: "كابل HDMI"
+              }
+          }
+          status, handover = call("POST", "/api/v1/custody/handover", handover_request, token)
+          assert status == 201 and len(handover["items"]) == 2
+          # The same stable operation ID and payload must return the original
+          # document rather than generating another document or accessory movement.
+          status, replayed_handover = call("POST", "/api/v1/custody/handover", handover_request, token)
+          assert status == 200 and replayed_handover["id"] == handover["id"]
+          assert replayed_handover["documentNumber"] == handover["documentNumber"]
+          assert replayed_handover["replayed"] is True
+          with sqlite3.connect(path) as db:
+              receipt_count = db.execute(
+                  "SELECT COUNT(*) FROM custody_operation_receipts WHERE operation_id=?",
+                  (handover_operation_id,)
+              ).fetchone()[0]
+              assert receipt_count == 1, receipt_count
+              movement_counts = dict(db.execute(
+                  "SELECT device_id, COUNT(*) FROM movements WHERE device_id IN (?, ?) GROUP BY device_id",
+                  (device_c["id"], device_d["id"])
+              ).fetchall())
+              assert movement_counts == {device_c["id"]: 1, device_d["id"]: 1}, movement_counts
+          conflicting_handover = dict(handover_request)
+          conflicting_handover["notes"] = "Different request with a reused ID"
+          try:
+              call("POST", "/api/v1/custody/handover", conflicting_handover, token)
+              raise AssertionError("A reused custody operation ID with a different payload unexpectedly succeeded.")
+          except AssertionError as error:
+              assert "returned HTTP 409" in str(error), f"expected idempotency conflict 409, got: {error}"
+          with sqlite3.connect(path) as db:
+              state = db.execute(
+                  "SELECT status,device_id,assigned_employee_id FROM asset_accessories WHERE id=?",
+                  (custody_accessory_c["id"],)
+              ).fetchone()
+              assert state == ("attached", device_c["id"], employee["id"]), state
+          status, handover_document = call("GET", "/api/v1/custody/" + handover["id"], token=token)
+          assert status == 200 and len(handover_document["items"]) == 2
+          handover_items = {row["device_id"]: row for row in handover_document["items"]}
+          assert handover_items[device_c["id"]]["accessories"] == "شاحن 65W، فأرة"
+          assert handover_items[device_d["id"]]["accessories"] == "كابل HDMI"
+          status, transfer = call("POST", "/api/v1/custody/transfer", {
+              "employeeFromId": employee["id"],
+              "employeeToId": employee2["id"],
+              "deviceIds": [device_c["id"], device_d["id"]]
+          }, token)
+          assert status == 201 and len(transfer["items"]) == 2
+          with sqlite3.connect(path) as db:
+              state = db.execute(
+                  "SELECT status,device_id,assigned_employee_id FROM asset_accessories WHERE id=?",
+                  (custody_accessory_c["id"],)
+              ).fetchone()
+              assert state == ("attached", device_c["id"], employee2["id"]), state
+              state = db.execute(
+                  "SELECT status,device_id,assigned_employee_id FROM asset_accessories WHERE id=?",
+                  (custody_accessory_e["id"],)
+              ).fetchone()
+              # Device E is not part of this transfer yet, so its accessory
+              # must remain attached to E without an employee assignment.
+              assert state == ("attached", device_e["id"], None), state
+          status, returned = call("POST", "/api/v1/custody/return", {
+              "employeeFromId": employee2["id"],
+              "deviceIds": [device_c["id"], device_d["id"]],
+              "conditionOnReturn": "good"
+          }, token)
+          assert status == 201 and len(returned["items"]) == 2
+          with sqlite3.connect(path) as db:
+              state = db.execute(
+                  "SELECT status,device_id,assigned_employee_id FROM asset_accessories WHERE id=?",
+                  (custody_accessory_c["id"],)
+              ).fetchone()
+              assert state == ("attached", device_c["id"], None), state
+          status, device_e_handover = call("POST", "/api/v1/custody/handover", {
+              "employeeToId": employee2["id"], "deviceIds": [device_e["id"]]
+          }, token)
+          assert status == 201 and len(device_e_handover["items"]) == 1
+          with sqlite3.connect(path) as db:
+              state = db.execute(
+                  "SELECT status,device_id,assigned_employee_id FROM asset_accessories WHERE id=?",
+                  (custody_accessory_e["id"],)
+              ).fetchone()
+              assert state == ("attached", device_e["id"], employee2["id"]), state
+          status, replacement = call("POST", "/api/v1/custody/replacement", {
+              "employeeToId": employee2["id"],
+              "oldDeviceId": device_e["id"],
+              "newDeviceId": device_f["id"],
+              "conditionOnIssue": "good",
+              "conditionOnReturn": "good",
+              "oldAccessories": "الشاحن القديم",
+              "newAccessories": "شاحن جديد، حقيبة"
+          }, token)
+          assert status == 201 and len(replacement["items"]) == 2
+          with sqlite3.connect(path) as db:
+              state = db.execute(
+                  "SELECT status,device_id,assigned_employee_id FROM asset_accessories WHERE id=?",
+                  (custody_accessory_e["id"],)
+              ).fetchone()
+              assert state == ("attached", device_f["id"], employee2["id"]), state
+          status, replacement_document = call("GET", "/api/v1/custody/" + replacement["id"], token=token)
+          assert status == 200 and len(replacement_document["items"]) == 2
+          replacement_items = {row["device_id"]: row for row in replacement_document["items"]}
+          assert replacement_items[device_e["id"]]["accessories"] == "الشاحن القديم"
+          assert replacement_items[device_f["id"]]["accessories"] == "شاحن جديد، حقيبة"
+
+          # Verify the authoritative SQLite state, not only the HTTP response payloads.
+          with sqlite3.connect(path) as db:
+              assigned = {
+                  row[0]: (row[1], row[2])
+                  for row in db.execute(
+                      "SELECT id, assigned_employee_id, status FROM devices WHERE id IN (?, ?, ?, ?)",
+                      (device_c["id"], device_d["id"], device_e["id"], device_f["id"])
+                  )
+              }
+              assert assigned[device_c["id"]] == (None, "available")
+              assert assigned[device_d["id"]] == (None, "available")
+              assert assigned[device_e["id"]] == (None, "available")
+              assert assigned[device_f["id"]] == (employee2["id"], "assigned")
+
+              accessory_states = {
+                  row[0]: (row[1], row[2], row[3])
+                  for row in db.execute(
+                      "SELECT id, status, device_id, assigned_employee_id FROM asset_accessories WHERE id IN (?, ?)",
+                      (custody_accessory_c["id"], custody_accessory_e["id"])
+                  )
+              }
+              assert accessory_states[custody_accessory_c["id"]] == ("attached", device_c["id"], None)
+              assert accessory_states[custody_accessory_e["id"]] == ("attached", device_f["id"], employee2["id"])
+
+              movement_counts = {
+                  row[0]: row[1]
+                  for row in db.execute(
+                      "SELECT device_id, COUNT(*) FROM movements WHERE device_id IN (?, ?, ?, ?) GROUP BY device_id",
+                      (device_c["id"], device_d["id"], device_e["id"], device_f["id"])
+                  )
+              }
+              assert movement_counts == {
+                  device_c["id"]: 3, device_d["id"]: 3,
+                  device_e["id"]: 2, device_f["id"]: 1
+              }, movement_counts
+              custody_document_count = db.execute(
+                  "SELECT COUNT(*) FROM custody_documents"
+              ).fetchone()[0]
+              custody_movement_count = db.execute(
+                  "SELECT COUNT(*) FROM movements WHERE reference_number LIKE 'HND-%' OR reference_number LIKE 'TRF-%' OR reference_number LIKE 'RET-%' OR reference_number LIKE 'RPL-%'"
+              ).fetchone()[0]
+
+          # A multi-asset request containing a missing second asset must not partially assign
+          # the first asset or create a document/movement.
+          try:
+              call("POST", "/api/v1/custody/handover", {
+                  "employeeToId": employee["id"],
+                  "deviceIds": [device_c["id"], "ci-missing-device"],
+              }, token)
+              raise AssertionError("A handover with a missing device unexpectedly succeeded.")
+          except AssertionError as error:
+              assert "returned HTTP 404" in str(error), f"expected missing-device 404, got: {error}"
+
+          # A mixed-ownership transfer must be rejected without changing either asset.
+          try:
+              call("POST", "/api/v1/custody/transfer", {
+                  "employeeFromId": employee2["id"],
+                  "employeeToId": employee["id"],
+                  "deviceIds": [device_c["id"], device_f["id"]],
+              }, token)
+              raise AssertionError("A transfer with mixed current ownership unexpectedly succeeded.")
+          except AssertionError as error:
+              assert "returned HTTP 409" in str(error), f"expected ownership conflict 409, got: {error}"
+
+          with sqlite3.connect(path) as db:
+              after_assigned = {
+                  row[0]: (row[1], row[2])
+                  for row in db.execute(
+                      "SELECT id, assigned_employee_id, status FROM devices WHERE id IN (?, ?, ?, ?)",
+                      (device_c["id"], device_d["id"], device_e["id"], device_f["id"])
+                  )
+              }
+              assert after_assigned == assigned, (assigned, after_assigned)
+              accessory_states_after_rejections = {
+                  row[0]: (row[1], row[2], row[3])
+                  for row in db.execute(
+                      "SELECT id, status, device_id, assigned_employee_id FROM asset_accessories WHERE id IN (?, ?)",
+                      (custody_accessory_c["id"], custody_accessory_e["id"])
+                  )
+              }
+              assert accessory_states_after_rejections == accessory_states
+              assert db.execute("SELECT COUNT(*) FROM custody_documents").fetchone()[0] == custody_document_count
+              assert db.execute(
+                  "SELECT COUNT(*) FROM movements WHERE reference_number LIKE 'HND-%' OR reference_number LIKE 'TRF-%' OR reference_number LIKE 'RET-%' OR reference_number LIKE 'RPL-%'"
+              ).fetchone()[0] == custody_movement_count
+
+          status, custody_c_history = call(
+              "GET", "/api/v1/accessories/" + custody_accessory_c["id"] + "/history", token=token
+          )
+          assert status == 200 and len(custody_c_history) == 4, custody_c_history
+          status, custody_e_history = call(
+              "GET", "/api/v1/accessories/" + custody_accessory_e["id"] + "/history", token=token
+          )
+          assert status == 200 and len(custody_e_history) == 3, custody_e_history
+
+          # Inventory receipt, transfer, issue and adjustment preserve quantity totals.
+          _, warehouse_a = call("POST", "/api/v1/data/warehouses", {
+              "code": "CI-A", "name": "CI Warehouse A"
+          }, token)
+          _, warehouse_b = call("POST", "/api/v1/data/warehouses", {
+              "code": "CI-B", "name": "CI Warehouse B"
+          }, token)
+          _, stock_item = call("POST", "/api/v1/data/stock-items", {
+              "item_code": "CI-CABLE-001", "name": "CI Patch Cable", "category": "cable",
+              "unit": "piece", "track_serial": 0
+          }, token)
+          status, receipt = call("POST", "/api/v1/inventory/movements", {
+              "movementType": "receipt", "itemId": stock_item["id"], "quantity": 20,
+              "destinationWarehouseId": warehouse_a["id"], "reason": "CI receipt"
+          }, token)
+          assert status == 201
+          status, transfer_stock = call("POST", "/api/v1/inventory/movements", {
+              "movementType": "transfer", "itemId": stock_item["id"], "quantity": 5,
+              "sourceWarehouseId": warehouse_a["id"], "destinationWarehouseId": warehouse_b["id"],
+              "reason": "CI transfer"
+          }, token)
+          assert status == 201
+          status, issue = call("POST", "/api/v1/inventory/movements", {
+              "movementType": "issue", "itemId": stock_item["id"], "quantity": 3,
+              "sourceWarehouseId": warehouse_b["id"], "reason": "CI issue"
+          }, token)
+          assert status == 201
+          status, adjustment = call("POST", "/api/v1/inventory/movements", {
+              "movementType": "adjustment_out", "itemId": stock_item["id"], "quantity": 1,
+              "sourceWarehouseId": warehouse_a["id"], "reason": "CI adjustment"
+          }, token)
+          assert status == 201
+          status, balances = call("GET", "/api/v1/inventory/balances?itemId=" + stock_item["id"], token=token)
+          quantities = {row["warehouse_id"]: row["quantity"] for row in balances}
+          assert abs(quantities[warehouse_a["id"]] - 14) < 0.001
+          assert abs(quantities[warehouse_b["id"]] - 2) < 0.001
+
+          _, serial_item = call("POST", "/api/v1/data/stock-items", {
+              "item_code": "CI-SERIAL-001", "name": "CI Serial Part", "category": "component",
+              "unit": "piece", "track_serial": 1
+          }, token)
+          status, serial_receipt = call("POST", "/api/v1/inventory/movements", {
+              "movementType": "receipt", "itemId": serial_item["id"], "quantity": 2,
+              "destinationWarehouseId": warehouse_a["id"], "reason": "CI serial receipt",
+              "serialNumbers": ["CI-SN-001", "CI-SN-002"]
+          }, token)
+          assert status == 201
+          status, serial_issue = call("POST", "/api/v1/inventory/movements", {
+              "movementType": "issue", "itemId": serial_item["id"], "quantity": 1,
+              "sourceWarehouseId": warehouse_a["id"], "reason": "CI serial issue",
+              "serialNumbers": ["CI-SN-001"]
+          }, token)
+          assert status == 201
+          status, serials = call("GET", "/api/v1/inventory/items/" + serial_item["id"] + "/serials", token=token)
+          serial_status = {row["serial_number"]: row["status"] for row in serials}
+          assert serial_status == {"CI-SN-001": "issued", "CI-SN-002": "available"}
+          status, serial_return = call("POST", "/api/v1/inventory/movements", {
+              "movementType": "return", "itemId": serial_item["id"], "quantity": 1,
+              "destinationWarehouseId": warehouse_b["id"], "reason": "CI serial return",
+              "serialNumbers": ["CI-SN-001"]
+          }, token)
+          assert status == 201
+          status, serials = call("GET", "/api/v1/inventory/items/" + serial_item["id"] + "/serials", token=token)
+          returned = {row["serial_number"]: row for row in serials}
+          assert returned["CI-SN-001"]["status"] == "available"
+          assert returned["CI-SN-001"]["warehouse_id"] == warehouse_b["id"]
+          assert returned["CI-SN-001"]["assigned_device_id"] is None
+          assert returned["CI-SN-001"]["assigned_employee_id"] is None
+          with sqlite3.connect(path) as db:
+              transfer_rows = db.execute(
+                  "SELECT movement_type FROM stock_movements WHERE movement_number=? ORDER BY movement_type",
+                  (transfer_stock["movementNumber"],)
+              ).fetchall()
+              assert {row[0] for row in transfer_rows} == {"transfer_in", "transfer_out"}
+
+          # Accessories: attach, replace, detach, issue to employee, return to warehouse.
+          _, accessory_old = call("POST", "/api/v1/data/asset-accessories", {
+              "accessory_number": "CI-ACC-OLD", "name": "CI Old Keyboard", "category": "keyboard"
+          }, token)
+          _, accessory_new = call("POST", "/api/v1/data/asset-accessories", {
+              "accessory_number": "CI-ACC-NEW", "name": "CI New Keyboard", "category": "keyboard"
+          }, token)
+          status, attached = call("POST", "/api/v1/accessories/" + accessory_old["id"] + "/actions", {
+              "action": "attach", "deviceId": device_a["id"], "reason": "CI attach"
+          }, token)
+          assert status == 200 and attached["status"] == "attached"
+          status, replaced_accessory = call("POST", "/api/v1/accessories/" + accessory_old["id"] + "/actions", {
+              "action": "replace", "replacementAccessoryId": accessory_new["id"], "reason": "CI replace"
+          }, token)
+          assert status == 200 and replaced_accessory["replacementAccessoryId"] == accessory_new["id"]
+          with sqlite3.connect(path) as db:
+              db.row_factory = sqlite3.Row
+              replacement_state = dict(db.execute(
+                  "SELECT id,status,device_id,assigned_employee,assigned_employee_id FROM asset_accessories WHERE id=?",
+                  (accessory_new["id"],)
+              ).fetchone())
+              print("Accessory replacement DB state:", replacement_state, flush=True)
+          status, detached = call("POST", "/api/v1/accessories/" + accessory_new["id"] + "/actions", {
+              "action": "detach", "reason": "CI detach"
+          }, token)
+          assert status == 200 and detached["status"] == "available"
+          status, issued_accessory = call("POST", "/api/v1/accessories/" + accessory_new["id"] + "/actions", {
+              "action": "issue_to_employee", "employeeId": employee["id"], "reason": "CI issue accessory"
+          }, token)
+          assert status == 200
+          status, returned_accessory = call("POST", "/api/v1/accessories/" + accessory_new["id"] + "/actions", {
+              "action": "return_to_warehouse", "warehouseId": warehouse_a["id"], "reason": "CI return accessory"
+          }, token)
+          assert status == 200
+          status, accessory_history = call("GET", "/api/v1/accessories/" + accessory_new["id"] + "/history", token=token)
+          assert status == 200 and len(accessory_history) >= 3
+
+          # Device components: register in stock, install, replace, repair and retire.
+          _, component_old = call("POST", "/api/v1/components", {
+              "deviceId": device_a["id"], "componentType": "memory", "name": "CI Memory Module Old",
+              "componentNumber": "CI-CMP-OLD", "initialStatus": "in_stock", "reason": "CI register"
+          }, token)
+          _, component_new = call("POST", "/api/v1/components", {
+              "deviceId": device_a["id"], "componentType": "memory", "name": "CI Memory Module New",
+              "componentNumber": "CI-CMP-NEW", "initialStatus": "in_stock", "reason": "CI register"
+          }, token)
+          status, installed_component = call("POST", "/api/v1/components/" + component_old["id"] + "/actions", {
+              "action": "install", "deviceId": device_a["id"], "reason": "CI install"
+          }, token)
+          assert status == 200
+          status, component_replacement = call("POST", "/api/v1/components/" + component_old["id"] + "/actions", {
+              "action": "replace", "replacementComponentId": component_new["id"], "reason": "CI replacement"
+          }, token)
+          assert status == 200
+          status, removed_component = call("POST", "/api/v1/components/" + component_new["id"] + "/actions", {
+              "action": "remove", "reason": "CI removal"
+          }, token)
+          assert status == 200
+          status, repaired_component = call("POST", "/api/v1/components/" + component_new["id"] + "/actions", {
+              "action": "repair", "reason": "CI repair", "condition": "سليم"
+          }, token)
+          assert status == 200
+          status, component_history = call("GET", "/api/v1/components/" + component_new["id"] + "/history", token=token)
+          assert status == 200 and len(component_history) >= 3
+
+          # Route segments use physical endpoints and can return measured cable length to stock.
+          _, device_g = call("POST", "/api/v1/data/devices", {"name": "CI Route Device G"}, token)
+          _, device_h = call("POST", "/api/v1/data/devices", {"name": "CI Route Device H"}, token)
+          _, route = call("POST", "/api/v1/data/network-cable-routes", {
+              "route_code": "CI-ROUTE-001", "name": "CI Cable Route", "usage_type": "lan"
+          }, token)
+          _, meter_item = call("POST", "/api/v1/data/stock-items", {
+              "item_code": "CI-METER-001", "name": "CI Cat6 Meter", "category": "cable",
+              "unit": "متر", "track_serial": 0
+          }, token)
+          status, meter_receipt = call("POST", "/api/v1/inventory/movements", {
+              "movementType": "receipt", "itemId": meter_item["id"], "quantity": 20,
+              "destinationWarehouseId": warehouse_a["id"], "reason": "CI measured cable receipt"
+          }, token)
+          assert status == 201
+          status, segment = call("POST", "/api/v1/network/cable-routes/" + route["id"] + "/segments", {
+              "sequenceNumber": 1, "cableNumber": "CI-ROUTE-CABLE-001",
+              "fromType": "device", "fromId": device_g["id"], "fromPort": "LAN1",
+              "toType": "device", "toId": device_h["id"], "toPort": "LAN1",
+              "cableType": "Cat6", "lengthMeters": 7, "lengthKind": "actual",
+              "status": "installed", "stockItemId": meter_item["id"],
+              "stockWarehouseId": warehouse_a["id"]
+          }, token)
+          assert status == 201
+          status, meter_balances = call("GET", "/api/v1/inventory/balances?itemId=" + meter_item["id"], token=token)
+          assert abs(next(x["quantity"] for x in meter_balances if x["warehouse_id"] == warehouse_a["id"]) - 13) < 0.001
+          status, removed_segment = call("POST", "/api/v1/network/cable-routes/segments/" + segment["id"] + "/remove", {
+              "reason": "CI route cable removal", "recoveredLengthMeters": 6,
+              "recoveredStockItemId": meter_item["id"], "recoveryWarehouseId": warehouse_b["id"]
+          }, token)
+          assert status == 200 and removed_segment["status"] == "removed"
+          status, meter_balances = call("GET", "/api/v1/inventory/balances?itemId=" + meter_item["id"], token=token)
+          meter_quantities = {x["warehouse_id"]: x["quantity"] for x in meter_balances}
+          assert abs(meter_quantities[warehouse_a["id"]] - 13) < 0.001
+          assert abs(meter_quantities[warehouse_b["id"]] - 6) < 0.001
+
+          print("Verified authentication, SQLite schema, employee CRUD, encrypted attachments, direct cables, route segments and recovery, custody, inventory, accessories and components.")
+          PY
+      - name: Print API logs on failure
+        if: failure()
+        run: cat "$RUNNER_TEMP/asset-flow-api.log" || true
