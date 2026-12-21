@@ -121,7 +121,9 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
                     if (choices.containsKey(field.key))
                       CatalogAutocompleteField(
                         controller:controllers[field.key]!,
-                        catalogKey:AssetFlowFieldOptions.catalogKeyForField(field.key),
+                        catalogKey:field.key=='category'
+                            ? 'inventory_categories'
+                            : AssetFlowFieldOptions.catalogKeyForField(field.key),
                         suggestions:choices[field.key]!,
                         decoration:InputDecoration(labelText:field.label,hintText:'اختر قيمة مقترحة أو اكتب قيمة جديدة',border:const OutlineInputBorder()),
                         validator:(value)=>field.required&&(value==null||value.trim().isEmpty)?'هذا الحقل مطلوب':null,
@@ -237,7 +239,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
         actorId: widget.user.id, actorUsername: widget.user.username,
       );
       await _fieldCatalog.rememberAll({
-        'values.category':form['category'],
+        'inventory_categories':form['category'],
         'values.unit':form['unit'],
         'manufacturers':form['manufacturer'],
         'models.asset.general':form['model'],
