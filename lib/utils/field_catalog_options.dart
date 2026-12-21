@@ -217,8 +217,7 @@ class AssetFlowFieldOptions {
     if (key == 'component_type') return 'component_types';
     if (key == 'network_type') return 'network_types';
     if (key == 'cable_type') return 'cable_types';
-    if (key == 'cable_type') return 'cable_types';
-    if (key == 'network_type') return 'network_types';
+    if (key == 'part_number') return 'part_numbers';
     if (key == 'model') return 'models.asset.' + (assetType.trim().isEmpty ? 'general' : assetType.trim());
     if (key == 'component_model' || key == 'model_component') return 'models.component.' + (componentType.trim().isEmpty ? 'general' : componentType.trim());
     if (key.contains('model')) return 'models.' + key;
