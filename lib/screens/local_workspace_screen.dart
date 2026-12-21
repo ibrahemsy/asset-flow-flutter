@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../utils/field_hints.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:uuid/uuid.dart';
@@ -444,7 +445,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                           controller: url,
                           textDirection: TextDirection.ltr,
                           keyboardType: TextInputType.url,
-                          decoration: const InputDecoration(labelText: 'عنوان الخادم', hintText: 'https://server.example.com'),
+                          decoration: InputDecoration(labelText: 'عنوان الخادم', hintText: 'https://server.example.com'),
                           validator: (value) {
                             final uri = Uri.tryParse(value?.trim() ?? '');
                             return uri == null || !uri.hasAuthority || !['http', 'https'].contains(uri.scheme)
@@ -456,14 +457,14 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                         TextFormField(
                           controller: username,
                           textDirection: TextDirection.ltr,
-                          decoration: const InputDecoration(labelText: 'اسم مستخدم الخادم'),
+                          decoration: InputDecoration(labelText: 'اسم مستخدم الخادم'), hintText: assetFlowFieldHint('اسم مستخدم الخادم')),
                           validator: (value) => value == null || value.trim().isEmpty ? 'اسم المستخدم مطلوب' : null,
                         ),
                         const SizedBox(height: 12),
                         if (bootstrap) ...[
                           TextFormField(
                             controller: displayName,
-                            decoration: const InputDecoration(labelText: 'الاسم الظاهر للمدير الأول'),
+                            decoration: InputDecoration(labelText: 'الاسم الظاهر للمدير الأول'), hintText: assetFlowFieldHint('الاسم الظاهر للمدير الأول')),
                             validator: (value) => value == null || value.trim().length < 2 ? 'أدخل الاسم الكامل' : null,
                           ),
                           const SizedBox(height: 12),
@@ -472,7 +473,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                           controller: password,
                           obscureText: true,
                           textDirection: TextDirection.ltr,
-                          decoration: const InputDecoration(labelText: 'كلمة مرور الخادم'),
+                          decoration: InputDecoration(labelText: 'كلمة مرور الخادم'), hintText: assetFlowFieldHint('كلمة مرور الخادم')),
                           validator: (value) => value == null || value.length < 10 ? 'كلمة المرور يجب ألا تقل عن 10 أحرف' : null,
                         ),
                         const SizedBox(height: 12),
@@ -645,8 +646,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                   obscureText: true,
                   autofocus: true,
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'كلمة المرور الحالية',
+                  decoration: InputDecoration(
+                    labelText: 'كلمة المرور الحالية', hintText: assetFlowFieldHint('كلمة المرور الحالية'),
                     border: OutlineInputBorder(),
                   ),
                   validator: (value) => (value?.isEmpty ?? true)
@@ -658,8 +659,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                   controller: next,
                   obscureText: true,
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'كلمة المرور الجديدة (10 محارف على الأقل)',
+                  decoration: InputDecoration(
+                    labelText: 'كلمة المرور الجديدة (10 محارف على الأقل)', hintText: assetFlowFieldHint('كلمة المرور الجديدة (10 محارف على الأقل)'),
                     border: OutlineInputBorder(),
                   ),
                   validator: (value) => (value?.length ?? 0) < 10
@@ -676,8 +677,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                       Navigator.pop(dialogContext, true);
                     }
                   },
-                  decoration: const InputDecoration(
-                    labelText: 'تأكيد كلمة المرور الجديدة',
+                  decoration: InputDecoration(
+                    labelText: 'تأكيد كلمة المرور الجديدة', hintText: assetFlowFieldHint('تأكيد كلمة المرور الجديدة'),
                     border: OutlineInputBorder(),
                   ),
                   validator: (value) => value != next.text
@@ -740,14 +741,14 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                   controller: current,
                   obscureText: true,
                   autofocus: true,
-                  decoration: const InputDecoration(labelText: 'كلمة مرور المدير الحالية'),
+                  decoration: InputDecoration(labelText: 'كلمة مرور المدير الحالية'), hintText: assetFlowFieldHint('كلمة مرور المدير الحالية')),
                   validator: (v) => (v?.isNotEmpty ?? false) ? null : 'أدخل كلمة المرور الحالية.',
                 ),
                 const SizedBox(height: 10),
                 TextFormField(
                   controller: backup,
                   obscureText: true,
-                  decoration: const InputDecoration(labelText: 'كلمة المرور الاحتياطية (12 محرفاً على الأقل)'),
+                  decoration: InputDecoration(labelText: 'كلمة المرور الاحتياطية (12 محرفاً على الأقل)'), hintText: assetFlowFieldHint('كلمة المرور الاحتياطية (12 محرفاً على الأقل)')),
                   validator: (v) {
                     if ((v?.length ?? 0) < 12) return 'يجب ألا تقل عن 12 محرفاً.';
                     if (v == current.text) return 'يجب أن تختلف عن كلمة مرور الدخول.';
@@ -762,7 +763,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                   onFieldSubmitted: (_) {
                     if (formKey.currentState?.validate() ?? false) Navigator.pop(dialogContext, true);
                   },
-                  decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور الاحتياطية'),
+                  decoration: InputDecoration(labelText: 'تأكيد كلمة المرور الاحتياطية'), hintText: assetFlowFieldHint('تأكيد كلمة المرور الاحتياطية')),
                   validator: (v) => v == backup.text ? null : 'التأكيد غير مطابق.',
                 ),
                 const SizedBox(height: 8),
@@ -826,8 +827,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                   controller: password,
                   obscureText: true,
                   autofocus: true,
-                  decoration: const InputDecoration(
-                    labelText: 'كلمة المرور',
+                  decoration: InputDecoration(
+                    labelText: 'كلمة المرور', hintText: assetFlowFieldHint('كلمة المرور'),
                     border: OutlineInputBorder(),
                   ),
                   onSubmitted: (_) {
@@ -839,8 +840,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                   TextField(
                     controller: repeated,
                     obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'تأكيد كلمة المرور',
+                    decoration: InputDecoration(
+                      labelText: 'تأكيد كلمة المرور', hintText: assetFlowFieldHint('تأكيد كلمة المرور'),
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -912,7 +913,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       content:SizedBox(width:540,height:560,child:Column(children:[
         DropdownButtonFormField<String>(
           value:table,
-          decoration:const InputDecoration(labelText:'نوع السجل',border:OutlineInputBorder()),
+          decoration:InputDecoration(labelText: 'نوع السجل', hintText: assetFlowFieldHint('نوع السجل'),border:OutlineInputBorder()),
           items:tables.entries.map((e)=>DropdownMenuItem(value:e.key,child:Text(e.value))).toList(),
           onChanged:(value){if(value==null)return;setLocal(() { table=value; resetFields(value); });},
         ),
@@ -921,7 +922,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           padding:const EdgeInsets.only(bottom:10),
           child:e.key=='device_id'
               ? DropdownButtonFormField<String>(
-                  decoration:InputDecoration(labelText:labelsFor(table)[e.key],border:const OutlineInputBorder()),
+                  decoration:InputDecoration(labelText: labelsFor(table)[e.key], hintText: assetFlowFieldHint(labelsFor(table)[e.key]),border:const OutlineInputBorder()),
                   items:_devices.map((d)=>DropdownMenuItem<String>(value:d['id'].toString(),child:Text('${d['name']??'جهاز'} • ${d['asset_number']??d['id']}'))).toList(),
                   onChanged:(v)=>fields[e.key]!.text=v??'',
                   validator:(v)=>(v?.isEmpty??true)?'اختر الجهاز المرتبط':null,
@@ -930,7 +931,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                   controller:e.value,
                   keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
                   textInputAction:TextInputAction.next,
-                  decoration:InputDecoration(labelText:labelsFor(table)[e.key],border:const OutlineInputBorder()),
+                  decoration:InputDecoration(labelText: labelsFor(table)[e.key], hintText: assetFlowFieldHint(labelsFor(table)[e.key]),border:const OutlineInputBorder()),
                   validator:(v){
                     const requiredFields={'name','card_number','employee_name','reference_number','type','date','ticket_number','device_id','status','report_date','phone_number','employee_number','full_name'};
                     if(requiredFields.contains(e.key)&&(v?.trim().isEmpty??true))return 'هذا الحقل مطلوب';
@@ -1023,7 +1024,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           child:TextFormField(
             controller:e.value,
             keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
-            decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
+            decoration:InputDecoration(labelText: labels[e.key], hintText: assetFlowFieldHint(labels[e.key]),border:const OutlineInputBorder()),
             validator:(v){
               const requiredFields={'name','card_number','employee_name','reference_number','type','date','ticket_number','status','report_date','phone_number','switch_number'};
               if(requiredFields.contains(e.key)&&(v?.trim().isEmpty??true))return 'هذا الحقل مطلوب';
@@ -1221,14 +1222,14 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
               key=='asset_type'
                 ?DropdownButtonFormField<String>(
                   value:assetTypes.contains(fields[key]!.text)?fields[key]!.text:'جهاز آخر',
-                  decoration:InputDecoration(labelText:labels[key],border:const OutlineInputBorder()),
+                  decoration:InputDecoration(labelText: labels[key], hintText: assetFlowFieldHint(labels[key]),border:const OutlineInputBorder()),
                   items:assetTypes.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
                   onChanged:(v){fields[key]!.text=v??'جهاز آخر';refreshForm((){});},
                 )
                 :key=='operational_status'
                   ?DropdownButtonFormField<String>(
                     value:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].contains(fields[key]!.text)?fields[key]!.text:null,
-                    decoration:InputDecoration(labelText:labels[key],border:const OutlineInputBorder()),
+                    decoration:InputDecoration(labelText: labels[key], hintText: assetFlowFieldHint(labels[key]),border:const OutlineInputBorder()),
                     items:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
                     onChanged:(v)=>fields[key]!.text=v??'',
                   )
@@ -1236,7 +1237,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                     controller:fields[key],
                     keyboardType:isNumericAssetMetadataField(key)?TextInputType.number:TextInputType.text,
                     textInputAction:TextInputAction.next,
-                    decoration:InputDecoration(labelText:labels[key],border:const OutlineInputBorder()),
+                    decoration:InputDecoration(labelText: labels[key], hintText: assetFlowFieldHint(labels[key]),border:const OutlineInputBorder()),
                     validator:(value){
                       if(key=='name'&&(value?.trim().isEmpty??true)) return 'اسم الأصل مطلوب';
                       if(isNumericAssetMetadataField(key)&&(value?.trim().isNotEmpty??false)){
@@ -1247,7 +1248,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                     },
                   )
             ),
-          Padding(padding:const EdgeInsets.only(bottom:10),child:TextFormField(controller:customSpecs,minLines:3,maxLines:6,decoration:const InputDecoration(labelText:'مواصفات إضافية / بيانات جهاز آخر',hintText:'كل سطر: اسم الحقل: القيمة\\nمثال: نوع المنفذ: SFP+',border:OutlineInputBorder()))),
+          Padding(padding:const EdgeInsets.only(bottom:10),child:TextFormField(controller:customSpecs,minLines:3,maxLines:6,decoration:InputDecoration(labelText:'مواصفات إضافية / بيانات جهاز آخر',hintText:'كل سطر: اسم الحقل: القيمة\\nمثال: نوع المنفذ: SFP+',border:OutlineInputBorder()))),
         ]);
       })))),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,true);},child:const Text('حفظ'))],
@@ -1466,12 +1467,12 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         ListTile(title:const Text('القسم الحالي'),subtitle:Text(employee['department']?.toString()??'غير محدد')),
         DropdownButtonFormField<String>(
           value:destination,isExpanded:true,
-          decoration:const InputDecoration(labelText:'القسم الجديد',border:OutlineInputBorder()),
+          decoration:InputDecoration(labelText: 'القسم الجديد', hintText: assetFlowFieldHint('القسم الجديد'),border:OutlineInputBorder()),
           items:departments.map((d)=>DropdownMenuItem(value:d['id'].toString(),child:Text(d['name'].toString()))).toList(),
           onChanged:(v)=>setLocal(()=>destination=v),
         ),
         const SizedBox(height:12),
-        TextField(controller:reason,minLines:2,maxLines:3,decoration:const InputDecoration(labelText:'سبب النقل',border:OutlineInputBorder())),
+        TextField(controller:reason,minLines:2,maxLines:3,decoration:InputDecoration(labelText: 'سبب النقل', hintText: assetFlowFieldHint('سبب النقل'),border:OutlineInputBorder())),
       ])),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
@@ -1517,9 +1518,9 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     final accepted=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:const Text('إضافة قسم / إدارة'),
       content:SizedBox(width:420,child:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextField(controller:code,decoration:const InputDecoration(labelText:'رمز القسم',border:OutlineInputBorder())),
+        TextField(controller:code,decoration:InputDecoration(labelText: 'رمز القسم', hintText: assetFlowFieldHint('رمز القسم'),border:OutlineInputBorder())),
         const SizedBox(height:10),
-        TextField(controller:name,decoration:const InputDecoration(labelText:'اسم القسم',border:OutlineInputBorder())),
+        TextField(controller:name,decoration:InputDecoration(labelText: 'اسم القسم', hintText: assetFlowFieldHint('اسم القسم'),border:OutlineInputBorder())),
       ])),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
@@ -1736,7 +1737,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                         value:_devices.any((device)=>device['id']?.toString()==e.value.text)
                             ? e.value.text
                             : null,
-                        decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
+                        decoration:InputDecoration(labelText: labels[e.key], hintText: assetFlowFieldHint(labels[e.key]),border:const OutlineInputBorder()),
                         items:_devices.map((device)=>DropdownMenuItem<String>(
                           value:device['id'].toString(),
                           child:Text(
@@ -1752,7 +1753,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                             value:selectedDepartmentId,
                             isExpanded:true,
                             decoration:InputDecoration(
-                              labelText:labels[e.key],
+                              labelText: labels[e.key], hintText: assetFlowFieldHint(labels[e.key]),
                               border:const OutlineInputBorder(),
                               helperText:'اختر القسم من السجل المعتمد؛ يمكن تركه دون قسم.',
                             ),
@@ -1781,7 +1782,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                             enabled:!(table=='employees' && e.key=='department' && row!=null),
                             keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
                             textInputAction:TextInputAction.next,
-                            decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
+                            decoration:InputDecoration(labelText: labels[e.key], hintText: assetFlowFieldHint(labels[e.key]),border:const OutlineInputBorder()),
                             validator:(v){
                               if(table=='employees' && e.key=='department')return null;
                               return (v?.trim().isEmpty??true)?'هذا الحقل مطلوب':null;
@@ -2354,7 +2355,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                 content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
                   SelectableText(_approvalPreview(r)),
                   const SizedBox(height:12),
-                  TextField(controller:controller,maxLines:3,decoration:const InputDecoration(labelText:'سبب الرفض',border:OutlineInputBorder())),
+                  TextField(controller:controller,maxLines:3,decoration:InputDecoration(labelText: 'سبب الرفض', hintText: assetFlowFieldHint('سبب الرفض'),border:OutlineInputBorder())),
                 ]),
                 actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('تأكيد الرفض'))],
               ));
