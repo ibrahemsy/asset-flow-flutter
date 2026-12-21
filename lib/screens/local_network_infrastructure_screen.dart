@@ -3,6 +3,9 @@ import '../services/asset_flow_api_client.dart';
 import '../services/asset_flow_sync_service.dart';
 import 'package:flutter/material.dart';
 import '../utils/field_hints.dart';
+import '../utils/field_catalog_options.dart';
+import '../services/local_field_catalog_service.dart';
+import '../widgets/catalog_autocomplete_field.dart';
 
 import '../services/local_auth_service.dart';
 import '../services/local_network_infrastructure_service.dart';
@@ -18,6 +21,7 @@ class LocalNetworkInfrastructureScreen extends StatefulWidget {
 
 class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastructureScreen> {
   final _service = LocalNetworkInfrastructureService();
+  final _fieldCatalog = LocalFieldCatalogService();
   final _formKey = GlobalKey<FormState>();
   final _code = TextEditingController();
   final _name = TextEditingController();
@@ -419,7 +423,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
             if (aType == 'device') Padding(padding: const EdgeInsets.only(top: 8), child: TextField(controller: _endpointAPort, decoration: InputDecoration(labelText: 'منفذ الطرف الأول (مثل NIC1 أو LAN1)', hintText: assetFlowFieldHint('منفذ الطرف الأول (مثل NIC1 أو LAN1)')))),
             if (bType == 'device') Padding(padding: const EdgeInsets.only(top: 8), child: TextField(controller: _endpointBPort, decoration: InputDecoration(labelText: 'منفذ الطرف الثاني (مثل NIC1 أو LAN1)', hintText: assetFlowFieldHint('منفذ الطرف الثاني (مثل NIC1 أو LAN1)')))),
             const SizedBox(height: 10),
-            TextField(controller: _cableType, decoration: InputDecoration(labelText: 'نوع الكابل (Cat5e / Cat6 / Fiber...)', hintText: assetFlowFieldHint('نوع الكابل (Cat5e / Cat6 / Fiber...)'), border: OutlineInputBorder())),
+            CatalogAutocompleteField(controller:_cableType,catalogKey:'cable_types',suggestions:AssetFlowFieldOptions.cableTypes,decoration:InputDecoration(labelText:'نوع الكابل (Cat5e / Cat6 / Fiber...)',hintText:assetFlowFieldHint('نوع الكابل (Cat5e / Cat6 / Fiber...)'),border:const OutlineInputBorder())),
             const SizedBox(height: 10),
             TextField(controller: _length, keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(labelText: 'الطول بالمتر', hintText: assetFlowFieldHint('الطول بالمتر'), border: OutlineInputBorder())),
@@ -507,6 +511,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
             actorId: widget.user.id, username: widget.user.username,
           );
         }
+        await _fieldCatalog.remember('cable_types',_cableType.text);
       }, 'تم تسجيل الكابل وحفظ أطرافه وطوله.');
     }
   }
@@ -607,7 +612,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
               items: const [DropdownMenuItem(value:'rear',child:Text('الخلفية — الكابل القادم من الغرفة')),DropdownMenuItem(value:'front',child:Text('الأمامية — Patch Cord'))],
               onChanged:(v)=>setDialog(()=>toSide=v)),
             const SizedBox(height: 8),
-            TextField(controller: cableType, decoration: InputDecoration(labelText: 'نوع الكابل', hintText: assetFlowFieldHint('نوع الكابل'))),
+            CatalogAutocompleteField(controller:cableType,catalogKey:'cable_types',suggestions:AssetFlowFieldOptions.cableTypes,decoration:InputDecoration(labelText:'نوع الكابل',hintText:assetFlowFieldHint('نوع الكابل'))),
             TextField(controller: length, keyboardType: const TextInputType.numberWithOptions(decimal:true), decoration: InputDecoration(labelText: 'الطول بالمتر', hintText: assetFlowFieldHint('الطول بالمتر'))),
             DropdownButtonFormField<String>(initialValue:lengthKind, decoration: InputDecoration(labelText: 'نوع القياس', hintText: assetFlowFieldHint('نوع القياس')),
               items: const [DropdownMenuItem(value:'actual',child:Text('طول فعلي مقاس')),DropdownMenuItem(value:'estimated',child:Text('طول تقديري'))],
@@ -670,6 +675,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
             stockItemId: stockItem, stockWarehouseId: stockWarehouse,
             actorId: widget.user.id, username: widget.user.username);
         }
+        await _fieldCatalog.remember('cable_types',cableType.text);
       }, 'تم حفظ مقطع المسار.');
     }
     number.dispose(); length.dispose(); cableType.dispose(); fromDevicePort.dispose(); toDevicePort.dispose();
