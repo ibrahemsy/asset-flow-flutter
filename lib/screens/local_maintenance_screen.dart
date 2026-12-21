@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import '../utils/field_hints.dart';
 import 'package:uuid/uuid.dart';
 
 import '../services/local_auth_service.dart';
@@ -205,8 +206,8 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
                 children: [
                   TextFormField(
                     controller: controllers['ticket_number'],
-                    decoration: const InputDecoration(
-                      labelText: 'رقم طلب الصيانة',
+                    decoration: InputDecoration(
+                      labelText: 'رقم طلب الصيانة', hintText: assetFlowFieldHint('رقم طلب الصيانة'),
                       border: OutlineInputBorder(),
                     ),
                     validator: (value) =>
@@ -216,8 +217,8 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
                   DropdownButtonFormField<String>(
                     value: deviceId,
                     isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'الجهاز / الأصل',
+                    decoration: InputDecoration(
+                      labelText: 'الجهاز / الأصل', hintText: assetFlowFieldHint('الجهاز / الأصل'),
                       border: OutlineInputBorder(),
                     ),
                     items: _devices.map((device) {
@@ -236,8 +237,8 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
                     value: status,
-                    decoration: const InputDecoration(
-                      labelText: 'حالة الطلب',
+                    decoration: InputDecoration(
+                      labelText: 'حالة الطلب', hintText: assetFlowFieldHint('حالة الطلب'),
                       border: OutlineInputBorder(),
                     ),
                     items: _statuses
@@ -367,7 +368,7 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
         maxLines: maxLines,
         keyboardType: keyboardType,
         textInputAction: maxLines == 1 ? TextInputAction.next : TextInputAction.newline,
-        decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
+        decoration: InputDecoration(labelText: label, hintText: assetFlowFieldHint(label), border: const OutlineInputBorder()),
         validator: validator,
       ),
     );
@@ -520,8 +521,8 @@ class _LocalMaintenanceScreenState extends State<LocalMaintenanceScreen> {
             const SizedBox(height: 12),
             TextField(
               controller: _search,
-              decoration: const InputDecoration(
-                labelText: 'بحث برقم الطلب أو الجهاز أو الفني أو وصف العطل',
+              decoration: InputDecoration(
+                labelText: 'بحث برقم الطلب أو الجهاز أو الفني أو وصف العطل', hintText: assetFlowFieldHint('بحث برقم الطلب أو الجهاز أو الفني أو وصف العطل'),
                 prefixIcon: Icon(Icons.search),
                 border: OutlineInputBorder(),
               ),
