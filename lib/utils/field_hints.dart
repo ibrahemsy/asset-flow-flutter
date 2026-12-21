@@ -2,7 +2,7 @@
 /// The text is instructional only; it never becomes a saved field value.
 String assetFlowFieldHint(Object? rawLabel) {
   final label = (rawLabel ?? '').toString().trim();
-  final normalized = label.replaceAll(RegExp(r'\\s+'), ' ');
+  final normalized = label.replaceAll(RegExp(r'\s+'), ' ');
   const exact = <String, String>{
     'اسم الأصل': 'مثال: حاسوب محمول – قسم المحاسبة',
     'الشركة المصنعة': 'مثال: Dell أو HP أو Lenovo',
@@ -95,5 +95,5 @@ String assetFlowFieldHint(Object? rawLabel) {
   if (normalized.contains('تاريخ')) return 'اختر التاريخ الفعلي المرتبط بهذه العملية';
   if (normalized.contains('ملاحظ')) return 'أدخل تفاصيل إضافية مفيدة، إن وجدت';
   if (normalized.isEmpty) return 'أدخل القيمة المطلوبة هنا';
-  return 'أدخل ' + normalized.replaceAll(RegExp(r'^أدخل\\s+'), '') + '؛ استخدم القيمة المسجلة في الجهاز أو المستند إن وجدت';
+  return 'أدخل ' + normalized.replaceAll(RegExp(r'^أدخل\s+'), '') + '؛ استخدم القيمة المسجلة في الجهاز أو المستند إن وجدت';
 }
