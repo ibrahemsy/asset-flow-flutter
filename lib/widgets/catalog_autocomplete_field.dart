@@ -41,6 +41,7 @@ class CatalogAutocompleteField extends StatefulWidget {
 class _CatalogAutocompleteFieldState extends State<CatalogAutocompleteField> {
   final LocalFieldCatalogService _catalog = LocalFieldCatalogService();
   List<String> _savedValues = const <String>[];
+  bool _showAllSuggestions = false;
   late final FocusNode _focusNode;
 
   @override
@@ -90,6 +91,7 @@ class _CatalogAutocompleteFieldState extends State<CatalogAutocompleteField> {
       optionsBuilder: (value) {
         final query = value.text.trim().toLowerCase();
         final known = _knownValues;
+        if (_showAllSuggestions) return known.take(widget.maxOptions);
         final matches = query.isEmpty
             ? known
             : known.where((item) => item.toLowerCase().contains(query)).toList();
@@ -100,6 +102,7 @@ class _CatalogAutocompleteFieldState extends State<CatalogAutocompleteField> {
         return results.take(widget.maxOptions);
       },
       onSelected: (selection) {
+        _showAllSuggestions = false;
         widget.controller.text = selection;
         widget.onChanged?.call(selection);
       },
@@ -114,11 +117,21 @@ class _CatalogAutocompleteFieldState extends State<CatalogAutocompleteField> {
           minLines: widget.minLines,
           decoration: widget.decoration.copyWith(
             suffixIcon: widget.enabled
-                ? (widget.decoration.suffixIcon ?? const Icon(Icons.arrow_drop_down_circle_outlined, size: 19))
+                ? (widget.decoration.suffixIcon ?? IconButton(
+                    tooltip: 'عرض القيم المقترحة أو كتابة قيمة جديدة',
+                    icon: const Icon(Icons.arrow_drop_down_circle_outlined, size: 19),
+                    onPressed: () {
+                      setState(() => _showAllSuggestions = true);
+                      _focusNode.requestFocus();
+                    },
+                  ))
                 : widget.decoration.suffixIcon,
           ),
           validator: widget.validator,
-          onChanged: widget.onChanged,
+          onChanged: (value) {
+            _showAllSuggestions = false;
+            widget.onChanged?.call(value);
+          },
           onFieldSubmitted: (_) => onFieldSubmitted(),
         );
       },
