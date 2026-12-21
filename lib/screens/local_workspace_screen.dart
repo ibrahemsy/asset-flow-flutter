@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../utils/field_hints.dart';
+import '../utils/field_catalog_options.dart';
+import '../services/local_field_catalog_service.dart';
+import '../widgets/catalog_autocomplete_field.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:uuid/uuid.dart';
@@ -1079,6 +1082,46 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       return 'بيانات الطلب تالفة أو غير قابلة للعرض.';
     }
   }
+  Widget _assetFieldWidget({
+    required String key,
+    required TextEditingController controller,
+    required String label,
+    required String assetType,
+  }) {
+    String? validate(String? value) {
+      if(key=='name'&&(value?.trim().isEmpty??true)) return 'اسم الأصل مطلوب';
+      if(isNumericAssetMetadataField(key)&&(value?.trim().isNotEmpty??false)){
+        final parsed=int.tryParse(value!.trim());
+        if(parsed==null||parsed<0) return 'أدخل رقماً صحيحاً غير سالب';
+      }
+      return null;
+    }
+    final suggestions=AssetFlowFieldOptions.suggestionsForField(key,assetType:assetType);
+    final catalogKey=AssetFlowFieldOptions.catalogKeyForField(key,assetType:assetType);
+    final decoration=InputDecoration(
+      labelText:label,
+      hintText:assetFlowFieldHint(label),
+      border:const OutlineInputBorder(),
+    );
+    if(suggestions.isNotEmpty){
+      return CatalogAutocompleteField(
+        controller:controller,
+        catalogKey:catalogKey,
+        suggestions:suggestions,
+        decoration:decoration,
+        keyboardType:isNumericAssetMetadataField(key)?TextInputType.number:TextInputType.text,
+        validator:validate,
+      );
+    }
+    return TextFormField(
+      controller:controller,
+      keyboardType:isNumericAssetMetadataField(key)?TextInputType.number:TextInputType.text,
+      textInputAction:TextInputAction.next,
+      decoration:decoration,
+      validator:validate,
+    );
+  }
+
   String? _nullIfEmpty(String s) => s.trim().isEmpty ? null : s.trim();
 
   Future<void> _editDevice([Map<String,Object?>? row]) async {
@@ -1194,9 +1237,10 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       'warranty_end':'انتهاء الضمان',
       'notes':'ملاحظات فنية',
     };
-    const assetTypes=['حاسوب','شاشة','طابعة','بلوتر / راسم مخططات','ماسح ضوئي','راوتر','سويتش','خادم','UPS','كاميرا مراقبة','جهاز عرض','هاتف','جهاز علمي / قياس','معدات ورشة','أثاث','جهاز آخر'];
+    final assetTypes=AssetFlowFieldOptions.assetTypes;
     final savedType=oldMetadata['asset_type']?.toString()??'';
-    final knownType=assetTypes.contains(savedType)?savedType:'جهاز آخر';
+    // Keep previously saved/custom type names visible instead of silently replacing them.
+    final knownType=savedType.trim().isEmpty?'حاسوب مكتبي':savedType.trim();
     for(final entry in metadataFields.entries) {
       final initial=entry.key=='asset_type'
           ? knownType
@@ -1220,11 +1264,12 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           for(final key in visibleKeys)
             Padding(padding:const EdgeInsets.only(bottom:10),child:
               key=='asset_type'
-                ?DropdownButtonFormField<String>(
-                  value:assetTypes.contains(fields[key]!.text)?fields[key]!.text:'جهاز آخر',
-                  decoration:InputDecoration(labelText: labels[key], hintText: assetFlowFieldHint(labels[key]),border:const OutlineInputBorder()),
-                  items:assetTypes.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
-                  onChanged:(v){fields[key]!.text=v??'جهاز آخر';refreshForm((){});},
+                ?CatalogAutocompleteField(
+                  controller:fields[key]!,
+                  catalogKey:'asset_types',
+                  suggestions:assetTypes,
+                  decoration:InputDecoration(labelText:labels[key],hintText:'اختر نوع الأصل أو اكتب نوعاً جديداً غير موجود',border:const OutlineInputBorder()),
+                  onChanged:(_)=>refreshForm((){}),
                 )
                 :key=='operational_status'
                   ?DropdownButtonFormField<String>(
@@ -1233,19 +1278,11 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                     items:['يعمل','لا يعمل','قيد الإصلاح','خارج الخدمة'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
                     onChanged:(v)=>fields[key]!.text=v??'',
                   )
-                  :TextFormField(
-                    controller:fields[key],
-                    keyboardType:isNumericAssetMetadataField(key)?TextInputType.number:TextInputType.text,
-                    textInputAction:TextInputAction.next,
-                    decoration:InputDecoration(labelText: labels[key], hintText: assetFlowFieldHint(labels[key]),border:const OutlineInputBorder()),
-                    validator:(value){
-                      if(key=='name'&&(value?.trim().isEmpty??true)) return 'اسم الأصل مطلوب';
-                      if(isNumericAssetMetadataField(key)&&(value?.trim().isNotEmpty??false)){
-                        final parsed=int.tryParse(value!.trim());
-                        if(parsed==null||parsed<0) return 'أدخل رقماً صحيحاً غير سالب';
-                      }
-                      return null;
-                    },
+                  :_assetFieldWidget(
+                    key: key,
+                    controller: fields[key]!,
+                    label: labels[key]!,
+                    assetType: selectedType,
                   )
             ),
           Padding(padding:const EdgeInsets.only(bottom:10),child:TextFormField(controller:customSpecs,minLines:3,maxLines:6,decoration:InputDecoration(labelText:'مواصفات إضافية / بيانات جهاز آخر',hintText:'كل سطر: اسم الحقل: القيمة\\nمثال: نوع المنفذ: SFP+',border:OutlineInputBorder()))),
@@ -1287,6 +1324,17 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           actorUsername:widget.user.username,
           values:baseValues,
         );
+        final catalogValues=<String,String?>{
+          'asset_types':selectedType,
+          'asset_categories':fields['category']!.text,
+        };
+        for(final entry in metadataFields.entries){
+          final key=entry.key;
+          if(AssetFlowFieldOptions.suggestionsForField(key,assetType:selectedType).isNotEmpty){
+            catalogValues[AssetFlowFieldOptions.catalogKeyForField(key,assetType:selectedType)]=fields[key]!.text;
+          }
+        }
+        await LocalFieldCatalogService().rememberAll(catalogValues);
         final synced = await _syncCentralResources({'devices'});
         _msg(synced && _centralApi != null
             ? 'تم حفظ الأصل ومزامنته مع الخادم المركزي.'
