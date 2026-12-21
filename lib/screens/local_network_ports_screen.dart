@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/field_hints.dart';
 import '../services/local_auth_service.dart';
 import '../services/local_network_service.dart';
 
@@ -84,9 +85,9 @@ class _LocalNetworkPortsScreenState extends State<LocalNetworkPortsScreen>{
       const SizedBox(height:18),
       if(!_canOperate) const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('وضع المشاهدة: يمكنك استعراض توصيلات السويتشات دون إنشاء منافذ أو ربط الأجهزة أو إلغاء الربط.'))),
       if(_canOperate) Card(child:Padding(padding:const EdgeInsets.all(16),child:Wrap(spacing:12,runSpacing:12,crossAxisAlignment:WrapCrossAlignment.end,children:[
-        SizedBox(width:220,child:DropdownButtonFormField<String>(value:_switchId,decoration:const InputDecoration(labelText:'السويتش',border:OutlineInputBorder()),items:_switches.map((s)=>DropdownMenuItem(value:s['id'] as String,child:Text(s['switch_number'].toString()+' — '+s['name'].toString()))).toList(),onChanged:(v)=>setState(()=>_switchId=v))),
-        SizedBox(width:220,child:DropdownButtonFormField<String>(value:_deviceId,decoration:const InputDecoration(labelText:'الجهاز غير المرتبط',border:OutlineInputBorder()),items:_devices.map((d)=>DropdownMenuItem(value:d['id'] as String,child:Text(d['name'].toString()+' '+(d['asset_number']??'').toString()))).toList(),onChanged:(v)=>setState(()=>_deviceId=v))),
-        SizedBox(width:130,child:TextField(controller:_port,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'رقم المنفذ',border:OutlineInputBorder()))),
+        SizedBox(width:220,child:DropdownButtonFormField<String>(value:_switchId,decoration:InputDecoration(labelText: 'السويتش', hintText: assetFlowFieldHint('السويتش'),border:OutlineInputBorder()),items:_switches.map((s)=>DropdownMenuItem(value:s['id'] as String,child:Text(s['switch_number'].toString()+' — '+s['name'].toString()))).toList(),onChanged:(v)=>setState(()=>_switchId=v))),
+        SizedBox(width:220,child:DropdownButtonFormField<String>(value:_deviceId,decoration:InputDecoration(labelText: 'الجهاز غير المرتبط', hintText: assetFlowFieldHint('الجهاز غير المرتبط'),border:OutlineInputBorder()),items:_devices.map((d)=>DropdownMenuItem(value:d['id'] as String,child:Text(d['name'].toString()+' '+(d['asset_number']??'').toString()))).toList(),onChanged:(v)=>setState(()=>_deviceId=v))),
+        SizedBox(width:130,child:TextField(controller:_port,keyboardType:TextInputType.number,decoration:InputDecoration(labelText: 'رقم المنفذ', hintText: assetFlowFieldHint('رقم المنفذ'),border:OutlineInputBorder()))),
         FilledButton.icon(onPressed:_saving||_switches.isEmpty||_devices.isEmpty?null:_assign,icon:const Icon(Icons.link),label:Text(_saving?'جارٍ الحفظ':'ربط الجهاز')),
         OutlinedButton.icon(onPressed:_saving||_switchId==null?null:_initializePorts,icon:const Icon(Icons.playlist_add),label:const Text('إنشاء سجل منافذ السويتش')),
       ]))),
