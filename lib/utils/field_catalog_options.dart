@@ -33,46 +33,65 @@ class AssetFlowFieldOptions {
   ];
 
   static const desktopModels = <String>[
-    'Dell OptiPlex', 'Dell Precision', 'HP ProDesk', 'HP EliteDesk',
-    'Lenovo ThinkCentre', 'Lenovo ThinkStation', 'ASUS ExpertCenter',
-    'Acer Veriton', 'Apple Mac mini',
+    'Dell OptiPlex', 'Dell OptiPlex 7010', 'Dell OptiPlex 7020', 'Dell Precision',
+    'HP ProDesk', 'HP ProDesk 600 G6', 'HP EliteDesk 800 G8', 'HP EliteDesk 800 G9',
+    'Lenovo ThinkCentre', 'Lenovo ThinkCentre M70q Gen 4', 'Lenovo ThinkCentre M90q Gen 4',
+    'Lenovo ThinkStation', 'ASUS ExpertCenter', 'Acer Veriton', 'Apple Mac mini',
   ];
   static const laptopModels = <String>[
-    'Dell Latitude', 'Dell Precision', 'Dell XPS', 'HP ProBook', 'HP EliteBook',
-    'HP ZBook', 'Lenovo ThinkPad', 'Lenovo ThinkBook', 'Lenovo IdeaPad',
+    'Dell Latitude', 'Dell Latitude 5420', 'Dell Latitude 5430', 'Dell Latitude 5440', 'Dell Latitude 5450',
+    'Dell Latitude 5540', 'Dell Latitude 5550', 'Dell Precision', 'Dell XPS',
+    'HP 250 G9', 'HP 250 G10', 'HP ProBook', 'HP ProBook 450 G9', 'HP ProBook 450 G10',
+    'HP EliteBook', 'HP EliteBook 840 G9', 'HP EliteBook 840 G10', 'HP EliteBook 840 G11',
+    'HP ZBook', 'Lenovo ThinkPad', 'Lenovo ThinkPad T14 Gen 4', 'Lenovo ThinkPad T14 Gen 5',
+    'Lenovo ThinkPad E14 Gen 5', 'Lenovo ThinkPad X1 Carbon Gen 12', 'Lenovo ThinkBook', 'Lenovo IdeaPad',
     'ASUS ExpertBook', 'ASUS VivoBook', 'ASUS ZenBook', 'Acer TravelMate',
     'Acer Aspire', 'Acer Swift', 'Apple MacBook Air', 'Apple MacBook Pro',
     'Microsoft Surface Laptop',
   ];
   static const workstationModels = <String>[
-    'Dell Precision Tower', 'HP Z Workstation', 'Lenovo ThinkStation', 'Fujitsu CELSIUS',
+    'Dell Precision Tower', 'Dell Precision 3660 Tower', 'Dell Precision 5860 Tower',
+    'HP Z Workstation', 'HP Z2 G9 Tower', 'HP Z4 G5', 'Lenovo ThinkStation',
+    'Lenovo ThinkStation P3', 'Lenovo ThinkStation P5', 'Fujitsu CELSIUS',
   ];
   static const serverModels = <String>[
-    'Dell PowerEdge', 'HPE ProLiant', 'Lenovo ThinkSystem', 'Cisco UCS', 'Fujitsu PRIMERGY',
+    'Dell PowerEdge', 'Dell PowerEdge R650', 'Dell PowerEdge R750', 'Dell PowerEdge R760',
+    'Dell PowerEdge T550', 'HPE ProLiant', 'HPE ProLiant DL360 Gen 10',
+    'HPE ProLiant DL380 Gen 10', 'HPE ProLiant DL360 Gen 11', 'HPE ProLiant DL380 Gen 11',
+    'Lenovo ThinkSystem', 'Lenovo ThinkSystem SR650', 'Lenovo ThinkSystem SR650 V3',
+    'Cisco UCS', 'Fujitsu PRIMERGY',
   ];
   static const printerModels = <String>[
-    'HP LaserJet', 'HP OfficeJet', 'HP DeskJet', 'Canon imageRUNNER',
-    'Canon i-SENSYS', 'Canon PIXMA', 'Canon MAXIFY', 'Epson EcoTank',
-    'Epson WorkForce', 'Epson SureColor', 'Brother HL', 'Brother DCP',
-    'Brother MFC', 'Kyocera ECOSYS', 'Xerox VersaLink', 'Xerox WorkCentre',
-    'Ricoh IM', 'Zebra ZD',
+    'HP LaserJet', 'HP LaserJet Pro M404dn', 'HP LaserJet Pro M428fdw',
+    'HP LaserJet Enterprise M507dn', 'HP LaserJet Enterprise M608dn',
+    'HP OfficeJet', 'HP DeskJet', 'Canon imageRUNNER', 'Canon imageRUNNER ADVANCE DX C3830',
+    'Canon i-SENSYS', 'Canon PIXMA', 'Canon MAXIFY', 'Epson EcoTank L3250',
+    'Epson EcoTank L4260', 'Epson WorkForce WF-4830', 'Epson SureColor',
+    'Brother HL-L5210DN', 'Brother DCP', 'Brother MFC-L8900CDW',
+    'Kyocera ECOSYS', 'Xerox VersaLink', 'Xerox WorkCentre', 'Ricoh IM', 'Zebra ZD421',
   ];
   static const networkModels = <String>[
-    'Cisco Catalyst', 'Cisco Nexus', 'Cisco Meraki', 'HPE Aruba CX',
-    'Aruba Instant On', 'Juniper EX', 'Ubiquiti UniFi Switch',
-    'Ubiquiti UniFi Dream Machine', 'TP-Link JetStream', 'TP-Link Omada',
-    'MikroTik CRS', 'MikroTik CSS', 'MikroTik RB', 'Fortinet FortiGate',
+    'Cisco Catalyst', 'Cisco Catalyst 2960X', 'Cisco Catalyst 9200L',
+    'Cisco Catalyst 9300', 'Cisco Catalyst 9500', 'Cisco Nexus 93180',
+    'Cisco Meraki', 'HPE Aruba CX', 'Aruba CX 6100', 'Aruba CX 6200F',
+    'Aruba CX 6300M', 'Aruba Instant On', 'Juniper EX', 'Ubiquiti UniFi Switch',
+    'Ubiquiti USW-24-PoE', 'Ubiquiti USW-Pro-24', 'Ubiquiti UniFi Dream Machine',
+    'TP-Link JetStream', 'TP-Link TL-SG3428X', 'TP-Link Omada',
+    'MikroTik CRS326-24G-2S+RM', 'MikroTik CRS328-24P-4S+RM',
+    'MikroTik RB4011', 'MikroTik CCR2004', 'Fortinet FortiGate',
     'Fortinet FortiSwitch', 'Netgear ProSAFE',
   ];
   static const monitorModels = <String>[
-    'Dell UltraSharp', 'Dell P Series', 'HP E Series', 'HP Z Display',
-    'Lenovo ThinkVision', 'Samsung ViewFinity', 'LG UltraGear',
+    'Dell UltraSharp', 'Dell U2723QE', 'Dell P2422H', 'Dell P Series',
+    'HP E Series', 'HP E24 G5', 'HP Z Display', 'Lenovo ThinkVision',
+    'Lenovo T24i', 'Samsung ViewFinity', 'Samsung S24A600', 'LG UltraGear',
     'ASUS ProArt', 'BenQ DesignVue',
   ];
   static const storageModels = <String>[
-    'Samsung 870 EVO', 'Samsung 990 PRO', 'WD Blue', 'WD Black', 'WD Red',
-    'Seagate BarraCuda', 'Seagate IronWolf', 'Kingston KC3000',
-    'Kingston NV2', 'Crucial MX500', 'Crucial P3 Plus', 'SanDisk Extreme Portable',
+    'Samsung 870 EVO', 'Samsung 980 PRO', 'Samsung 990 PRO', 'WD Blue', 'WD Black',
+    'WD Black SN850X', 'WD Blue SN580', 'WD Red', 'Seagate BarraCuda',
+    'Seagate IronWolf', 'Seagate Exos X', 'Kingston KC3000', 'Kingston NV2',
+    'Crucial MX500', 'Crucial P3 Plus', 'SanDisk Extreme Portable',
   ];
 
   static const componentTypes = <String>[
@@ -164,8 +183,27 @@ class AssetFlowFieldOptions {
       'AMD Ryzen 9', 'AMD EPYC',
     ];
     if (key == 'gpu_model') return <String>[
-      'NVIDIA GeForce RTX', 'NVIDIA RTX A Series', 'NVIDIA Quadro',
+      'NVIDIA GeForce RTX', 'NVIDIA GeForce RTX 3060', 'NVIDIA GeForce RTX 4060',
+      'NVIDIA GeForce RTX 4070', 'NVIDIA RTX A Series', 'NVIDIA Quadro',
       'AMD Radeon RX', 'AMD Radeon Pro', 'Intel Arc',
+    ];
+    if (key == 'monitor_model') return monitorModels;
+    if (key == 'camera_model') return <String>[
+      'Hikvision DS-2CD', 'Hikvision DS-2DE PTZ', 'Dahua IPC-HDW',
+      'Dahua IPC-HFW', 'Axis P Series', 'Ubiquiti UniFi Protect G5',
+    ];
+    if (key == 'keyboard_model') return <String>[
+      'Logitech K120', 'Logitech K380', 'Logitech K580', 'Logitech MX Keys',
+      'Dell KB216', 'HP 125 Wired Keyboard', 'Microsoft Wired Keyboard 600',
+    ];
+    if (key == 'mouse_model') return <String>[
+      'Logitech B100', 'Logitech M90', 'Logitech M185', 'Logitech M720',
+      'Logitech MX Master 3S', 'Dell MS116', 'HP 1000 Wired Mouse',
+    ];
+    if (key == 'processor') return <String>[
+      'Intel Core i3', 'Intel Core i5', 'Intel Core i7', 'Intel Core i9',
+      'Intel Xeon', 'AMD Ryzen 3', 'AMD Ryzen 5', 'AMD Ryzen 7',
+      'AMD Ryzen 9', 'AMD EPYC',
     ];
     if (key == 'ram_type') return <String>['DDR3', 'DDR3L', 'DDR4', 'DDR5', 'LPDDR4', 'LPDDR5', 'ECC DDR4', 'ECC DDR5'];
     if (key == 'storage_type' || key == 'external_drive_type') return <String>['HDD', 'SSD SATA', 'SSD NVMe', 'M.2 NVMe', 'USB Flash', 'NAS'];
@@ -217,7 +255,7 @@ class AssetFlowFieldOptions {
     if (key == 'component_type') return 'component_types';
     if (key == 'network_type') return 'network_types';
     if (key == 'cable_type') return 'cable_types';
-    if (key == 'part_number') return 'part_numbers';
+    if (key == 'part_number') return 'part_numbers.component.' + (componentType.trim().isEmpty ? 'general' : componentType.trim());
     if (key == 'model') return 'models.asset.' + (assetType.trim().isEmpty ? 'general' : assetType.trim());
     if (key == 'component_model' || key == 'model_component') return 'models.component.' + (componentType.trim().isEmpty ? 'general' : componentType.trim());
     if (key.contains('model')) return 'models.' + key;
