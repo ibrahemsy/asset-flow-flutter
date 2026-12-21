@@ -210,7 +210,7 @@ def cover(doc, lines):
     doc.add_page_break()
 
     add_heading(doc, "فهرس المحتويات", 1)
-    titles = [re.sub(r"^##\\s+", "", line.strip()) for line in lines if re.match(r"^##\\s+\\d+\\.", line.strip())]
+    titles = [re.sub(r"^##\s+", "", line.strip()) for line in lines if re.match(r"^##\s+\d+\.", line.strip())]
     table = doc.add_table(rows=0, cols=2)
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
     bidi = OxmlElement("w:bidiVisual"); bidi.set(qn("w:val"), "1"); table._tbl.tblPr.append(bidi)
@@ -245,6 +245,8 @@ def main():
             add_heading(doc, s[4:], 3); i += 1; continue
         if s.startswith("## "):
             add_heading(doc, s[3:], 1); i += 1; continue
+        if s.startswith("# دليل استخدام Asset Flow"):
+            i += 1; continue
         if s.startswith("# "):
             add_heading(doc, s[2:], 1); i += 1; continue
         if s.startswith("> "):
@@ -253,12 +255,12 @@ def main():
             body(doc, ("☐  " if "[ ]" in s[:7] else "☑  ") + s[6:], "bullet"); i += 1; continue
         if s.startswith(("- ", "* ", "+ ")):
             body(doc, s[2:], "bullet"); i += 1; continue
-        if re.match(r"^\\d+\\.\\s+", s):
+        if re.match(r"^\d+\.\s+", s):
             body(doc, s, "normal"); i += 1; continue
         parts = [s]; i += 1
         while i < len(lines):
             nxt = lines[i].strip()
-            if not nxt or nxt == "---" or nxt.startswith(("#","|",">","- ","* ","+ ")) or re.match(r"^\\d+\\.\\s+", nxt):
+            if not nxt or nxt == "---" or nxt.startswith(("#","|",">","- ","* ","+ ")) or re.match(r"^\d+\.\s+", nxt):
                 break
             parts.append(nxt); i += 1
         body(doc, " ".join(parts))
