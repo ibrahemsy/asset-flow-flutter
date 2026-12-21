@@ -76,7 +76,7 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
     final reason=TextEditingController(); String condition='سليم';
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
       title:Text(action=='install'?'تركيب القطعة':action=='remove'?'فك القطعة':'استبدال القطعة'),
-      content:Column(mainAxisSize:MainAxisSize.min,children:[Text(p['name'].toString()),if(action!='install')DropdownButtonFormField<String>(value:condition,items:const ['سليم','يحتاج فحص','متضرر','تالف'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??condition)),TextField(controller:reason,decoration:InputDecoration(labelText: 'سبب العملية'))]), hintText: assetFlowFieldHint('سبب العملية'))])),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[Text(p['name'].toString()),if(action!='install')DropdownButtonFormField<String>(value:condition,items:const ['سليم','يحتاج فحص','متضرر','تالف'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??condition)),TextField(controller:reason,decoration:InputDecoration(labelText: 'سبب العملية'))], hintText: assetFlowFieldHint('سبب العملية'))])),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>reason.text.trim().isEmpty?null:Navigator.pop(ctx,true),child:const Text('تنفيذ'))])));
     if(ok==true) {
       try {
