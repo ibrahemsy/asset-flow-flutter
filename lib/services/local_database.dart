@@ -14,7 +14,7 @@ import 'local_database_key_store.dart';
 /// Local SQLite database for the Windows desktop edition.
 /// No network connection or hosted backend is required by this service.
 class LocalDatabase {
-  static const int _schemaVersion = 20;
+  static const int _schemaVersion = 21;
   LocalDatabase._()
       : _databasePathOverride = null,
         _encryptionEnabled = Platform.isWindows,
@@ -215,6 +215,9 @@ class LocalDatabase {
         department TEXT,
         department_id TEXT REFERENCES departments(id) ON DELETE RESTRICT,
         job_title TEXT,
+        national_id TEXT,
+        mobile_phone TEXT,
+        office_phone TEXT,
         phone TEXT,
         email TEXT,
         status TEXT NOT NULL DEFAULT 'active',
@@ -224,6 +227,7 @@ class LocalDatabase {
       )
     ''');
     await db.execute('CREATE INDEX employees_name_idx ON employees(full_name COLLATE NOCASE)');
+    await db.execute("CREATE UNIQUE INDEX employees_national_id_unique ON employees(national_id COLLATE NOCASE) WHERE national_id IS NOT NULL AND trim(national_id) <> ''");
     await _createDepartmentTables(db);
 
     await db.execute('''
@@ -662,6 +666,23 @@ class LocalDatabase {
       await addColumn('stock_movement_number', 'TEXT');
     }
     if (oldVersion < 20) await _createNetworkRouteSegmentHistorySchema(db);
+    if (oldVersion < 21) {
+      Future<void> addEmployeeColumn(String name, String definition) async {
+        final columns = await db.rawQuery('PRAGMA table_info(employees)');
+        if (!columns.any((row) => row['name'] == name)) {
+          await db.execute('ALTER TABLE employees ADD COLUMN $name $definition');
+        }
+      }
+      await addEmployeeColumn('national_id', 'TEXT');
+      await addEmployeeColumn('mobile_phone', 'TEXT');
+      await addEmployeeColumn('office_phone', 'TEXT');
+      // Preserve the old phone value as the employee mobile number when no
+      // dedicated mobile field exists yet. Legacy employee_number/email
+      // columns are retained for backward compatibility and are no longer
+      // exposed by the employee UI.
+      await db.execute("UPDATE employees SET mobile_phone = phone WHERE (mobile_phone IS NULL OR trim(mobile_phone) = '') AND phone IS NOT NULL AND trim(phone) <> ''");
+      await db.execute("CREATE UNIQUE INDEX IF NOT EXISTS employees_national_id_unique ON employees(national_id COLLATE NOCASE) WHERE national_id IS NOT NULL AND trim(national_id) <> ''");
+    }
     await db.execute('PRAGMA user_version = $newVersion');
   }
 
