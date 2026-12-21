@@ -42,12 +42,20 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
 
   static const _usageLabels = <String, String>{
     'lan': 'شبكة محلية LAN',
-    'internet': 'إنترنت',
+    'internet': 'إنترنت WAN',
     'shared': 'مشترك',
-    'ip_phone': 'هاتف IP',
-    'cctv': 'كاميرات مراقبة',
+    'ip_phone': 'هواتف IP / VoIP',
+    'cctv': 'كاميرات مراقبة CCTV',
     'private': 'شبكة خاصة',
     'spare': 'احتياطي',
+    'wifi': 'شبكة لاسلكية Wi-Fi',
+    'server': 'شبكة الخوادم ومراكز البيانات',
+    'guest': 'شبكة الضيوف',
+    'management': 'شبكة إدارة الأجهزة',
+    'voice': 'شبكة صوت واتصالات',
+    'access_control': 'التحكم بالدخول والأبواب',
+    'iot': 'أجهزة إنترنت الأشياء IoT',
+    'backup': 'شبكة النسخ الاحتياطي',
     'other': 'أخرى',
   };
   static const _connectionLabels = <String, String>{
