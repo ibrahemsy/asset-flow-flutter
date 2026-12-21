@@ -139,11 +139,24 @@ class AssetFlowFieldOptions {
     if (key.contains('manufacturer')) return manufacturers;
     if (key == 'model') return modelsForAssetType(assetType);
     if (key == 'component_model' || key == 'model_component') {
-      return <String>{
-        ...storageModels, 'Intel Core i5', 'Intel Core i7', 'Intel Core i9',
-        'AMD Ryzen 5', 'AMD Ryzen 7', 'AMD Ryzen 9',
-        'Kingston Fury', 'Corsair Vengeance', 'Crucial DDR4', 'Crucial DDR5',
-      }.toList();
+      final component = componentType.toLowerCase();
+      if(component.contains('ram')) return <String>[
+        'Kingston Fury DDR4', 'Kingston Fury DDR5', 'Corsair Vengeance DDR4',
+        'Corsair Vengeance DDR5', 'Crucial DDR4', 'Crucial DDR5',
+        'Samsung DDR4', 'Samsung DDR5', 'Hynix DDR4', 'Hynix DDR5',
+      ];
+      if(component.contains('cpu')) return <String>[
+        'Intel Core i3', 'Intel Core i5', 'Intel Core i7', 'Intel Core i9',
+        'Intel Xeon', 'AMD Ryzen 5', 'AMD Ryzen 7', 'AMD Ryzen 9', 'AMD EPYC',
+      ];
+      if(component.contains('gpu')) return <String>[
+        'NVIDIA GeForce RTX', 'NVIDIA RTX A Series', 'AMD Radeon RX', 'Intel Arc',
+      ];
+      if(component.contains('بطارية')) return <String>[
+        'Dell 3-Cell Battery', 'Dell 4-Cell Battery', 'HP Long Life Battery',
+        'Lenovo ThinkPad Battery', 'CR2032 CMOS',
+      ];
+      return storageModels;
     }
     if (key == 'cpu_model') return <String>[
       'Intel Core i3', 'Intel Core i5', 'Intel Core i7', 'Intel Core i9',
@@ -207,6 +220,7 @@ class AssetFlowFieldOptions {
     if (key == 'cable_type') return 'cable_types';
     if (key == 'network_type') return 'network_types';
     if (key == 'model') return 'models.asset.' + (assetType.trim().isEmpty ? 'general' : assetType.trim());
+    if (key == 'component_model' || key == 'model_component') return 'models.component.' + (componentType.trim().isEmpty ? 'general' : componentType.trim());
     if (key.contains('model')) return 'models.' + key;
     return 'values.' + key;
   }
