@@ -22,3 +22,14 @@ bool isNetworkHubDeviceCategory(Object? category) {
   final value = category?.toString().trim().toLowerCase() ?? '';
   return value == 'hub' || value.contains('network hub') || value.contains('موزع شبكة') || value.contains('موزع الشبكة');
 }
+/// Keeps a UI endpoint selector aligned with the endpoint types accepted by
+/// its persistence service. Other editors may still expose additional types.
+Map<String, String> filterNetworkEndpointLabels({
+  required Map<String, String> labels,
+  required Set<String> supportedTypes,
+}) {
+  return Map<String, String>.unmodifiable({
+    for (final entry in labels.entries)
+      if (supportedTypes.contains(entry.key)) entry.key: entry.value,
+  });
+}
