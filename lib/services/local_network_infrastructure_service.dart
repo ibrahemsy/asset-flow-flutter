@@ -26,7 +26,9 @@ class LocalNetworkInfrastructureService {
   };
   static const endpointTypes = <String>{'device', 'outlet_jack', 'outlet_back', 'switch_port'};
   static const usageTypes = <String>{
-    'lan', 'internet', 'shared', 'ip_phone', 'cctv', 'private', 'spare', 'other',
+    'lan', 'internet', 'shared', 'ip_phone', 'cctv', 'private', 'spare',
+    'wifi', 'server', 'guest', 'management', 'voice', 'access_control',
+    'iot', 'backup', 'other',
   };
   static const cableStatuses = <String>{
     'installed', 'spare', 'faulty', 'disconnected', 'removed',
