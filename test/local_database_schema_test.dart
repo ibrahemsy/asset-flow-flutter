@@ -28,7 +28,7 @@ void main() {
       () async {
     final db = await database.database;
     final version = await db.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 22);
+    expect(version.single.values.single, 23);
 
     final tableRows = await db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table'",
@@ -171,7 +171,7 @@ void main() {
     await database.close();
 
     final upgraded = await database.database;
-    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 22);
+    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 23);
     final tables = (await upgraded.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table'",
     )).map((row) => row['name'].toString()).toSet();
