@@ -15,7 +15,7 @@ class LocalRepository {
   static const _uuid = Uuid();
 
   static const Map<String, Set<String>> _allowedColumns = {
-    'employees': {'employee_number','full_name','department','department_id','job_title','phone','email','status','data_json'},
+    'employees': {'employee_number','full_name','national_id','department','department_id','job_title','mobile_phone','office_phone','phone','email','status','data_json'},
     'devices': {
       'asset_number','barcode','serial_number','name','category','status',
       'location','assigned_employee','data_json',
