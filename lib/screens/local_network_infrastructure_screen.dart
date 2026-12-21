@@ -416,8 +416,8 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
             endpointSelector(aType, aRows, aId, (v) => setDialog(() => aId = v)),
             const SizedBox(height: 10),
             endpointSelector(bType, bRows, bId, (v) => setDialog(() => bId = v)),
-            if (aType == 'device') Padding(padding: const EdgeInsets.only(top: 8), child: TextField(controller: _endpointAPort, decoration: InputDecoration(labelText: 'منفذ الطرف الأول (مثل NIC1 أو LAN1)')), hintText: assetFlowFieldHint('منفذ الطرف الأول (مثل NIC1 أو LAN1)')))),
-            if (bType == 'device') Padding(padding: const EdgeInsets.only(top: 8), child: TextField(controller: _endpointBPort, decoration: InputDecoration(labelText: 'منفذ الطرف الثاني (مثل NIC1 أو LAN1)')), hintText: assetFlowFieldHint('منفذ الطرف الثاني (مثل NIC1 أو LAN1)')))),
+            if (aType == 'device') Padding(padding: const EdgeInsets.only(top: 8), child: TextField(controller: _endpointAPort, decoration: InputDecoration(labelText: 'منفذ الطرف الأول (مثل NIC1 أو LAN1)', hintText: assetFlowFieldHint('منفذ الطرف الأول (مثل NIC1 أو LAN1)')))),
+            if (bType == 'device') Padding(padding: const EdgeInsets.only(top: 8), child: TextField(controller: _endpointBPort, decoration: InputDecoration(labelText: 'منفذ الطرف الثاني (مثل NIC1 أو LAN1)', hintText: assetFlowFieldHint('منفذ الطرف الثاني (مثل NIC1 أو LAN1)')))),
             const SizedBox(height: 10),
             TextField(controller: _cableType, decoration: InputDecoration(labelText: 'نوع الكابل (Cat5e / Cat6 / Fiber...)', hintText: assetFlowFieldHint('نوع الكابل (Cat5e / Cat6 / Fiber...)'), border: OutlineInputBorder())),
             const SizedBox(height: 10),
@@ -522,7 +522,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     };
     final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
       title: Text(label),
-      content: TextField(controller: reason, decoration: InputDecoration(labelText: 'السبب أو الملاحظات'), hintText: assetFlowFieldHint('السبب أو الملاحظات'))),
+      content: TextField(controller: reason, decoration: InputDecoration(labelText: 'السبب أو الملاحظات', hintText: assetFlowFieldHint('السبب أو الملاحظات'))),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
         FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تأكيد')),
@@ -581,7 +581,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         return AlertDialog(
           title: Text('إضافة المقطع رقم $nextSequence'),
           content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: number, decoration: InputDecoration(labelText: 'رقم الكابل / المقطع'), hintText: assetFlowFieldHint('رقم الكابل / المقطع'))),
+            TextField(controller: number, decoration: InputDecoration(labelText: 'رقم الكابل / المقطع', hintText: assetFlowFieldHint('رقم الكابل / المقطع'))),
             const SizedBox(height: 8),
             Row(children: [
               Expanded(child: DropdownButtonFormField<String>(initialValue: fromType, decoration: InputDecoration(labelText: 'من', hintText: assetFlowFieldHint('من')),
@@ -594,21 +594,21 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
             ]),
             const SizedBox(height: 8),
             endpoint(fromType,fromRows,fromId,(v)=>setDialog(()=>fromId=v)),
-            if (fromType == 'device') TextField(controller: fromDevicePort, decoration: InputDecoration(labelText: 'منفذ الجهاز (مثلاً LAN1 أو NIC1)'), hintText: assetFlowFieldHint('منفذ الجهاز (مثلاً LAN1 أو NIC1)'))),
+            if (fromType == 'device') TextField(controller: fromDevicePort, decoration: InputDecoration(labelText: 'منفذ الجهاز (مثلاً LAN1 أو NIC1)', hintText: assetFlowFieldHint('منفذ الجهاز (مثلاً LAN1 أو NIC1)'))),
             if (fromType == 'patch_panel_port') DropdownButtonFormField<String>(initialValue: fromSide,
               decoration: InputDecoration(labelText: 'جهة منفذ Patch Panel (من)', hintText: assetFlowFieldHint('جهة منفذ Patch Panel (من)')),
               items: const [DropdownMenuItem(value:'rear',child:Text('الخلفية — الكابل القادم من الغرفة')),DropdownMenuItem(value:'front',child:Text('الأمامية — Patch Cord'))],
               onChanged:(v)=>setDialog(()=>fromSide=v)),
             const SizedBox(height: 8),
             endpoint(toType,toRows,toId,(v)=>setDialog(()=>toId=v)),
-            if (toType == 'device') TextField(controller: toDevicePort, decoration: InputDecoration(labelText: 'منفذ الجهاز (مثلاً LAN1 أو NIC1)'), hintText: assetFlowFieldHint('منفذ الجهاز (مثلاً LAN1 أو NIC1)'))),
+            if (toType == 'device') TextField(controller: toDevicePort, decoration: InputDecoration(labelText: 'منفذ الجهاز (مثلاً LAN1 أو NIC1)', hintText: assetFlowFieldHint('منفذ الجهاز (مثلاً LAN1 أو NIC1)'))),
             if (toType == 'patch_panel_port') DropdownButtonFormField<String>(initialValue: toSide,
               decoration: InputDecoration(labelText: 'جهة منفذ Patch Panel (إلى)', hintText: assetFlowFieldHint('جهة منفذ Patch Panel (إلى)')),
               items: const [DropdownMenuItem(value:'rear',child:Text('الخلفية — الكابل القادم من الغرفة')),DropdownMenuItem(value:'front',child:Text('الأمامية — Patch Cord'))],
               onChanged:(v)=>setDialog(()=>toSide=v)),
             const SizedBox(height: 8),
-            TextField(controller: cableType, decoration: InputDecoration(labelText: 'نوع الكابل'), hintText: assetFlowFieldHint('نوع الكابل'))),
-            TextField(controller: length, keyboardType: const TextInputType.numberWithOptions(decimal:true), decoration: InputDecoration(labelText: 'الطول بالمتر'), hintText: assetFlowFieldHint('الطول بالمتر'))),
+            TextField(controller: cableType, decoration: InputDecoration(labelText: 'نوع الكابل', hintText: assetFlowFieldHint('نوع الكابل'))),
+            TextField(controller: length, keyboardType: const TextInputType.numberWithOptions(decimal:true), decoration: InputDecoration(labelText: 'الطول بالمتر', hintText: assetFlowFieldHint('الطول بالمتر'))),
             DropdownButtonFormField<String>(initialValue:lengthKind, decoration: InputDecoration(labelText: 'نوع القياس', hintText: assetFlowFieldHint('نوع القياس')),
               items: const [DropdownMenuItem(value:'actual',child:Text('طول فعلي مقاس')),DropdownMenuItem(value:'estimated',child:Text('طول تقديري'))],
               onChanged:(v)=>setDialog(() { lengthKind=v??lengthKind; if(lengthKind!='actual') issueFromStock=false; })),
@@ -747,8 +747,8 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         title: Text('إزالة المقطع ${segment['cable_number']}'),
         content: SizedBox(width: 460, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Text('سيُحرر طرفا المقطع وتُحفظ الإزالة في سجل التدقيق. لا يُعاد أي رصيد تلقائياً.'),
-          TextField(controller: reason, decoration: InputDecoration(labelText: 'سبب الإزالة'), hintText: assetFlowFieldHint('سبب الإزالة'))),
-          TextField(controller: recovered, keyboardType: const TextInputType.numberWithOptions(decimal:true), decoration: InputDecoration(labelText: 'الطول المسترجع فعلياً بالمتر (حد أقصى ${segment['length_m']} م)'), hintText: assetFlowFieldHint('الطول المسترجع فعلياً بالمتر (حد أقصى ${segment['length_m']} م)'))),
+          TextField(controller: reason, decoration: InputDecoration(labelText: 'سبب الإزالة', hintText: assetFlowFieldHint('سبب الإزالة'))),
+          TextField(controller: recovered, keyboardType: const TextInputType.numberWithOptions(decimal:true), decoration: InputDecoration(labelText: 'الطول المسترجع فعلياً بالمتر (حد أقصى ${segment['length_m']} م)', hintText: assetFlowFieldHint('الطول المسترجع فعلياً بالمتر (حد أقصى ${segment['length_m']} م)'))),
           DropdownButtonFormField<String>(isExpanded:true, initialValue:itemId, decoration: InputDecoration(labelText: 'صنف الكابل المسترجع', hintText: assetFlowFieldHint('صنف الكابل المسترجع')),
             items:_stockItems.map((x)=>DropdownMenuItem(value:x['id'].toString(), child:Text('${x['name']} — ${x['unit']}'))).toList(), onChanged:(v)=>setDialog(()=>itemId=v)),
           DropdownButtonFormField<String>(isExpanded:true, initialValue:warehouseId, decoration: InputDecoration(labelText: 'مستودع استلام الكابل المسترجع', hintText: assetFlowFieldHint('مستودع استلام الكابل المسترجع')),
@@ -790,9 +790,9 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
       title: const Text('إنشاء مسار تمديد شبكي'),
       content: SizedBox(width: 420, child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: code, decoration: InputDecoration(labelText: 'رقم المسار'), hintText: assetFlowFieldHint('رقم المسار'))),
-        TextField(controller: name, decoration: InputDecoration(labelText: 'اسم المسار'), hintText: assetFlowFieldHint('اسم المسار'))),
-        TextField(controller: description, decoration: InputDecoration(labelText: 'الوصف / من أين إلى أين'), hintText: assetFlowFieldHint('الوصف / من أين إلى أين'))),
+        TextField(controller: code, decoration: InputDecoration(labelText: 'رقم المسار', hintText: assetFlowFieldHint('رقم المسار'))),
+        TextField(controller: name, decoration: InputDecoration(labelText: 'اسم المسار', hintText: assetFlowFieldHint('اسم المسار'))),
+        TextField(controller: description, decoration: InputDecoration(labelText: 'الوصف / من أين إلى أين', hintText: assetFlowFieldHint('الوصف / من أين إلى أين'))),
         DropdownButtonFormField<String>(value: usage, decoration: InputDecoration(labelText: 'الاستخدام', hintText: assetFlowFieldHint('الاستخدام')),
           items: _usageLabels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
           onChanged: (v) => setDialog(() => usage = v ?? 'lan')),
@@ -817,13 +817,13 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
       title: const Text('إضافة Rack وPatch Panel'),
       content: SizedBox(width: 440, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: rackCode, decoration: InputDecoration(labelText: 'رمز الراك'), hintText: assetFlowFieldHint('رمز الراك'))),
-        TextField(controller: rackName, decoration: InputDecoration(labelText: 'اسم الراك / موقعه'), hintText: assetFlowFieldHint('اسم الراك / موقعه'))),
-        TextField(controller: units, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'سعة الراك بوحدات U'), hintText: assetFlowFieldHint('سعة الراك بوحدات U'))),
+        TextField(controller: rackCode, decoration: InputDecoration(labelText: 'رمز الراك', hintText: assetFlowFieldHint('رمز الراك'))),
+        TextField(controller: rackName, decoration: InputDecoration(labelText: 'اسم الراك / موقعه', hintText: assetFlowFieldHint('اسم الراك / موقعه'))),
+        TextField(controller: units, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'سعة الراك بوحدات U', hintText: assetFlowFieldHint('سعة الراك بوحدات U'))),
         const Divider(height: 24),
-        TextField(controller: panelCode, decoration: InputDecoration(labelText: 'رمز Patch Panel'), hintText: assetFlowFieldHint('رمز Patch Panel'))),
-        TextField(controller: panelName, decoration: InputDecoration(labelText: 'اسم لوحة التوزيع'), hintText: assetFlowFieldHint('اسم لوحة التوزيع'))),
-        TextField(controller: ports, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'عدد المنافذ'), hintText: assetFlowFieldHint('عدد المنافذ'))),
+        TextField(controller: panelCode, decoration: InputDecoration(labelText: 'رمز Patch Panel', hintText: assetFlowFieldHint('رمز Patch Panel'))),
+        TextField(controller: panelName, decoration: InputDecoration(labelText: 'اسم لوحة التوزيع', hintText: assetFlowFieldHint('اسم لوحة التوزيع'))),
+        TextField(controller: ports, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'عدد المنافذ', hintText: assetFlowFieldHint('عدد المنافذ'))),
       ]))),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
