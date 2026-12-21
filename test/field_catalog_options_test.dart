@@ -22,6 +22,32 @@ void main() {
       expect(AssetFlowFieldOptions.modelsForAssetType('خزانة اتصالات Rack'), contains('APC NetShelter SX 42U'));
     });
 
+    test('filters device and component models by the selected manufacturer', () {
+      final dellModels = AssetFlowFieldOptions.modelsForAssetType(
+        'حاسوب محمول',
+        manufacturer: 'Dell',
+      );
+      expect(dellModels, contains('Dell Latitude 5440'));
+      expect(dellModels, isNot(contains('HP ProBook 450 G10')));
+
+      final kingstonMemory = AssetFlowFieldOptions.suggestionsForField(
+        'component_model',
+        componentType: 'RAM',
+        manufacturer: 'Kingston',
+      );
+      expect(kingstonMemory, contains('Kingston Fury DDR5'));
+      expect(kingstonMemory, isNot(contains('Corsair Vengeance DDR5')));
+
+      expect(
+        AssetFlowFieldOptions.catalogKeyForField(
+          'model',
+          assetType: 'حاسوب محمول',
+          manufacturer: 'Dell',
+        ),
+        'models.asset.حاسوب محمول.Dell',
+      );
+    });
+
     test('filters component models by component type', () {
       expect(
         AssetFlowFieldOptions.suggestionsForField('component_model', componentType: 'RAM'),
