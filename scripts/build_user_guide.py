@@ -231,16 +231,39 @@ def cover_and_toc(doc, lines):
     doc.add_page_break()
 
     heading(doc, "دليل المحتويات", 1)
+    titles = []
     found = set()
     for line in lines:
         if line.startswith("# "):
             title = line[2:].strip()
             if title.startswith(("الفصل ", "القسم ", "الملحق ")) and title not in found:
                 found.add(title)
-                p = doc.add_paragraph()
-                rtl(p)
-                p.paragraph_format.space_after = Pt(2)
-                inline(p, "◦  " + title, 9.9, NAVY)
+                titles.append(title)
+
+    toc = doc.add_table(rows=0, cols=2)
+    toc.alignment = WD_TABLE_ALIGNMENT.CENTER
+    toc.autofit = True
+    bidi = OxmlElement("w:bidiVisual")
+    bidi.set(qn("w:val"), "1")
+    toc._tbl.tblPr.append(bidi)
+    borders = OxmlElement("w:tblBorders")
+    for edge in ("top", "left", "bottom", "right", "insideH", "insideV"):
+        node = OxmlElement("w:" + edge)
+        node.set(qn("w:val"), "nil")
+        borders.append(node)
+    toc._tbl.tblPr.append(borders)
+    for i in range(0, len(titles), 2):
+        cells = toc.add_row().cells
+        for col in range(2):
+            title = titles[i + col] if i + col < len(titles) else ""
+            cell = cells[col]
+            cell_margins(cell)
+            p = cell.paragraphs[0]
+            rtl(p)
+            p.paragraph_format.space_after = Pt(0)
+            p.paragraph_format.space_before = Pt(0)
+            p.paragraph_format.line_spacing = 1.0
+            inline(p, ("◦  " + title) if title else "", 8.6, NAVY)
     doc.add_page_break()
 
 def main():
