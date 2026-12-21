@@ -310,8 +310,14 @@ class AssetFlowFieldOptions {
     return const <String>[];
   }
 
-  static String catalogKeyForField(String fieldKey, {String assetType = '', String componentType = ''}) {
+  static String catalogKeyForField(
+    String fieldKey, {
+    String assetType = '',
+    String componentType = '',
+    String manufacturer = '',
+  }) {
     final key = fieldKey.toLowerCase();
+    final brandSuffix = manufacturer.trim().isEmpty ? '' : '.' + manufacturer.trim();
     if (key.contains('manufacturer')) return 'manufacturers';
     if (key == 'asset_type') return 'asset_types';
     if (key == 'category') return 'asset_categories';
@@ -319,10 +325,19 @@ class AssetFlowFieldOptions {
     if (key == 'network_type') return 'network_types';
     if (key == 'network_usage_type') return 'network_usage_types';
     if (key == 'cable_type') return 'cable_types';
-    if (key == 'part_number') return 'part_numbers.component.' + (componentType.trim().isEmpty ? 'general' : componentType.trim());
-    if (key == 'model') return 'models.asset.' + (assetType.trim().isEmpty ? 'general' : assetType.trim());
-    if (key == 'component_model' || key == 'model_component') return 'models.component.' + (componentType.trim().isEmpty ? 'general' : componentType.trim());
-    if (key.contains('model')) return 'models.' + key;
+    if (key == 'part_number') {
+      final type = componentType.trim().isEmpty ? 'general' : componentType.trim();
+      return 'part_numbers.component.' + type + brandSuffix;
+    }
+    if (key == 'model') {
+      final type = assetType.trim().isEmpty ? 'general' : assetType.trim();
+      return 'models.asset.' + type + brandSuffix;
+    }
+    if (key == 'component_model' || key == 'model_component') {
+      final type = componentType.trim().isEmpty ? 'general' : componentType.trim();
+      return 'models.component.' + type + brandSuffix;
+    }
+    if (key.contains('model')) return 'models.' + key + brandSuffix;
     return 'values.' + key;
   }
 }
