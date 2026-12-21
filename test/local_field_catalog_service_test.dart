@@ -37,8 +37,8 @@ void main() {
     await catalog.rememberAll({
       'manufacturers': 'dell',
       'models.asset.حاسوب محمول': 'Latitude 5440',
-      'models.asset.حاسوب محمول': '  ',
     });
+    await catalog.remember('models.asset.حاسوب محمول', '  ');
 
     expect(await catalog.values('manufacturers'), ['Dell']);
     expect(await catalog.values('models.asset.حاسوب محمول'), ['Latitude 5440']);
