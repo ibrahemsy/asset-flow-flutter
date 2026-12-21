@@ -134,7 +134,16 @@ class AssetFlowFieldOptions {
     'مجموعة', 'رزمة', 'بكرة', 'صندوق',
   ];
 
-  static List<String> modelsForAssetType(String type) {
+  static List<String> _filterModelsByManufacturer(List<String> values, String manufacturer) {
+    final brand=manufacturer.trim().toLowerCase();
+    if(brand.isEmpty) return values;
+    return values.where((value)=>value.toLowerCase().contains(brand)).toList();
+  }
+
+  static List<String> modelsForAssetType(String type, {String manufacturer = ''}) =>
+      _filterModelsByManufacturer(_modelsForAssetType(type),manufacturer);
+
+  static List<String> _modelsForAssetType(String type) {
     final value = type.toLowerCase();
     if (value.contains('خادم') || value == 'server') return serverModels;
     if (value.contains('محمول') || value.contains('لابتوب') || value.contains('laptop')) return laptopModels;
@@ -174,6 +183,7 @@ class AssetFlowFieldOptions {
     String fieldKey, {
     String assetType = '',
     String componentType = '',
+    String manufacturer = '',
   }) {
     final key = fieldKey.toLowerCase();
     if (key == 'asset_type') return assetTypes;
@@ -183,84 +193,74 @@ class AssetFlowFieldOptions {
     if (key == 'network_type') return networkTypes;
     if (key == 'network_usage_type') return networkUsageTypes;
     if (key.contains('manufacturer')) return manufacturers;
-    if (key == 'model') return modelsForAssetType(assetType);
+    if (key == 'model') return modelsForAssetType(assetType,manufacturer:manufacturer);
     if (key == 'component_model' || key == 'model_component') {
       final component = componentType.toLowerCase();
-      if(component.contains('ram')) return <String>[
-        'Kingston Fury DDR4', 'Kingston Fury DDR5', 'Corsair Vengeance DDR4',
-        'Corsair Vengeance DDR5', 'Crucial DDR4', 'Crucial DDR5',
-        'Samsung DDR4', 'Samsung DDR5', 'Hynix DDR4', 'Hynix DDR5',
-      ];
-      if(component.contains('cpu')) return <String>[
-        'Intel Core i3', 'Intel Core i5', 'Intel Core i7', 'Intel Core i9',
-        'Intel Xeon', 'AMD Ryzen 5', 'AMD Ryzen 7', 'AMD Ryzen 9', 'AMD EPYC',
-      ];
-      if(component.contains('gpu')) return <String>[
-        'NVIDIA GeForce RTX', 'NVIDIA RTX A Series', 'AMD Radeon RX', 'Intel Arc',
-      ];
-      if(component.contains('بطارية')) return <String>[
-        'Dell 3-Cell Battery', 'Dell 4-Cell Battery', 'HP Long Life Battery',
-        'Lenovo ThinkPad Battery', 'CR2032 CMOS',
-      ];
-      if(component.contains('مزود طاقة')) return <String>[
-        'Corsair RM750e', 'Corsair RM850x', 'Seasonic Focus GX-750',
-        'Cooler Master MWE 650', 'EVGA 650 GQ',
-      ];
-      if(component.contains('شبكة') || component.contains('wi-fi')) return <String>[
-        'Intel I210-T1', 'Intel X550-T2', 'Intel AX210', 'Intel AX211',
-        'TP-Link Archer TX3000E', 'ASUS PCE-AXE59BT',
-      ];
-      if(component.contains('اللوحة الأم')) return <String>[
-        'ASUS PRIME Series', 'ASUS TUF Gaming', 'ASUS ROG Strix',
-        'MSI PRO Series', 'MSI MAG Series', 'Gigabyte B Series',
-      ];
-      if(component.contains('مروحة')) return <String>[
-        'Noctua NF-A12x25', 'Cooler Master SickleFlow 120', 'Arctic P12 PWM',
-      ];
-      if(component.contains('مشتت')) return <String>[
-        'Noctua NH-D15', 'DeepCool AK620', 'Cooler Master Hyper 212',
-      ];
-      if(component.contains('كرت صوت')) return <String>[
-        'Creative Sound Blaster Audigy', 'Creative Sound Blaster AE',
-        'ASUS Xonar',
-      ];
-      if(component.contains('شاحن') || component.contains('محول')) return <String>[
-        'Dell 65W USB-C', 'Dell 90W AC Adapter', 'HP 65W USB-C',
-        'Lenovo 65W USB-C', 'Apple 67W USB-C',
-      ];
-      if(component.contains('قاعدة تبريد')) return <String>[
-        'Cooler Master NotePal', 'DeepCool Multi Core X6', 'Thermaltake Massive 20',
-      ];
-      return storageModels;
+      final options = <String>[];
+      if(component.contains('ram')) {
+        options.addAll([
+          'Kingston Fury DDR4', 'Kingston Fury DDR5', 'Corsair Vengeance DDR4',
+          'Corsair Vengeance DDR5', 'Crucial DDR4', 'Crucial DDR5',
+          'Samsung DDR4', 'Samsung DDR5', 'Hynix DDR4', 'Hynix DDR5',
+        ]);
+      } else if(component.contains('cpu')) {
+        options.addAll([
+          'Intel Core i3', 'Intel Core i5', 'Intel Core i7', 'Intel Core i9',
+          'Intel Xeon', 'AMD Ryzen 5', 'AMD Ryzen 7', 'AMD Ryzen 9', 'AMD EPYC',
+        ]);
+      } else if(component.contains('gpu')) {
+        options.addAll(['NVIDIA GeForce RTX', 'NVIDIA RTX A Series', 'AMD Radeon RX', 'Intel Arc']);
+      } else if(component.contains('بطارية')) {
+        options.addAll(['Dell 3-Cell Battery', 'Dell 4-Cell Battery', 'HP Long Life Battery', 'Lenovo ThinkPad Battery', 'CR2032 CMOS']);
+      } else if(component.contains('مزود طاقة')) {
+        options.addAll(['Corsair RM750e', 'Corsair RM850x', 'Seasonic Focus GX-750', 'Cooler Master MWE 650', 'EVGA 650 GQ']);
+      } else if(component.contains('شبكة') || component.contains('wi-fi')) {
+        options.addAll(['Intel I210-T1', 'Intel X550-T2', 'Intel AX210', 'Intel AX211', 'TP-Link Archer TX3000E', 'ASUS PCE-AXE59BT']);
+      } else if(component.contains('اللوحة الأم')) {
+        options.addAll(['ASUS PRIME Series', 'ASUS TUF Gaming', 'ASUS ROG Strix', 'MSI PRO Series', 'MSI MAG Series', 'Gigabyte B Series']);
+      } else if(component.contains('مروحة')) {
+        options.addAll(['Noctua NF-A12x25', 'Cooler Master SickleFlow 120', 'Arctic P12 PWM']);
+      } else if(component.contains('مشتت')) {
+        options.addAll(['Noctua NH-D15', 'DeepCool AK620', 'Cooler Master Hyper 212']);
+      } else if(component.contains('كرت صوت')) {
+        options.addAll(['Creative Sound Blaster Audigy', 'Creative Sound Blaster AE', 'ASUS Xonar']);
+      } else if(component.contains('شاحن') || component.contains('محول')) {
+        options.addAll(['Dell 65W USB-C', 'Dell 90W AC Adapter', 'HP 65W USB-C', 'Lenovo 65W USB-C', 'Apple 67W USB-C']);
+      } else if(component.contains('قاعدة تبريد')) {
+        options.addAll(['Cooler Master NotePal', 'DeepCool Multi Core X6', 'Thermaltake Massive 20']);
+      } else {
+        options.addAll(storageModels);
+      }
+      return _filterModelsByManufacturer(options,manufacturer);
     }
-    if (key == 'cpu_model') return <String>[
+    if (key == 'cpu_model') return _filterModelsByManufacturer(<String>[
       'Intel Core i3', 'Intel Core i5', 'Intel Core i7', 'Intel Core i9',
       'Intel Xeon', 'AMD Ryzen 3', 'AMD Ryzen 5', 'AMD Ryzen 7',
       'AMD Ryzen 9', 'AMD EPYC',
-    ];
-    if (key == 'gpu_model') return <String>[
+    ],manufacturer);
+    if (key == 'gpu_model') return _filterModelsByManufacturer(<String>[
       'NVIDIA GeForce RTX', 'NVIDIA GeForce RTX 3060', 'NVIDIA GeForce RTX 4060',
       'NVIDIA GeForce RTX 4070', 'NVIDIA RTX A Series', 'NVIDIA Quadro',
       'AMD Radeon RX', 'AMD Radeon Pro', 'Intel Arc',
-    ];
-    if (key == 'monitor_model') return monitorModels;
-    if (key == 'camera_model') return <String>[
+    ],manufacturer);
+    if (key == 'monitor_model') return _filterModelsByManufacturer(monitorModels,manufacturer);
+    if (key == 'camera_model') return _filterModelsByManufacturer(<String>[
       'Hikvision DS-2CD', 'Hikvision DS-2DE PTZ', 'Dahua IPC-HDW',
       'Dahua IPC-HFW', 'Axis P Series', 'Ubiquiti UniFi Protect G5',
-    ];
-    if (key == 'keyboard_model') return <String>[
+    ],manufacturer);
+    if (key == 'keyboard_model') return _filterModelsByManufacturer(<String>[
       'Logitech K120', 'Logitech K380', 'Logitech K580', 'Logitech MX Keys',
       'Dell KB216', 'HP 125 Wired Keyboard', 'Microsoft Wired Keyboard 600',
-    ];
-    if (key == 'mouse_model') return <String>[
+    ],manufacturer);
+    if (key == 'mouse_model') return _filterModelsByManufacturer(<String>[
       'Logitech B100', 'Logitech M90', 'Logitech M185', 'Logitech M720',
       'Logitech MX Master 3S', 'Dell MS116', 'HP 1000 Wired Mouse',
-    ];
-    if (key == 'processor') return <String>[
+    ],manufacturer);
+    if (key == 'processor') return _filterModelsByManufacturer(<String>[
       'Intel Core i3', 'Intel Core i5', 'Intel Core i7', 'Intel Core i9',
       'Intel Xeon', 'AMD Ryzen 3', 'AMD Ryzen 5', 'AMD Ryzen 7',
       'AMD Ryzen 9', 'AMD EPYC',
-    ];
+    ],manufacturer);
     if (key == 'ram_type') return <String>['DDR3', 'DDR3L', 'DDR4', 'DDR5', 'LPDDR4', 'LPDDR5', 'ECC DDR4', 'ECC DDR5'];
     if (key == 'storage_type' || key == 'external_drive_type') return <String>['HDD', 'SSD SATA', 'SSD NVMe', 'M.2 NVMe', 'USB Flash', 'NAS'];
     if (key == 'printer_type') return <String>['ليزر أحادي اللون', 'ليزر ملون', 'نفث حبر', 'حرارية', 'مصفوفة نقطية', 'بلوتر'];
