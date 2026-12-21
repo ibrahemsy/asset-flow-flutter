@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/field_hints.dart';
 import '../services/local_auth_service.dart';
 import '../services/asset_flow_api_client.dart';
 
@@ -76,7 +77,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
                     controller: name,
                     autofocus: true,
                     textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(labelText: 'الاسم الكامل'),
+                    decoration: InputDecoration(labelText: 'الاسم الكامل'), hintText: assetFlowFieldHint('الاسم الكامل')),
                     validator: (value) => (value?.trim().length ?? 0) < 2
                         ? 'أدخل الاسم الكامل (محرفان على الأقل).'
                         : null,
@@ -86,7 +87,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
                     textInputAction: TextInputAction.next,
                     autocorrect: false,
                     enableSuggestions: false,
-                    decoration: const InputDecoration(labelText: 'اسم المستخدم'),
+                    decoration: InputDecoration(labelText: 'اسم المستخدم'), hintText: assetFlowFieldHint('اسم المستخدم')),
                     validator: (value) {
                       final v = value?.trim() ?? '';
                       if (v.length < 3 || v.length > 40 ||
@@ -100,7 +101,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
                     controller: password,
                     obscureText: true,
                     textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(labelText: 'كلمة المرور (10 محارف على الأقل)'),
+                    decoration: InputDecoration(labelText: 'كلمة المرور (10 محارف على الأقل)'), hintText: assetFlowFieldHint('كلمة المرور (10 محارف على الأقل)')),
                     validator: (value) => (value?.length ?? 0) < 10
                         ? 'كلمة المرور يجب ألا تقل عن 10 محارف.'
                         : null,
@@ -114,7 +115,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
                         Navigator.pop(context, true);
                       }
                     },
-                    decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور'),
+                    decoration: InputDecoration(labelText: 'تأكيد كلمة المرور'), hintText: assetFlowFieldHint('تأكيد كلمة المرور')),
                     validator: (value) => value != password.text
                         ? 'تأكيد كلمة المرور غير مطابق.'
                         : null,
@@ -122,7 +123,7 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     value: role,
-                    decoration: const InputDecoration(labelText: 'الصلاحية'),
+                    decoration: InputDecoration(labelText: 'الصلاحية'), hintText: assetFlowFieldHint('الصلاحية')),
                     items: const [
                       DropdownMenuItem(value: 'director', child: Text('مدير النظام')),
                       DropdownMenuItem(value: 'technician', child: Text('فني')),
@@ -219,8 +220,8 @@ class _LocalUserAdministrationScreenState extends State<LocalUserAdministrationS
                   Navigator.pop(dialogContext, true);
                 }
               },
-              decoration: const InputDecoration(
-                labelText: 'كلمة المرور الجديدة (10 محارف على الأقل)',
+              decoration: InputDecoration(
+                labelText: 'كلمة المرور الجديدة (10 محارف على الأقل)', hintText: assetFlowFieldHint('كلمة المرور الجديدة (10 محارف على الأقل)'),
               ),
               validator: (value) => (value?.length ?? 0) < 10
                   ? 'كلمة المرور يجب ألا تقل عن 10 محارف.'
