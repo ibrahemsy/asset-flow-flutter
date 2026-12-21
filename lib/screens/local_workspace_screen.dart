@@ -118,7 +118,26 @@ const Set<String> _assetNumericMetadataKeys = {
   'printer_page_counter','projector_lamp_hours','ups_battery_count',
 };
 bool isNumericAssetMetadataField(String key) => _assetNumericMetadataKeys.contains(key);
-Set<String> assetFieldsForType(String type) => _assetTypeMetadataKeys[type] ?? const <String>{};
+Set<String> assetFieldsForType(String type) {
+  const computerTypes = {'حاسوب مكتبي','حاسوب محمول','Workstation','Mini PC'};
+  const displayTypes = {'شاشة حاسوب','شاشة عرض تفاعلية'};
+  const printerTypes = {'فاكس','طابعة متعددة الوظائف'};
+  const routerTypes = {'مودم','نقطة وصول لاسلكية'};
+  if (computerTypes.contains(type)) return _assetTypeMetadataKeys['حاسوب']!;
+  if (displayTypes.contains(type)) return _assetTypeMetadataKeys['شاشة']!;
+  if (printerTypes.contains(type)) return _assetTypeMetadataKeys['طابعة']!;
+  if (type == 'Projector') return _assetTypeMetadataKeys['جهاز عرض']!;
+  if (routerTypes.contains(type)) return _assetTypeMetadataKeys['راوتر']!;
+  if (type == 'هاتف مكتبي') return _assetTypeMetadataKeys['هاتف']!;
+  if ({'DVR','NVR'}.contains(type)) return _assetTypeMetadataKeys['كاميرا مراقبة']!;
+  if ({'قرص HDD خارجي','قرص SSD خارجي','NAS','USB'}.contains(type)) {
+    return {'storage','storage_type','storage_capacity','storage_location'};
+  }
+  if ({'ماوس','لوحة مفاتيح','سماعات','كاميرا ويب','ميكروفون','قارئ بطاقات','USB Hub','شاحن','محول طاقة','بطارية لابتوب','بطارية CMOS','قاعدة تبريد','Docking Station','حقيبة لابتوب','وحدة توزيع كهرباء'}.contains(type)) {
+    return {'manufacturer','model','serial_number','notes'};
+  }
+  return _assetTypeMetadataKeys[type] ?? const <String>{};
+}
 Map<String, dynamic> metadataCompatibleWithAssetType(Map<String, dynamic> source, String selectedType) {
   final allowed = <String>{..._assetCommonMetadataKeys,...assetFieldsForType(selectedType)};
   if (selectedType == 'جهاز آخر') allowed.add('asset_type_other');
@@ -1320,7 +1339,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                             textInputAction:TextInputAction.next,
                             decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
                             validator:(v){
-                              if(table=='employees' && e.key=='department')return null;
+                              if(table=='employees' && {'department','job_title','mobile_phone','office_phone'}.contains(e.key))return null;
                               return (v?.trim().isEmpty??true)?'هذا الحقل مطلوب':null;
                             },
                           ),
