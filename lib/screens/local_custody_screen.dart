@@ -6,6 +6,7 @@ import '../services/asset_flow_api_client.dart';
 import '../services/asset_flow_sync_service.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../utils/field_hints.dart';
 import '../services/local_custody_service.dart';
 import '../services/local_accessory_service.dart';
 import '../services/local_auth_service.dart';
@@ -66,10 +67,10 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
       title:Text(_type(type)),
       content:SizedBox(width:590,height:550,child:Column(children:[
-        if(type=='return'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButtonFormField<String>(value:fromEmployeeId,decoration:const InputDecoration(labelText:'اختيار الموظف الحالي من دليل الموظفين',border:OutlineInputBorder()),items:employeeOptions.map((e)=>DropdownMenuItem(value:e['id'].toString(),child:Text(e['full_name'].toString()+' — '+e['employee_number'].toString()))).toList(),onChanged:(v)=>setLocal((){fromEmployeeId=v;selected.clear();}))),
-        if(type=='handover'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButtonFormField<String>(value:toEmployeeId,decoration:const InputDecoration(labelText:'اختيار الموظف المستلم من دليل الموظفين',border:OutlineInputBorder()),items:activeEmployeeOptions.map((e)=>DropdownMenuItem(value:e['id'].toString(),child:Text(e['full_name'].toString()+' — '+e['employee_number'].toString()))).toList(),onChanged:(v)=>setLocal(()=>toEmployeeId=v))),
-        if(type=='handover'||type=='return'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:accessories,decoration:InputDecoration(labelText:type=='handover'?'الملحقات المسلّمة':type=='return'?'الملحقات المُعادة':'الملحقات المنقولة مع العهدة',border:const OutlineInputBorder()))),
-        if(type=='return')Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButtonFormField<String>(value:condition,decoration:const InputDecoration(labelText:'حالة الجهاز عند الإرجاع',border:OutlineInputBorder()),items:['سليم','يحتاج فحص','متضرر'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??'سليم'))),
+        if(type=='return'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButtonFormField<String>(value:fromEmployeeId,decoration:InputDecoration(labelText: 'اختيار الموظف الحالي من دليل الموظفين', hintText: assetFlowFieldHint('اختيار الموظف الحالي من دليل الموظفين'),border:OutlineInputBorder()),items:employeeOptions.map((e)=>DropdownMenuItem(value:e['id'].toString(),child:Text(e['full_name'].toString()+' — '+e['employee_number'].toString()))).toList(),onChanged:(v)=>setLocal((){fromEmployeeId=v;selected.clear();}))),
+        if(type=='handover'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButtonFormField<String>(value:toEmployeeId,decoration:InputDecoration(labelText: 'اختيار الموظف المستلم من دليل الموظفين', hintText: assetFlowFieldHint('اختيار الموظف المستلم من دليل الموظفين'),border:OutlineInputBorder()),items:activeEmployeeOptions.map((e)=>DropdownMenuItem(value:e['id'].toString(),child:Text(e['full_name'].toString()+' — '+e['employee_number'].toString()))).toList(),onChanged:(v)=>setLocal(()=>toEmployeeId=v))),
+        if(type=='handover'||type=='return'||type=='transfer')Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:accessories,decoration:InputDecoration(labelText: type=='handover'?'الملحقات المسلّمة':type=='return'?'الملحقات المُعادة':'الملحقات المنقولة مع العهدة', hintText: assetFlowFieldHint(type=='handover'?'الملحقات المسلّمة':type=='return'?'الملحقات المُعادة':'الملحقات المنقولة مع العهدة'),border:const OutlineInputBorder()))),
+        if(type=='return')Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButtonFormField<String>(value:condition,decoration:InputDecoration(labelText: 'حالة الجهاز عند الإرجاع', hintText: assetFlowFieldHint('حالة الجهاز عند الإرجاع'),border:OutlineInputBorder()),items:['سليم','يحتاج فحص','متضرر'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??'سليم'))),
         Align(alignment:Alignment.centerRight,child:Text('الأجهزة المختارة: '+selected.length.toString())),
         Builder(builder:(context){
           final eligibleDevices = type=='handover'
@@ -93,11 +94,11 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
             if(isSelected&& (type=='handover'||type=='return'||type=='transfer'))
               Padding(padding:const EdgeInsetsDirectional.only(start:48,end:12,bottom:8),
                 child:TextField(controller:accessoryByDevice.putIfAbsent(id,TextEditingController.new),
-                  decoration:const InputDecoration(labelText:'ملحقات هذا الجهاز تحديداً',hintText:'مثال: شاحن، حقيبة، فأرة',border:OutlineInputBorder(),isDense:true))),
+                  decoration:InputDecoration(labelText:'ملحقات هذا الجهاز تحديداً',hintText:'مثال: شاحن، حقيبة، فأرة',border:OutlineInputBorder(),isDense:true))),
           ]);
         }));
         }),
-        TextField(controller:notes,maxLines:2,decoration:const InputDecoration(labelText:'ملاحظات المحضر',border:OutlineInputBorder())),
+        TextField(controller:notes,maxLines:2,decoration:InputDecoration(labelText: 'ملاحظات المحضر', hintText: assetFlowFieldHint('ملاحظات المحضر'),border:OutlineInputBorder())),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:(){
         if(selected.isEmpty){ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('اختر جهازاً واحداً على الأقل.')));return;}
@@ -177,13 +178,13 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
       title:const Text('استبدال جهاز بعهدة موظف'),
       content:SizedBox(width:480,child:Column(mainAxisSize:MainAxisSize.min,children:[
-        DropdownButtonFormField<String>(value:oldId,decoration:const InputDecoration(labelText:'الجهاز القديم',border:OutlineInputBorder()),items:oldDevices.map((d)=>DropdownMenuItem(value:d['id'].toString(),child:Text(d['name'].toString()+' — '+d['assigned_employee'].toString()+' • '+(employeeNumbers[d['assigned_employee_id']?.toString()]??'رقم موظف غير متاح')))).toList(),onChanged:(v)=>setLocal(()=>oldId=v)),
+        DropdownButtonFormField<String>(value:oldId,decoration:InputDecoration(labelText: 'الجهاز القديم', hintText: assetFlowFieldHint('الجهاز القديم'),border:OutlineInputBorder()),items:oldDevices.map((d)=>DropdownMenuItem(value:d['id'].toString(),child:Text(d['name'].toString()+' — '+d['assigned_employee'].toString()+' • '+(employeeNumbers[d['assigned_employee_id']?.toString()]??'رقم موظف غير متاح')))).toList(),onChanged:(v)=>setLocal(()=>oldId=v)),
         const SizedBox(height:12),
-        DropdownButtonFormField<String>(value:newId,decoration:const InputDecoration(labelText:'الجهاز البديل المتاح',border:OutlineInputBorder()),items:newDevices.map((d)=>DropdownMenuItem(value:d['id'].toString(),child:Text(d['name'].toString()+' — '+(d['asset_number']??'').toString()))).toList(),onChanged:(v)=>setLocal(()=>newId=v)),
-        const SizedBox(height:12),DropdownButtonFormField<String>(value:condition,decoration:const InputDecoration(labelText:'حالة الجهاز القديم عند الاستبدال',border:OutlineInputBorder()),items:['سليم','يحتاج فحص','متضرر'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??'سليم')),
-        const SizedBox(height:12),TextField(controller:oldAccessories,decoration:const InputDecoration(labelText:'ملحقات الجهاز القديم المُعادة',border:OutlineInputBorder())),
-        const SizedBox(height:12),TextField(controller:newAccessories,decoration:const InputDecoration(labelText:'ملحقات الجهاز البديل المُسلّمة',border:OutlineInputBorder())),
-        const SizedBox(height:12),TextField(controller:notes,decoration:const InputDecoration(labelText:'ملاحظات',border:OutlineInputBorder())),
+        DropdownButtonFormField<String>(value:newId,decoration:InputDecoration(labelText: 'الجهاز البديل المتاح', hintText: assetFlowFieldHint('الجهاز البديل المتاح'),border:OutlineInputBorder()),items:newDevices.map((d)=>DropdownMenuItem(value:d['id'].toString(),child:Text(d['name'].toString()+' — '+(d['asset_number']??'').toString()))).toList(),onChanged:(v)=>setLocal(()=>newId=v)),
+        const SizedBox(height:12),DropdownButtonFormField<String>(value:condition,decoration:InputDecoration(labelText: 'حالة الجهاز القديم عند الاستبدال', hintText: assetFlowFieldHint('حالة الجهاز القديم عند الاستبدال'),border:OutlineInputBorder()),items:['سليم','يحتاج فحص','متضرر'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??'سليم')),
+        const SizedBox(height:12),TextField(controller:oldAccessories,decoration:InputDecoration(labelText: 'ملحقات الجهاز القديم المُعادة', hintText: assetFlowFieldHint('ملحقات الجهاز القديم المُعادة'),border:OutlineInputBorder())),
+        const SizedBox(height:12),TextField(controller:newAccessories,decoration:InputDecoration(labelText: 'ملحقات الجهاز البديل المُسلّمة', hintText: assetFlowFieldHint('ملحقات الجهاز البديل المُسلّمة'),border:OutlineInputBorder())),
+        const SizedBox(height:12),TextField(controller:notes,decoration:InputDecoration(labelText: 'ملاحظات', hintText: assetFlowFieldHint('ملاحظات'),border:OutlineInputBorder())),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:oldId!=null&&newId!=null?()=>Navigator.pop(ctx,true):null,child:const Text('تنفيذ الاستبدال'))],
     )));
@@ -232,7 +233,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
       content:SizedBox(width:520,child:Column(mainAxisSize:MainAxisSize.min,children:[
         DropdownButtonFormField<String>(
           value:operation,
-          decoration:const InputDecoration(labelText:'العملية',border:OutlineInputBorder()),
+          decoration:InputDecoration(labelText: 'العملية', hintText: assetFlowFieldHint('العملية'),border:OutlineInputBorder()),
           items:const [
             DropdownMenuItem(value:'attach',child:Text('إلحاق ملحق بجهاز')),
             DropdownMenuItem(value:'detach',child:Text('فصل ملحق عن جهاز')),
@@ -244,14 +245,14 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
           const SizedBox(height:10),
           DropdownButtonFormField<String>(
             value:accessoryId,isExpanded:true,
-            decoration:const InputDecoration(labelText:'الملحق المتاح',border:OutlineInputBorder()),
+            decoration:InputDecoration(labelText: 'الملحق المتاح', hintText: assetFlowFieldHint('الملحق المتاح'),border:OutlineInputBorder()),
             items:available.map((a)=>DropdownMenuItem(value:a['id'].toString(),child:Text(a['name'].toString()+' — '+a['accessory_number'].toString()))).toList(),
             onChanged:(v)=>setLocal(()=>accessoryId=v),
           ),
           const SizedBox(height:10),
           DropdownButtonFormField<String>(
             value:deviceId,isExpanded:true,
-            decoration:const InputDecoration(labelText:'الجهاز / الأصل',border:OutlineInputBorder()),
+            decoration:InputDecoration(labelText: 'الجهاز / الأصل', hintText: assetFlowFieldHint('الجهاز / الأصل'),border:OutlineInputBorder()),
             items:devices.map((d)=>DropdownMenuItem(value:d['id'].toString(),child:Text(d['name'].toString()+' — '+(d['asset_number']??'بلا رقم').toString()))).toList(),
             onChanged:(v)=>setLocal(()=>deviceId=v),
           ),
@@ -260,7 +261,7 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
           const SizedBox(height:10),
           DropdownButtonFormField<String>(
             value:oldId,isExpanded:true,
-            decoration:const InputDecoration(labelText:'الملحق المرتبط حالياً',border:OutlineInputBorder()),
+            decoration:InputDecoration(labelText: 'الملحق المرتبط حالياً', hintText: assetFlowFieldHint('الملحق المرتبط حالياً'),border:OutlineInputBorder()),
             items:attached.map((a)=>DropdownMenuItem(value:a['id'].toString(),child:Text(a['name'].toString()+' — '+a['accessory_number'].toString()))).toList(),
             onChanged:(v)=>setLocal(()=>oldId=v),
           ),
@@ -269,13 +270,13 @@ class _LocalCustodyScreenState extends State<LocalCustodyScreen> {
           const SizedBox(height:10),
           DropdownButtonFormField<String>(
             value:newId,isExpanded:true,
-            decoration:const InputDecoration(labelText:'الملحق البديل المتاح',border:OutlineInputBorder()),
+            decoration:InputDecoration(labelText: 'الملحق البديل المتاح', hintText: assetFlowFieldHint('الملحق البديل المتاح'),border:OutlineInputBorder()),
             items:available.map((a)=>DropdownMenuItem(value:a['id'].toString(),child:Text(a['name'].toString()+' — '+a['accessory_number'].toString()))).toList(),
             onChanged:(v)=>setLocal(()=>newId=v),
           ),
         ],
         const SizedBox(height:10),
-        TextField(controller:reason,decoration:const InputDecoration(labelText:'سبب العملية',border:OutlineInputBorder())),
+        TextField(controller:reason,decoration:InputDecoration(labelText: 'سبب العملية', hintText: assetFlowFieldHint('سبب العملية'),border:OutlineInputBorder())),
       ])),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
