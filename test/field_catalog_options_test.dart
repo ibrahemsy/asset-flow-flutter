@@ -22,6 +22,10 @@ void main() {
       expect(AssetFlowFieldOptions.modelsForAssetType('راوتر'), contains('MikroTik CCR2004'));
       expect(AssetFlowFieldOptions.modelsForAssetType('نقطة وصول لاسلكية'), contains('Ubiquiti UniFi U6-Pro'));
       expect(AssetFlowFieldOptions.modelsForAssetType('مودم'), contains('Huawei EchoLife HG8245'));
+      expect(AssetFlowFieldOptions.modelsForAssetType('NAS'), contains('Synology DiskStation DS923+'));
+      expect(AssetFlowFieldOptions.modelsForAssetType('جدار ناري Firewall'), contains('Fortinet FortiGate 60F'));
+      expect(AssetFlowFieldOptions.modelsForAssetType('سويتش'), isNot(contains('Fortinet FortiGate 60F')));
+      expect(AssetFlowFieldOptions.modelsForAssetType('راوتر'), isNot(contains('Fortinet FortiGate 40F')));
       expect(AssetFlowFieldOptions.modelsForAssetType('جدار ناري Firewall'), contains('Fortinet FortiGate 60F'));
       expect(AssetFlowFieldOptions.modelsForAssetType('خزانة اتصالات Rack'), contains('APC NetShelter SX 42U'));
     });
