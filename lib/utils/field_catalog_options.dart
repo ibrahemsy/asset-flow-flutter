@@ -276,6 +276,13 @@ class AssetFlowFieldOptions {
     if (key == 'router_wan') return <String>['Ethernet RJ45', 'SFP', 'SFP+', 'Combo RJ45/SFP', 'DSL', 'Fiber WAN'];
     if (key == 'measurement_type') return <String>['ملتيميتر', 'Clamp Meter', 'Oscilloscope', 'Power Meter', 'Temperature Meter', 'Pressure Gauge', 'Network Tester'];
     if (key == 'printer_cartridge_models') return <String>['HP 12A', 'HP 85A', 'HP 05A', 'HP 26A', 'HP 26X', 'Canon 725', 'Canon 737', 'Brother TN-2410', 'Epson 103'];
+    if (key == 'rack_type') return <String>['Floor Standing', 'Wall Mount', 'Open Frame', 'Enclosed Cabinet', 'Outdoor Cabinet'];
+    if (key == 'patch_panel_type') return <String>['Copper RJ45', 'Fiber Optic LC', 'Fiber Optic SC', 'Keystone Modular'];
+    if (key == 'patch_panel_category') return <String>['Cat5e', 'Cat6', 'Cat6A', 'Cat7', 'Single-Mode Fiber', 'Multi-Mode Fiber'];
+    if (key == 'firewall_throughput') return <String>['1 Gbps', '2 Gbps', '3 Gbps', '5 Gbps', '10 Gbps', '20 Gbps'];
+    if (key == 'firewall_vpn_users') return <String>['10', '25', '50', '100', '250', '500', '1000'];
+    if (key == 'firewall_interfaces') return <String>['4', '6', '8', '12', '16', '24'];
+
 
     if (key == 'monitor_panel') return <String>['IPS', 'VA', 'TN', 'OLED', 'Mini-LED'];
     if (key == 'monitor_resolution') return <String>['1920×1080 (Full HD)', '2560×1440 (QHD)', '3840×2160 (4K)', '5120×2880 (5K)'];
