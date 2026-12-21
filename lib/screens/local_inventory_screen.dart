@@ -403,12 +403,14 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
                 controller:manufacturer,catalogKey:'manufacturers',
                 suggestions:AssetFlowFieldOptions.manufacturers,
                 decoration:InputDecoration(labelText:'الشركة المصنعة للجهاز',hintText:assetFlowFieldHint('الشركة المصنعة للجهاز')),
+                onChanged:(_)=>refresh((){}),
                 validator:(v)=>v==null||v.trim().isEmpty?'مطلوب':null,
               ),
               const SizedBox(height: 10),
               CatalogAutocompleteField(
-                controller:model,catalogKey:'models.compatibility',
-                suggestions:AssetFlowFieldOptions.modelsForAssetType('طابعة'),
+                controller:model,
+                catalogKey:AssetFlowFieldOptions.catalogKeyForField('model',assetType:'طابعة',manufacturer:manufacturer.text),
+                suggestions:AssetFlowFieldOptions.modelsForAssetType('طابعة',manufacturer:manufacturer.text),
                 decoration:InputDecoration(labelText:'موديل الجهاز / الطابعة',hintText:assetFlowFieldHint('موديل الجهاز / الطابعة')),
                 validator:(v)=>v==null||v.trim().isEmpty?'مطلوب':null,
               ),
@@ -439,7 +441,10 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
         notes: note, source: 'إدخال واعتماد يدوي',
         actorId: widget.user.id, actorUsername: widget.user.username,
       );
-      await _fieldCatalog.rememberAll({'manufacturers':maker,'models.compatibility':modelName});
+      await _fieldCatalog.rememberAll({
+        'manufacturers':maker,
+        AssetFlowFieldOptions.catalogKeyForField('model',assetType:'طابعة',manufacturer:maker):modelName,
+      });
     });
   }
 
