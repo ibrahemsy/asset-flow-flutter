@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/field_hints.dart';
 import '../services/asset_flow_api_client.dart';
 import '../services/asset_flow_sync_service.dart';
 import '../services/local_auth_service.dart';
@@ -43,7 +44,7 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
       title:const Text('تسجيل مكوّن داخلي'),content:SizedBox(width:440,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         DropdownButtonFormField<String>(value:type,isExpanded:true,items:LocalAssetComponentService.componentTypes.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>type=v??type)),
-        for(final e in <String,TextEditingController>{'رقم القطعة':number,'اسم القطعة':name,'الموديل':model,'الرقم التسلسلي':serial,'سبب التسجيل':reason}.entries) Padding(padding:const EdgeInsets.only(top:8),child:TextField(controller:e.value,decoration:InputDecoration(labelText:e.key,border:const OutlineInputBorder()))),
+        for(final e in <String,TextEditingController>{'رقم القطعة':number,'اسم القطعة':name,'الموديل':model,'الرقم التسلسلي':serial,'سبب التسجيل':reason}.entries) Padding(padding:const EdgeInsets.only(top:8),child:TextField(controller:e.value,decoration:InputDecoration(labelText: e.key, hintText: assetFlowFieldHint(e.key),border:const OutlineInputBorder()))),
       ]))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>number.text.trim().isEmpty||name.text.trim().isEmpty||reason.text.trim().isEmpty?null:Navigator.pop(ctx,true),child:const Text('حفظ'))])));
     if(ok==true && deviceId!=null) {
       try {
@@ -75,7 +76,7 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
     final reason=TextEditingController(); String condition='سليم';
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
       title:Text(action=='install'?'تركيب القطعة':action=='remove'?'فك القطعة':'استبدال القطعة'),
-      content:Column(mainAxisSize:MainAxisSize.min,children:[Text(p['name'].toString()),if(action!='install')DropdownButtonFormField<String>(value:condition,items:const ['سليم','يحتاج فحص','متضرر','تالف'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??condition)),TextField(controller:reason,decoration:const InputDecoration(labelText:'سبب العملية'))]),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[Text(p['name'].toString()),if(action!='install')DropdownButtonFormField<String>(value:condition,items:const ['سليم','يحتاج فحص','متضرر','تالف'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??condition)),TextField(controller:reason,decoration:InputDecoration(labelText: 'سبب العملية'))]), hintText: assetFlowFieldHint('سبب العملية'))])),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>reason.text.trim().isEmpty?null:Navigator.pop(ctx,true),child:const Text('تنفيذ'))])));
     if(ok==true) {
       try {
@@ -110,9 +111,9 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
       title:const Text('استبدال مكوّن داخلي'),
       content:SizedBox(width:460,child:Column(mainAxisSize:MainAxisSize.min,children:[
         ListTile(title:Text('القطعة الحالية: ${oldPart['name']}'),subtitle:Text('رقمها: ${oldPart['component_number']}')),
-        DropdownButtonFormField<String>(value:replacementId,isExpanded:true,decoration:const InputDecoration(labelText:'القطعة البديلة',border:OutlineInputBorder()),items:candidates.map((p)=>DropdownMenuItem(value:p['id'].toString(),child:Text('${p['name']} — ${p['component_number']}'))).toList(),onChanged:(v)=>setLocal(()=>replacementId=v)),
-        DropdownButtonFormField<String>(value:condition,decoration:const InputDecoration(labelText:'حالة القطعة القديمة',border:OutlineInputBorder()),items:const ['سليم','يحتاج فحص','متضرر','تالف'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??condition)),
-        TextField(controller:reason,decoration:const InputDecoration(labelText:'سبب الاستبدال',border:OutlineInputBorder())),
+        DropdownButtonFormField<String>(value:replacementId,isExpanded:true,decoration:InputDecoration(labelText: 'القطعة البديلة', hintText: assetFlowFieldHint('القطعة البديلة'),border:OutlineInputBorder()),items:candidates.map((p)=>DropdownMenuItem(value:p['id'].toString(),child:Text('${p['name']} — ${p['component_number']}'))).toList(),onChanged:(v)=>setLocal(()=>replacementId=v)),
+        DropdownButtonFormField<String>(value:condition,decoration:InputDecoration(labelText: 'حالة القطعة القديمة', hintText: assetFlowFieldHint('حالة القطعة القديمة'),border:OutlineInputBorder()),items:const ['سليم','يحتاج فحص','متضرر','تالف'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??condition)),
+        TextField(controller:reason,decoration:InputDecoration(labelText: 'سبب الاستبدال', hintText: assetFlowFieldHint('سبب الاستبدال'),border:OutlineInputBorder())),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>replacementId==null||reason.text.trim().isEmpty?null:Navigator.pop(ctx,true),child:const Text('تنفيذ الاستبدال'))],
     )));
@@ -147,7 +148,7 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
     await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:Text('سجل المكوّن: ${p['name']}'),content:SizedBox(width:500,child:ListView(shrinkWrap:true,children:rows.map((r)=>ListTile(title:Text('${r['movement_type']} — ${r['movement_number']}'),subtitle:Text('${r['created_at']} • ${r['reason']}'))).toList())),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]));
   }
   @override Widget build(BuildContext context) => Directionality(textDirection:TextDirection.rtl,child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[
-    Row(children:[Expanded(child:DropdownButtonFormField<String>(value:deviceId,isExpanded:true,decoration:const InputDecoration(labelText:'الأصل / الجهاز',border:OutlineInputBorder()),items:devices.map((d)=>DropdownMenuItem(value:d['id'].toString(),child:Text('${d['name']} — ${d['asset_number']??'—'}'))).toList(),onChanged:(v)async{setState(()=>deviceId=v);await load();})),IconButton(onPressed:load,icon:const Icon(Icons.refresh))]),
+    Row(children:[Expanded(child:DropdownButtonFormField<String>(value:deviceId,isExpanded:true,decoration:InputDecoration(labelText: 'الأصل / الجهاز', hintText: assetFlowFieldHint('الأصل / الجهاز'),border:OutlineInputBorder()),items:devices.map((d)=>DropdownMenuItem(value:d['id'].toString(),child:Text('${d['name']} — ${d['asset_number']??'—'}'))).toList(),onChanged:(v)async{setState(()=>deviceId=v);await load();})),IconButton(onPressed:load,icon:const Icon(Icons.refresh))]),
     const SizedBox(height:12),Row(children:[Expanded(child:Text('المكونات الداخلية (${parts.length})',style:Theme.of(context).textTheme.titleMedium)),if(canWrite)FilledButton.icon(onPressed:registerPart,icon:const Icon(Icons.add),label:const Text('إضافة مكوّن'))]),
     Expanded(child:loading?const Center(child:CircularProgressIndicator()):ListView(children:parts.map((p){final status=p['status'].toString();return ListTile(title:Text('${p['name']} — ${p['component_type']}'),subtitle:Text('رقم: ${p['component_number']} • الموديل: ${p['model']??'—'} • تسلسلي: ${p['serial_number']??'—'} • الحالة: $status'),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='history')history(p);if(v=='install')act(p,'install');if(v=='remove')act(p,'remove');if(v=='replace')act(p,'replace');},itemBuilder:(_)=>[const PopupMenuItem(value:'history',child:Text('سجل الحركة')),if(canWrite&&status!='installed')const PopupMenuItem(value:'install',child:Text('تركيب')),if(canWrite&&status=='installed')const PopupMenuItem(value:'remove',child:Text('فك')),if(canWrite&&status=='installed')const PopupMenuItem(value:'replace',child:Text('استبدال بقطعة أخرى'))]));}).toList()))
   ])));
