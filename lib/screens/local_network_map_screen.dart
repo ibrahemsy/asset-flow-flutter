@@ -4,6 +4,8 @@ import '../utils/field_hints.dart';
 import '../services/local_auth_service.dart';
 import '../services/local_network_service.dart';
 import '../services/local_repository.dart';
+import '../services/local_network_infrastructure_service.dart';
+import '../utils/network_topology.dart';
 
 /// Offline topology view derived only from local SQLite network records.
 class LocalNetworkMapScreen extends StatefulWidget {
@@ -15,19 +17,49 @@ class LocalNetworkMapScreen extends StatefulWidget {
 class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
   final _repo=LocalRepository();
   final _service=LocalNetworkService();
-  List<Map<String,Object?>> _networks=[],_switches=[],_assignments=[];
+  final _infrastructure=LocalNetworkInfrastructureService();
+  List<Map<String,Object?>> _networks=[],_switches=[],_assignments=[],_connections=[];
   bool _loading=true;
   bool get _canEdit=>widget.user.isAdministrator||widget.user.role=='technician';
   @override
   void initState(){super.initState();_load();}
   void _message(String value){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));}
   Future<void> _load()async{
-    setState(()=>_loading=true);
+    if(mounted)setState(()=>_loading=true);
     try{
-      final v=await Future.wait([_repo.all('telecom_networks', actorId: widget.user.id, actorUsername: widget.user.username),_service.switches(actorId:widget.user.id,username:widget.user.username),_service.assignments(actorId:widget.user.id,username:widget.user.username)]);
-      if(mounted)setState((){_networks=v[0];_switches=v[1];_assignments=v[2];});
-    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر إنشاء خريطة الشبكة: '+e.toString())));}
-    finally{if(mounted)setState(()=>_loading=false);}
+      final v=await Future.wait([
+        _repo.all('telecom_networks', actorId: widget.user.id, actorUsername: widget.user.username),
+        _service.switches(actorId:widget.user.id,username:widget.user.username),
+        _service.assignments(actorId:widget.user.id,username:widget.user.username),
+        _infrastructure.cables(actorId:widget.user.id,username:widget.user.username),
+        _infrastructure.cableRoutes(actorId:widget.user.id,username:widget.user.username),
+      ]);
+      final routes=v[4];
+      final routeSegmentLists=await Future.wait(routes.map((route)=>_infrastructure.cableRouteSegments(
+        routeId:route['id'].toString(),
+        actorId:widget.user.id,
+        username:widget.user.username,
+      )));
+      final segmentsByRoute=<String,List<Map<String,Object?>>>{};
+      for(var i=0;i<routes.length;i++){
+        segmentsByRoute[routes[i]['id'].toString()]=routeSegmentLists[i];
+      }
+      final connections=buildNetworkTopologyConnections(
+        cables:v[3],
+        routes:routes,
+        segmentsByRoute:segmentsByRoute,
+      );
+      if(mounted)setState((){
+        _networks=v[0];
+        _switches=v[1];
+        _assignments=v[2];
+        _connections=connections;
+      });
+    }catch(e){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر إنشاء خريطة الشبكة: '+e.toString())));
+    }finally{
+      if(mounted)setState(()=>_loading=false);
+    }
   }
   Map<String,dynamic> _meta(Map<String,Object?> row){
     try{final x=jsonDecode(row['data_json']?.toString()??'{}');return x is Map<String,dynamic>?x:Map<String,dynamic>.from(x as Map);}
@@ -42,6 +74,115 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
   List<Map<String,Object?>> _forNetwork(String id)=>_switches.where((s)=>_meta(s)['network_id']==id).toList();
   List<Map<String,Object?>> _unlinked()=>_switches.where((s)=>!_networks.any((n)=>n['id']==_meta(s)['network_id'])).toList();
   List<Map<String,Object?>> _assigned(String id)=>_assignments.where((p)=>p['switch_id']==id&&p['device_id']!=null).toList();
+
+  String _connectionStatusLabel(Object? status)=>switch(status?.toString()){
+    'installed'=>'مركّب / نشط',
+    'spare'=>'احتياطي',
+    'faulty'=>'معطّل',
+    'disconnected'=>'مفصول',
+    'removed'=>'مزال من الخدمة',
+    _=>'غير محدد',
+  };
+
+  IconData _endpointIcon(Object? type)=>switch(type?.toString()){
+    'switch_port'=>Icons.settings_ethernet,
+    'outlet_jack'||'outlet_back'=>Icons.meeting_room_outlined,
+    'patch_panel_port'=>Icons.view_module_outlined,
+    _=>Icons.devices_other,
+  };
+
+  Widget _endpointNode(String heading,String label,Object? type){
+    final theme=Theme.of(context);
+    return Container(
+      constraints:const BoxConstraints(minHeight:76),
+      padding:const EdgeInsets.all(12),
+      decoration:BoxDecoration(
+        color:theme.colorScheme.surfaceContainerHighest,
+        borderRadius:BorderRadius.circular(12),
+        border:Border.all(color:theme.colorScheme.outlineVariant),
+      ),
+      child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Icon(_endpointIcon(type),color:theme.colorScheme.primary,size:22),
+        const SizedBox(width:8),
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(heading,style:theme.textTheme.labelSmall?.copyWith(color:theme.colorScheme.onSurfaceVariant)),
+          const SizedBox(height:4),
+          Text(label.isEmpty?'طرف غير محدد':label,style:theme.textTheme.bodyMedium?.copyWith(fontWeight:FontWeight.w600)),
+        ])),
+      ]),
+    );
+  }
+
+  Widget _connectionCard(Map<String,Object?> connection){
+    final routeName=connection['route_name']?.toString();
+    final cableNumber=connection['cable_number']?.toString()??'وصلة بلا رقم';
+    final length=connection['length_m'];
+    final lengthLabel=length is num?'\${length.toStringAsFixed(1)} م':'الطول غير محدد';
+    final usage=connection['usage_type']?.toString().trim()??'';
+    final cableType=connection['cable_type']?.toString().trim()??'';
+    final status=connection['status'];
+    final theme=Theme.of(context);
+    return Card(
+      margin:const EdgeInsets.only(bottom:10),
+      child:Padding(
+        padding:const EdgeInsets.all(14),
+        child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Wrap(spacing:8,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
+            Text(cableNumber,style:theme.textTheme.titleSmall?.copyWith(fontWeight:FontWeight.bold)),
+            Chip(
+              visualDensity:VisualDensity.compact,
+              label:Text(_connectionStatusLabel(status)),
+            ),
+            if(routeName!=null&&routeName.isNotEmpty)
+              Chip(visualDensity:VisualDensity.compact,label:Text('المسار: $routeName')),
+          ]),
+          const SizedBox(height:10),
+          Row(crossAxisAlignment:CrossAxisAlignment.center,children:[
+            Expanded(child:_endpointNode('الطرف الأول',connection['endpoint_a_label']?.toString()??'',connection['endpoint_a_type']??connection['from_type'])),
+            Padding(
+              padding:const EdgeInsets.symmetric(horizontal:8),
+              child:Icon(Icons.cable,color:theme.colorScheme.primary,size:26),
+            ),
+            Expanded(child:_endpointNode('الطرف الثاني',connection['endpoint_b_label']?.toString()??'',connection['endpoint_b_type']??connection['to_type'])),
+          ]),
+          const SizedBox(height:8),
+          Text([
+            if(cableType.isNotEmpty)cableType,
+            lengthLabel,
+            if(usage.isNotEmpty)usage,
+            connection['length_kind']=='actual'?'طول فعلي':if(connection['length_kind']=='estimated')'طول تقديري',
+          ].join(' • '),style:theme.textTheme.bodySmall),
+        ]),
+      ),
+    );
+  }
+
+  Widget _topologySection(){
+    return Card(
+      margin:const EdgeInsets.only(bottom:16),
+      child:Padding(
+        padding:const EdgeInsets.all(16),
+        child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Row(children:[
+            const Icon(Icons.account_tree_outlined,size:26),
+            const SizedBox(width:10),
+            Expanded(child:Text('خريطة التوصيلات الفعلية',style:Theme.of(context).textTheme.titleLarge)),
+            Chip(label:Text('${_connections.length} وصلة')),
+          ]),
+          const SizedBox(height:4),
+          const Text('تُرسم هذه الروابط تلقائياً من الكابلات ومقاطع المسارات المحفوظة. سجّل طرفي الكابل عند الإضافة لتظهر الغرفة والسويتش أو السويتشات المرتبطة هنا.'),
+          const Divider(height:24),
+          if(_connections.isEmpty)
+            const Padding(
+              padding:EdgeInsets.symmetric(vertical:12),
+              child:Text('لا توجد توصيلات موثقة بعد. أضف كابلاً أو مقطع مسار من قسم البنية التحتية للشبكة لتظهر الروابط هنا.'),
+            )
+          else
+            for(final connection in _connections)_connectionCard(connection),
+        ]),
+      ),
+    );
+  }
 
   Future<void> _editMetadata(Map<String,Object?> sw)async{
     if (!_canEdit) { _message('تعديل مواقع السويتشات يتطلب صلاحية مدير أو فني.'); return; }
@@ -220,8 +361,9 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
   @override
   Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Padding(padding:const EdgeInsets.all(20),child:_loading?const Center(child:CircularProgressIndicator()):ListView(children:[
     Row(children:[Expanded(child:Text('خريطة الشبكة المحلية',style:Theme.of(context).textTheme.headlineSmall)),IconButton(onPressed:_load,tooltip:'تحديث',icon:const Icon(Icons.refresh))]),
-    const Text('مخطط محلي مشتق من نوع الاتصال والسويتشات والطوابق وسجل المنافذ. لا يجري اكتشاف الشبكة تلقائياً ولا يرسل بيانات إلى الخارج.'),
+    const Text('خريطة محلية تُبنى تلقائياً من التوصيلات التي تسجلها في البرنامج، دون مسح فعلي للشبكة أو إرسال بيانات إلى الخارج.'),
     const SizedBox(height:16),
+    _topologySection(),
     if(_networks.isEmpty)const Card(child:Padding(padding:EdgeInsets.all(16),child:Text('أضف أنواع الشبكات أولاً من قسم الشبكات.'))),
     for(final n in _networks)_networkGroup(n),
     if(_unlinked().isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
