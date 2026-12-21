@@ -243,7 +243,7 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
             Expanded(child:Container(
               padding:const EdgeInsets.all(10),
               decoration:BoxDecoration(color:Theme.of(context).colorScheme.surfaceContainerHighest,borderRadius:BorderRadius.circular(10),border:Border.all(color:Theme.of(context).dividerColor)),
-              child:Column(children:[const Icon(Icons.device_hub_outlined),const SizedBox(height:4),Text(cable['endpoint_a_label']?.toString()??'طرف غير محدد',textAlign:TextAlign.center,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600))]),
+              child:Column(children:[const Icon(Icons.device_hub),const SizedBox(height:4),Text(cable['endpoint_a_label']?.toString()??'طرف غير محدد',textAlign:TextAlign.center,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600))]),
             )),
             Padding(padding:const EdgeInsets.symmetric(horizontal:8),child:Column(children:[
               Icon(cable['status']=='installed'?Icons.arrow_forward_rounded:Icons.link_off,color:cable['status']=='installed'?Colors.green:Colors.orange),
