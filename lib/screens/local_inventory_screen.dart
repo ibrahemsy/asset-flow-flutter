@@ -248,7 +248,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
               DropdownButtonFormField<String>(
                 value: itemId,
                 isExpanded: true,
-                decoration: InputDecoration(labelText: 'الصنف'), hintText: assetFlowFieldHint('الصنف')),
+                decoration: InputDecoration(labelText: 'الصنف', hintText: assetFlowFieldHint('الصنف')),
                 items: _items.map((e) => DropdownMenuItem(value: e['id'].toString(), child: Text(e['name'].toString(), overflow: TextOverflow.ellipsis))).toList(),
                 onChanged: (v) => refresh(() => itemId = v!),
               ),
@@ -256,7 +256,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
               DropdownButtonFormField<String>(
                 value: warehouseId,
                 isExpanded: true,
-                decoration: InputDecoration(labelText: 'المستودع'), hintText: assetFlowFieldHint('المستودع')),
+                decoration: InputDecoration(labelText: 'المستودع', hintText: assetFlowFieldHint('المستودع')),
                 items: _warehouses.map((e) => DropdownMenuItem(value: e['id'].toString(), child: Text(e['name'].toString(), overflow: TextOverflow.ellipsis))).toList(),
                 onChanged: (v) => refresh(() => warehouseId = v!),
               ),
@@ -265,7 +265,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
                 DropdownButtonFormField<String?>(
                   value: deviceId,
                   isExpanded: true,
-                  decoration: InputDecoration(labelText: 'ربط الصرف بجهاز (اختياري)'), hintText: assetFlowFieldHint('ربط الصرف بجهاز (اختياري)')),
+                  decoration: InputDecoration(labelText: 'ربط الصرف بجهاز (اختياري)', hintText: assetFlowFieldHint('ربط الصرف بجهاز (اختياري)')),
                   items: [
                     const DropdownMenuItem<String?>(value: null, child: Text('صرف عام دون ربط بجهاز')),
                     ..._devices.map((e) => DropdownMenuItem<String?>(
@@ -280,14 +280,14 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
               TextFormField(
                 controller: quantity,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(labelText: 'الكمية'), hintText: assetFlowFieldHint('الكمية')),
+                decoration: InputDecoration(labelText: 'الكمية', hintText: assetFlowFieldHint('الكمية')),
                 validator: (v) {
                   final n = double.tryParse(v ?? '');
                   return n == null || !n.isFinite || n <= 0 ? 'أدخل كمية أكبر من صفر' : null;
                 },
               ),
               const SizedBox(height: 10),
-              TextField(controller: reason, decoration: InputDecoration(labelText: 'السبب')), hintText: assetFlowFieldHint('السبب'))),
+              TextField(controller: reason, decoration: InputDecoration(labelText: 'السبب'), hintText: assetFlowFieldHint('السبب'))),
             ]),
           ),
         ),
@@ -349,16 +349,16 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
               DropdownButtonFormField<String>(
                 value: itemId,
                 isExpanded: true,
-                decoration: InputDecoration(labelText: 'المحبرة أو القطعة'), hintText: assetFlowFieldHint('المحبرة أو القطعة')),
+                decoration: InputDecoration(labelText: 'المحبرة أو القطعة', hintText: assetFlowFieldHint('المحبرة أو القطعة')),
                 items: _items.map((e) => DropdownMenuItem(value: e['id'].toString(), child: Text(e['name'].toString(), overflow: TextOverflow.ellipsis))).toList(),
                 onChanged: (v) => refresh(() => itemId = v!),
               ),
               const SizedBox(height: 10),
-              TextFormField(controller: manufacturer, decoration: InputDecoration(labelText: 'الشركة المصنعة للجهاز'), hintText: assetFlowFieldHint('الشركة المصنعة للجهاز')), validator: (v) => v == null || v.trim().isEmpty ? 'مطلوب' : null),
+              TextFormField(controller: manufacturer, decoration: InputDecoration(labelText: 'الشركة المصنعة للجهاز', hintText: assetFlowFieldHint('الشركة المصنعة للجهاز')), validator: (v) => v == null || v.trim().isEmpty ? 'مطلوب' : null),
               const SizedBox(height: 10),
-              TextFormField(controller: model, decoration: InputDecoration(labelText: 'موديل الجهاز / الطابعة'), hintText: assetFlowFieldHint('موديل الجهاز / الطابعة')), validator: (v) => v == null || v.trim().isEmpty ? 'مطلوب' : null),
+              TextFormField(controller: model, decoration: InputDecoration(labelText: 'موديل الجهاز / الطابعة', hintText: assetFlowFieldHint('موديل الجهاز / الطابعة')), validator: (v) => v == null || v.trim().isEmpty ? 'مطلوب' : null),
               const SizedBox(height: 10),
-              TextField(controller: notes, decoration: InputDecoration(labelText: 'ملاحظات أو مصدر التحقق')), hintText: assetFlowFieldHint('ملاحظات أو مصدر التحقق'))),
+              TextField(controller: notes, decoration: InputDecoration(labelText: 'ملاحظات أو مصدر التحقق'), hintText: assetFlowFieldHint('ملاحظات أو مصدر التحقق'))),
             ]),
           ),
         ),
@@ -418,25 +418,25 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
             key: formKey,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               DropdownButtonFormField<String>(
-                value: itemId, isExpanded: true, decoration: InputDecoration(labelText: 'الصنف'), hintText: assetFlowFieldHint('الصنف')),
+                value: itemId, isExpanded: true, decoration: InputDecoration(labelText: 'الصنف', hintText: assetFlowFieldHint('الصنف')),
                 items: _items.map((e) => DropdownMenuItem(value: e['id'].toString(), child: Text(e['name'].toString(), overflow: TextOverflow.ellipsis))).toList(),
                 onChanged: (v) => refresh(() => itemId = v!),
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
-                value: fromId, isExpanded: true, decoration: InputDecoration(labelText: 'من مستودع'), hintText: assetFlowFieldHint('من مستودع')),
+                value: fromId, isExpanded: true, decoration: InputDecoration(labelText: 'من مستودع', hintText: assetFlowFieldHint('من مستودع')),
                 items: _warehouses.map((e) => DropdownMenuItem(value: e['id'].toString(), child: Text(e['name'].toString(), overflow: TextOverflow.ellipsis))).toList(),
                 onChanged: (v) => refresh(() => fromId = v!),
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
-                value: toId, isExpanded: true, decoration: InputDecoration(labelText: 'إلى مستودع'), hintText: assetFlowFieldHint('إلى مستودع')),
+                value: toId, isExpanded: true, decoration: InputDecoration(labelText: 'إلى مستودع', hintText: assetFlowFieldHint('إلى مستودع')),
                 items: _warehouses.map((e) => DropdownMenuItem(value: e['id'].toString(), child: Text(e['name'].toString(), overflow: TextOverflow.ellipsis))).toList(),
                 onChanged: (v) => refresh(() => toId = v!),
               ),
               const SizedBox(height: 10),
               TextFormField(controller: quantity, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(labelText: 'الكمية'), hintText: assetFlowFieldHint('الكمية')),
+                decoration: InputDecoration(labelText: 'الكمية', hintText: assetFlowFieldHint('الكمية')),
                 validator: (v) { final n = double.tryParse(v ?? ''); return n == null || !n.isFinite || n <= 0 ? 'أدخل كمية أكبر من صفر' : null; }),
             ]),
           ),
@@ -516,7 +516,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
                 DropdownButtonFormField<String>(
                   value: itemId,
                   isExpanded: true,
-                  decoration: InputDecoration(labelText: 'الصنف المتتبع تسلسلياً'), hintText: assetFlowFieldHint('الصنف المتتبع تسلسلياً')),
+                  decoration: InputDecoration(labelText: 'الصنف المتتبع تسلسلياً', hintText: assetFlowFieldHint('الصنف المتتبع تسلسلياً')),
                   items: trackedItems.map((row) => DropdownMenuItem(
                     value: row['id'].toString(),
                     child: Text(row['name'].toString(), overflow: TextOverflow.ellipsis),
@@ -527,7 +527,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
                 DropdownButtonFormField<String>(
                   value: warehouseId,
                   isExpanded: true,
-                  decoration: InputDecoration(labelText: operation == 'issue' ? 'المستودع المصدر' : 'المستودع المستلم'), hintText: assetFlowFieldHint(operation == 'issue' ? 'المستودع المصدر' : 'المستودع المستلم')),
+                  decoration: InputDecoration(labelText: operation == 'issue' ? 'المستودع المصدر' : 'المستودع المستلم', hintText: assetFlowFieldHint(operation == 'issue' ? 'المستودع المصدر' : 'المستودع المستلم')),
                   items: _warehouses.map((row) => DropdownMenuItem(
                     value: row['id'].toString(),
                     child: Text(row['name'].toString(), overflow: TextOverflow.ellipsis),
@@ -539,7 +539,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
                   DropdownButtonFormField<String>(
                     value: toWarehouseId,
                     isExpanded: true,
-                    decoration: InputDecoration(labelText: 'المستودع الوجهة'), hintText: assetFlowFieldHint('المستودع الوجهة')),
+                    decoration: InputDecoration(labelText: 'المستودع الوجهة', hintText: assetFlowFieldHint('المستودع الوجهة')),
                     items: _warehouses.map((row) => DropdownMenuItem(
                       value: row['id'].toString(),
                       child: Text(row['name'].toString(), overflow: TextOverflow.ellipsis),
@@ -566,7 +566,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
                   DropdownButtonFormField<String?>(
                     value: deviceId,
                     isExpanded: true,
-                    decoration: InputDecoration(labelText: 'ربط القطعة بجهاز (اختياري)'), hintText: assetFlowFieldHint('ربط القطعة بجهاز (اختياري)')),
+                    decoration: InputDecoration(labelText: 'ربط القطعة بجهاز (اختياري)', hintText: assetFlowFieldHint('ربط القطعة بجهاز (اختياري)')),
                     items: [
                       const DropdownMenuItem<String?>(value: null, child: Text('صرف دون ربط بجهاز')),
                       ..._devices.map((row) => DropdownMenuItem<String?>(
@@ -580,7 +580,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
                   DropdownButtonFormField<String?>(
                     value: employeeId,
                     isExpanded: true,
-                    decoration: InputDecoration(labelText: 'الموظف المستلم (اختياري)'), hintText: assetFlowFieldHint('الموظف المستلم (اختياري)')),
+                    decoration: InputDecoration(labelText: 'الموظف المستلم (اختياري)', hintText: assetFlowFieldHint('الموظف المستلم (اختياري)')),
                     items: [
                       const DropdownMenuItem<String?>(
                         value: null,
@@ -598,7 +598,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
                   ),
                 ],
                 const SizedBox(height: 10),
-                TextFormField(controller: reason, decoration: InputDecoration(labelText: 'سبب الحركة'), hintText: assetFlowFieldHint('سبب الحركة')), validator: (v) => v == null || v.trim().isEmpty ? 'سبب الحركة مطلوب' : null),
+                TextFormField(controller: reason, decoration: InputDecoration(labelText: 'سبب الحركة', hintText: assetFlowFieldHint('سبب الحركة')), validator: (v) => v == null || v.trim().isEmpty ? 'سبب الحركة مطلوب' : null),
               ]),
             ),
           ),
