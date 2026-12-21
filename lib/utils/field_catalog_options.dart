@@ -84,6 +84,56 @@ class AssetFlowFieldOptions {
     'MikroTik RB4011', 'MikroTik CCR2004', 'Fortinet FortiGate',
     'Fortinet FortiSwitch', 'Netgear ProSAFE',
   ];
+  static const routerModels = <String>[
+    'Cisco ISR 1100 Series', 'Cisco ISR 4331', 'Cisco ISR 4351',
+    'Cisco ASR 1001-X', 'MikroTik RB5009UG+S+IN', 'MikroTik RB4011',
+    'MikroTik CCR2004', 'MikroTik CCR2116', 'TP-Link ER605',
+    'TP-Link ER7206', 'Ubiquiti EdgeRouter 4', 'Ubiquiti UniFi Dream Machine',
+    'Huawei AR6121', 'Fortinet FortiGate 40F',
+  ];
+  static const accessPointModels = <String>[
+    'Ubiquiti UniFi U6-Lite', 'Ubiquiti UniFi U6-Pro', 'Ubiquiti UniFi U7-Pro',
+    'Aruba AP-505', 'Aruba AP-515', 'Aruba AP-635',
+    'Cisco Catalyst 9105AXI', 'Cisco Catalyst 9115AXI',
+    'TP-Link Omada EAP610', 'TP-Link Omada EAP650', 'TP-Link Omada EAP670',
+    'MikroTik cAP ax', 'MikroTik wAP ac',
+  ];
+  static const modemModels = <String>[
+    'Huawei EchoLife HG8245', 'Huawei OptiXstar EG8145',
+    'TP-Link Archer VR400', 'TP-Link Archer VR600',
+    'ZTE ZXHN F680', 'Nokia G-2425G-A', 'D-Link DSL-2888A',
+  ];
+  static const phoneModels = <String>[
+    'Cisco IP Phone 7800 Series', 'Cisco IP Phone 8841', 'Cisco IP Phone 8851',
+    'Yealink T31P', 'Yealink T46U', 'Yealink T54W',
+    'Grandstream GRP2602', 'Grandstream GRP2614',
+    'Poly VVX 350', 'Poly VVX 450',
+  ];
+  static const cameraModels = <String>[
+    'Hikvision DS-2CD', 'Hikvision DS-2DE PTZ',
+    'Dahua IPC-HDW', 'Dahua IPC-HFW',
+    'Axis P Series', 'Ubiquiti UniFi Protect G5',
+    'Vivotek IB Series', 'Bosch FLEXIDOME',
+  ];
+  static const recorderModels = <String>[
+    'Hikvision DS-7600 Series', 'Hikvision DS-7700 Series',
+    'Hikvision DS-9600 Series', 'Dahua XVR Series', 'Dahua NVR 5xxx Series',
+  ];
+  static const nasModels = <String>[
+    'Synology DiskStation DS223', 'Synology DiskStation DS923+',
+    'Synology DiskStation DS1522+', 'QNAP TS-464', 'QNAP TS-673A',
+    'QNAP TVS-h674', 'Western Digital My Cloud EX2 Ultra',
+  ];
+  static const projectorModels = <String>[
+    'Epson EB-2250U', 'Epson EB-L630U', 'BenQ MH733',
+    'BenQ LU930', 'Sony VPL-PHZ', 'NEC P Series',
+  ];
+  static const upsModels = <String>[
+    'APC Smart-UPS SMT1500', 'APC Smart-UPS SRT3000',
+    'APC Back-UPS Pro', 'Eaton 5PX', 'Eaton 9PX',
+    'CyberPower PR1500', 'Vertiv Liebert GXT5',
+  ];
+
   static const monitorModels = <String>[
     'Dell UltraSharp', 'Dell U2723QE', 'Dell P2422H', 'Dell P Series',
     'HP E Series', 'HP E24 G5', 'HP Z Display', 'Lenovo ThinkVision',
@@ -150,21 +200,25 @@ class AssetFlowFieldOptions {
     if (value.contains('workstation')) return workstationModels;
     if (value.contains('مكتبي') || value.contains('mini pc') || value.contains('desktop')) return desktopModels;
     if (value.contains('طابعة') || value.contains('فاكس') || value.contains('بلوتر') || value.contains('ماسح')) return printerModels;
-    if (value.contains('سويتش') || value.contains('راوتر') || value.contains('مودم') ||
-        value.contains('شبكة')) return networkModels;
-    if (value.contains('شاشة')) return monitorModels;
-    if (value.contains('تخزين') || value.contains('ssd') || value.contains('hdd') || value.contains('nas')) return storageModels;
+    if (value.contains('جدار ناري') || value.contains('firewall')) return <String>['Fortinet FortiGate 40F', 'Fortinet FortiGate 60F', 'Fortinet FortiGate 100F', 'Cisco Firepower 1000', 'Sophos XGS Series'];
+    if (value.contains('dvr') || value.contains('nvr')) return recorderModels;
+    if (value.contains('نقطة وصول') || value.contains('access point') || value == 'ap') return accessPointModels;
+    if (value.contains('راوتر') || value.contains('router')) return routerModels;
+    if (value.contains('مودم') || value.contains('modem')) return modemModels;
+    if (value.contains('سويتش') || value == 'hub' || value.contains('switch')) return networkModels;
+    if (value.contains('nas')) return nasModels;
+    if (value.contains('تخزين') || value.contains('ssd') || value.contains('hdd')) return storageModels;
     if (value.contains('كاميرا ويب')) return <String>['Logitech C920', 'Logitech C922', 'Logitech Brio 4K', 'Poly Studio P5'];
-    if (value.contains('dvr') || value.contains('nvr')) return <String>['Hikvision DS-7600 Series', 'Hikvision DS-7700 Series', 'Dahua XVR Series', 'Dahua NVR 5xxx Series'];
+    if (value.contains('كاميرا')) return cameraModels;
     if (value.contains('firewall') || value.contains('جدار ناري')) return <String>['Fortinet FortiGate 40F', 'Fortinet FortiGate 60F', 'Fortinet FortiGate 100F', 'Cisco Firepower 1000', 'Sophos XGS Series'];
     if (value == 'hub' || value.contains('سويتش') || value.contains('راوتر') || value.contains('مودم') || value.contains('نقطة وصول') || value.contains('شبكة')) return networkModels;
     if (value.contains('rack') || value.contains('راك')) return <String>['APC NetShelter SX 42U', 'APC NetShelter WX 12U', 'Rittal TS IT 42U', 'Schneider Easy Rack 42U'];
     if (value.contains('patch panel') || value.contains('لوحة توزيع')) return <String>['Legrand 24-Port Cat6', 'Panduit 48-Port Cat6A', 'Nexans 24-Port Fiber', 'StarTech 24-Port Cat6'];
     if (value.contains('pdu') || value.contains('توزيع كهرباء')) return <String>['APC Metered Rack PDU', 'Eaton ePDU', 'Vertiv Geist PDU', 'Raritan PX'];
-    if (value.contains('ups')) return <String>['APC Smart-UPS', 'APC Back-UPS', 'Eaton 5PX', 'Eaton 9PX'];
+    if (value.contains('ups')) return upsModels;
     if (value.contains('كاميرا')) return <String>['Hikvision DS-2CD', 'Dahua IPC', 'Axis P Series', 'Ubiquiti UniFi Protect'];
-    if (value.contains('هاتف')) return <String>['Cisco IP Phone 7800', 'Cisco IP Phone 8800', 'Yealink T Series', 'Poly VVX'];
-    if (value.contains('جهاز عرض')) return <String>['Epson EB Series', 'Epson EB-2250U', 'BenQ Business Projector', 'BenQ MH733', 'Sony VPL Series'];
+    if (value.contains('هاتف')) return phoneModels;
+    if (value.contains('جهاز عرض') || value.contains('projector')) return projectorModels;
     if (value.contains('بطارية')) return <String>['Dell 3-Cell Battery', 'Dell 4-Cell Battery', 'HP Long Life Battery', 'Lenovo ThinkPad Battery', 'CR2032 CMOS'];
     if (value.contains('شاحن') || value.contains('محول طاقة')) return <String>['Dell 65W USB-C', 'Dell 90W AC Adapter', 'HP 65W USB-C', 'Lenovo 65W USB-C', 'Apple 67W USB-C'];
     if (value.contains('سماعات') || value.contains('ميكروفون')) return <String>['Logitech H390', 'Logitech Zone Wired', 'Poly Blackwire 3325', 'Jabra Evolve2'];
