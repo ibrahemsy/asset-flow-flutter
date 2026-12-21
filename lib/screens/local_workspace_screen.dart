@@ -127,7 +127,7 @@ Set<String> visibleAssetMetadataKeysForType(String type) => {
   if (type == 'جهاز آخر') 'asset_type_other',
 };
 const Set<String> _assetNumericMetadataKeys = {
-  'cpu_cores','ram_modules','switch_ports','router_lan_ports','rack_units','rack_width','rack_depth','patch_panel_ports',
+  'cpu_cores','ram_modules','switch_ports','router_lan_ports','rack_units','rack_width','rack_depth','patch_panel_ports','firewall_vpn_users','firewall_interfaces',
   'printer_page_counter','projector_lamp_hours','ups_battery_count',
 };
 bool isNumericAssetMetadataField(String key) => _assetNumericMetadataKeys.contains(key);
