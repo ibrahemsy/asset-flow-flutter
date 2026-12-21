@@ -9,6 +9,7 @@ import '../widgets/catalog_autocomplete_field.dart';
 
 import '../services/local_auth_service.dart';
 import '../services/local_network_infrastructure_service.dart';
+import '../utils/network_connection_defaults.dart';
 
 class LocalNetworkInfrastructureScreen extends StatefulWidget {
   const LocalNetworkInfrastructureScreen({super.key, required this.user, this.centralApi});
@@ -378,9 +379,19 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     number.dispose(); network.dispose(); usageInput.dispose();
   }
 
-  List<Map<String, Object?>> _endpointRows(String type) {
+  List<Map<String, Object?>> _endpointRows(
+    String type, {
+    String? connectionType,
+  }) {
     switch (type) {
-      case 'device': return _devices;
+      case 'device':
+        if (connectionType != null &&
+            networkConnectionRequiresHubDevice(connectionType, type)) {
+          return _devices
+              .where((row) => isNetworkHubDeviceCategory(row['category']))
+              .toList();
+        }
+        return _devices;
       case 'outlet_jack':
       case 'outlet_back':
         final unique = <String, Map<String, Object?>>{};
@@ -399,6 +410,10 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
       case 'device': return '${row['name']} — ${row['asset_number'] ?? ''}';
       case 'switch_port': return '${row['switch_number']} / منفذ ${row['port_number']}';
       case 'patch_panel_port': return '${row['panel_code']} / منفذ ${row['port_number']}';
+      case 'outlet_jack':
+        return 'واجهة المقبس — ${row['building_code']} / غرفة ${row['room_number']} / ${row['outlet_number']} / RJ45 ${row['jack_number']}';
+      case 'outlet_back':
+        return 'الجهة الخلفية — ${row['building_code']} / غرفة ${row['room_number']} / ${row['outlet_number']} / RJ45 ${row['jack_number']}';
       default: return '${row['building_code']} / غرفة ${row['room_number']} / ${row['outlet_number']} / RJ45 ${row['jack_number']}';
     }
   }
@@ -420,9 +435,15 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     String? selectedWarehouseId = _warehouses.isEmpty ? null : _warehouses.first['id']?.toString();
     final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialog) {
-        final aRows = _endpointRows(aType), bRows = _endpointRows(bType);
-        if (!aRows.any((x) => x['id'] == aId)) aId = aRows.isEmpty ? null : aRows.first['id'].toString();
-        if (!bRows.any((x) => x['id'] == bId)) bId = bRows.isEmpty ? null : bRows.first['id'].toString();
+        final endpointDefaults = endpointTypesForNetworkConnection(connection);
+        final aRows = _endpointRows(aType, connectionType: connection);
+        final bRows = _endpointRows(bType, connectionType: connection);
+        if (aId != null && !aRows.any((x) => x['id'] == aId)) aId = null;
+        if (bId != null && !bRows.any((x) => x['id'] == bId)) bId = null;
+        final endpointsReady = aId != null &&
+            bId != null &&
+            (aType != 'device' || _endpointAPort.text.trim().isNotEmpty) &&
+            (bType != 'device' || _endpointBPort.text.trim().isNotEmpty);
         Widget endpointSelector(String type, List<Map<String, Object?>> rows, String? value, ValueChanged<String?> changed) =>
           DropdownButtonFormField<String>(
             isExpanded: true, initialValue: value,
@@ -439,28 +460,89 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
               initialValue: connection,
               decoration: InputDecoration(labelText: 'نوع التوصيل', hintText: assetFlowFieldHint('نوع التوصيل'), border: OutlineInputBorder()),
               items: _connectionLabels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
-              onChanged: (v) => setDialog(() => connection = v!),
+              onChanged: (v) => setDialog(() {
+                connection = v!;
+                final defaults = endpointTypesForNetworkConnection(connection);
+                if (defaults != null) {
+                  aType = defaults[0];
+                  bType = defaults[1];
+                }
+                aId = null;
+                bId = null;
+                _endpointAPort.clear();
+                _endpointBPort.clear();
+              }),
             ),
             const SizedBox(height: 10),
             Row(children: [
               Expanded(child: DropdownButtonFormField<String>(
-                initialValue: aType, decoration: InputDecoration(labelText: 'نوع الطرف الأول', hintText: assetFlowFieldHint('نوع الطرف الأول')),
+                initialValue: aType,
+                decoration: InputDecoration(
+                  labelText: 'نوع الطرف الأول',
+                  hintText: assetFlowFieldHint('نوع الطرف الأول'),
+                  helperText: endpointDefaults == null ? 'تحديد يدوي' : 'يُحدد تلقائياً حسب نوع التوصيل',
+                ),
                 items: _endpointLabels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))).toList(),
-                onChanged: (v) => setDialog(() { aType = v!; aId = null; }),
+                onChanged: endpointDefaults == null ? (v) => setDialog(() {
+                  aType = v!;
+                  aId = null;
+                  _endpointAPort.clear();
+                }) : null,
               )),
               const SizedBox(width: 8),
               Expanded(child: DropdownButtonFormField<String>(
-                initialValue: bType, decoration: InputDecoration(labelText: 'نوع الطرف الثاني', hintText: assetFlowFieldHint('نوع الطرف الثاني')),
+                initialValue: bType,
+                decoration: InputDecoration(
+                  labelText: 'نوع الطرف الثاني',
+                  hintText: assetFlowFieldHint('نوع الطرف الثاني'),
+                  helperText: endpointDefaults == null ? 'تحديد يدوي' : 'يُحدد تلقائياً حسب نوع التوصيل',
+                ),
                 items: _endpointLabels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))).toList(),
-                onChanged: (v) => setDialog(() { bType = v!; bId = null; }),
+                onChanged: endpointDefaults == null ? (v) => setDialog(() {
+                  bType = v!;
+                  bId = null;
+                  _endpointBPort.clear();
+                }) : null,
               )),
             ]),
             const SizedBox(height: 10),
             endpointSelector(aType, aRows, aId, (v) => setDialog(() => aId = v)),
             const SizedBox(height: 10),
             endpointSelector(bType, bRows, bId, (v) => setDialog(() => bId = v)),
-            if (aType == 'device') Padding(padding: const EdgeInsets.only(top: 8), child: TextField(controller: _endpointAPort, decoration: InputDecoration(labelText: 'منفذ الطرف الأول (مثل NIC1 أو LAN1)', hintText: assetFlowFieldHint('منفذ الطرف الأول (مثل NIC1 أو LAN1)')))),
-            if (bType == 'device') Padding(padding: const EdgeInsets.only(top: 8), child: TextField(controller: _endpointBPort, decoration: InputDecoration(labelText: 'منفذ الطرف الثاني (مثل NIC1 أو LAN1)', hintText: assetFlowFieldHint('منفذ الطرف الثاني (مثل NIC1 أو LAN1)')))),
+            if (aType == 'device') Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: TextField(
+                controller: _endpointAPort,
+                onChanged: (_) => setDialog(() {}),
+                decoration: InputDecoration(
+                  labelText: 'منفذ الطرف الأول (مثل NIC1 أو LAN1)',
+                  hintText: assetFlowFieldHint('منفذ الطرف الأول (مثل NIC1 أو LAN1)'),
+                ),
+              ),
+            ),
+            if (bType == 'device') Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: TextField(
+                controller: _endpointBPort,
+                onChanged: (_) => setDialog(() {}),
+                decoration: InputDecoration(
+                  labelText: 'منفذ الطرف الثاني (مثل NIC1 أو LAN1)',
+                  hintText: assetFlowFieldHint('منفذ الطرف الثاني (مثل NIC1 أو LAN1)'),
+                ),
+              ),
+            ),
+            if ((networkConnectionRequiresHubDevice(connection, aType) && aRows.isEmpty) ||
+                (networkConnectionRequiresHubDevice(connection, bType) && bRows.isEmpty))
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    'لا يوجد جهاز مصنف Hub. أضف جهازاً من نوع Hub في سجل الأصول أولاً.',
+                    style: TextStyle(color: Colors.deepOrange),
+                  ),
+                ),
+              ),
             const SizedBox(height: 10),
             CatalogAutocompleteField(controller:_cableType,catalogKey:'cable_types',suggestions:AssetFlowFieldOptions.cableTypes,decoration:InputDecoration(labelText:'نوع الكابل (Cat5e / Cat6 / Fiber...)',hintText:assetFlowFieldHint('نوع الكابل (Cat5e / Cat6 / Fiber...)'),border:const OutlineInputBorder())),
             const SizedBox(height: 10),
@@ -504,7 +586,10 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
           ]))),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ الكابل')),
+            FilledButton(
+              onPressed: endpointsReady ? () => Navigator.pop(ctx, true) : null,
+              child: const Text('حفظ الكابل'),
+            ),
           ],
         );
       },
