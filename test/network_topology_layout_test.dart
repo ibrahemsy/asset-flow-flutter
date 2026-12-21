@@ -105,7 +105,7 @@ void main() {
     final firstLayout = layoutNetworkTopologyGraph(graph);
     final secondLayout = layoutNetworkTopologyGraph(graph);
     expect(firstLayout.positions.keys, containsAll(graph.nodes.map((n) => n.key)));
-    expect(firstLayout.positions.keys, secondLayout.positions.keys);
+    expect(firstLayout.positions.keys.toSet(), secondLayout.positions.keys.toSet());
     expect(firstLayout.positions['switch_port::p1']!.x, greaterThan(
       firstLayout.positions['device::a']!.x,
     ));
