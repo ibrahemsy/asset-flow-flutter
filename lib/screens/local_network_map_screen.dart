@@ -231,7 +231,7 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
     if(_networks.isEmpty)const Card(child:Padding(padding:EdgeInsets.all(16),child:Text('أضف أنواع الشبكات أولاً من قسم الشبكات.'))),
     for(final n in _networks)_networkGroup(n),
     Card(margin:const EdgeInsets.only(bottom:16),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Row(children:[const Icon(Icons.cable_outlined),const SizedBox(width:8),Expanded(child:Text('وصلات الشبكة الفعلية (${_cables.length})',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))),]),
+      Row(children:[const Icon(Icons.cable),const SizedBox(width:8),Expanded(child:Text('وصلات الشبكة الفعلية (${_cables.length})',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))),]),
       const SizedBox(height:8),
       const Text('تُعرض الوصلات المسجلة بين الغرف ومخارج الشبكة ومنافذ السويتشات والأجهزة. تتحدث هذه القائمة من سجلات الكابلات المحلية عند فتح الخريطة أو تحديثها.'),
       const Divider(),
