@@ -158,7 +158,60 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
     );
   }
 
+  Widget _topologyDiagram(NetworkTopologyGraph graph) {
+    final layout = layoutNetworkTopologyGraph(graph);
+    final theme = Theme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: CustomPaint(
+          size: Size(layout.width, layout.height),
+          painter: _NetworkTopologyPainter(
+            graph: graph,
+            layout: layout,
+            colors: theme.colorScheme,
+            textTheme: theme.textTheme,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _topologyLegend() {
+    final colors = Theme.of(context).colorScheme;
+    return Wrap(
+      spacing: 14,
+      runSpacing: 8,
+      children: [
+        _legendItem('نشط / مركب', colors.primary),
+        _legendItem('احتياطي', colors.tertiary),
+        _legendItem('معطل', colors.error),
+        _legendItem('مفصول / غير محدد', colors.outline),
+      ],
+    );
+  }
+
+  Widget _legendItem(String label, Color color) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 10,
+        height: 10,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+      const SizedBox(width: 6),
+      Text(label, style: Theme.of(context).textTheme.bodySmall),
+    ],
+  );
+
   Widget _topologySection(){
+    final graph = buildNetworkTopologyGraph(_connections);
     return Card(
       margin:const EdgeInsets.only(bottom:16),
       child:Padding(
@@ -168,18 +221,27 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
             const Icon(Icons.account_tree_outlined,size:26),
             const SizedBox(width:10),
             Expanded(child:Text('خريطة التوصيلات الفعلية',style:Theme.of(context).textTheme.titleLarge)),
-            Chip(label:Text('${_connections.length} وصلة')),
+            Chip(label:Text('${graph.nodes.length} نقطة')),
+            const SizedBox(width:6),
+            Chip(label:Text('${graph.edges.length} وصلة')),
           ]),
           const SizedBox(height:4),
-          const Text('تُرسم هذه الروابط تلقائياً من الكابلات ومقاطع المسارات المحفوظة. سجّل طرفي الكابل عند الإضافة لتظهر الغرفة والسويتش أو السويتشات المرتبطة هنا.'),
-          const Divider(height:24),
-          if(_connections.isEmpty)
+          const Text('يتم دمج كل نقطة فعلية مرة واحدة؛ لذلك تظهر منافذ السويتشات والمقابس المشتركة كعقد مترابطة، وتوضح الخطوط الكابلات ومقاطع المسارات المسجلة.'),
+          const SizedBox(height:12),
+          if(graph.nodes.isEmpty)
             const Padding(
               padding:EdgeInsets.symmetric(vertical:12),
-              child:Text('لا توجد توصيلات موثقة بعد. أضف كابلاً أو مقطع مسار من قسم البنية التحتية للشبكة لتظهر الروابط هنا.'),
+              child:Text('لا توجد توصيلات موثقة بعد. أضف كابلاً أو مقطع مسار من قسم البنية التحتية للشبكة لتظهر العقد والروابط هنا.'),
             )
-          else
+          else ...[
+            _topologyDiagram(graph),
+            const SizedBox(height:10),
+            _topologyLegend(),
+            const Divider(height:24),
+            Text('تفاصيل الكابلات والمسارات',style:Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height:8),
             for(final connection in _connections)_connectionCard(connection),
+          ],
         ]),
       ),
     );
@@ -373,4 +435,183 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
       for(final sw in _unlinked())_switchCard(sw),
     ]))),
   ])));
+}
+
+
+class _NetworkTopologyPainter extends CustomPainter {
+  const _NetworkTopologyPainter({
+    required this.graph,
+    required this.layout,
+    required this.colors,
+    required this.textTheme,
+  });
+
+  final NetworkTopologyGraph graph;
+  final NetworkTopologyLayout layout;
+  final ColorScheme colors;
+  final TextTheme textTheme;
+
+  static const double _nodeWidth = 176;
+  static const double _nodeHeight = 88;
+
+  Color _edgeColor(String status) => switch (status) {
+    'installed' => colors.primary,
+    'spare' => colors.tertiary,
+    'faulty' || 'removed' => colors.error,
+    'disconnected' => colors.outline,
+    _ => colors.outlineVariant,
+  };
+
+  String _typeLabel(String type) => switch (type) {
+    'switch_port' => 'منفذ سويتش',
+    'outlet_jack' => 'واجهة مقبس الشبكة',
+    'outlet_back' => 'الجهة الخلفية للمقبس',
+    'patch_panel_port' => 'منفذ Patch Panel',
+    'device' => 'جهاز',
+    _ => 'نقطة اتصال',
+  };
+
+  TextPainter _textPainter(
+    String value,
+    TextStyle style, {
+    int maxLines = 1,
+    TextAlign textAlign = TextAlign.center,
+  }) {
+    final painter = TextPainter(
+      text: TextSpan(text: value, style: style),
+      textDirection: TextDirection.rtl,
+      textAlign: textAlign,
+      maxLines: maxLines,
+      ellipsis: '…',
+    );
+    return painter;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final nodeByKey = {for (final node in graph.nodes) node.key: node};
+    final linePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round;
+
+    for (var index = 0; index < graph.edges.length; index++) {
+      final edge = graph.edges[index];
+      final from = layout.positions[edge.fromKey];
+      final to = layout.positions[edge.toKey];
+      if (from == null || to == null) continue;
+
+      final start = Offset(from.x + _nodeWidth / 2, from.y + _nodeHeight / 2);
+      final end = Offset(to.x + _nodeWidth / 2, to.y + _nodeHeight / 2);
+      final middleX = (start.dx + end.dx) / 2;
+      final curveOffset = ((index % 3) - 1) * 12.0;
+      final path = Path()
+        ..moveTo(start.dx, start.dy)
+        ..cubicTo(
+          middleX, start.dy + curveOffset,
+          middleX, end.dy + curveOffset,
+          end.dx, end.dy,
+        );
+      linePaint.color = _edgeColor(edge.status);
+      canvas.drawPath(path, linePaint);
+
+      final labelText = edge.cableNumber;
+      final labelPainter = _textPainter(
+        labelText,
+        (textTheme.labelSmall ?? const TextStyle()).copyWith(
+          color: colors.onSurface,
+          fontWeight: FontWeight.w700,
+          fontSize: 10,
+        ),
+      );
+      labelPainter.layout(maxWidth: 118);
+      final labelCenter = Offset(
+        (start.dx + 3 * middleX + end.dx) / 5,
+        (start.dy + end.dy) / 2 + curveOffset,
+      );
+      final labelRect = Rect.fromCenter(
+        center: labelCenter,
+        width: labelPainter.width + 14,
+        height: labelPainter.height + 8,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(labelRect, const Radius.circular(8)),
+        Paint()..color = colors.surface,
+      );
+      labelPainter.paint(
+        canvas,
+        Offset(labelRect.left + 7, labelRect.top + 4),
+      );
+    }
+
+    final nodeFill = Paint()..color = colors.surfaceContainerHighest;
+    final nodeBorder = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..color = colors.outlineVariant;
+
+    for (final node in graph.nodes) {
+      final point = layout.positions[node.key];
+      if (point == null) continue;
+      final rect = Rect.fromLTWH(
+        point.x, point.y, _nodeWidth, _nodeHeight,
+      );
+      final rounded = RRect.fromRectAndRadius(
+        rect,
+        const Radius.circular(13),
+      );
+      canvas.drawRRect(rounded, nodeFill);
+      canvas.drawRRect(rounded, nodeBorder);
+
+      final typePainter = _textPainter(
+        _typeLabel(node.type),
+        (textTheme.labelSmall ?? const TextStyle()).copyWith(
+          color: colors.primary,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+        ),
+      );
+      typePainter.layout(maxWidth: _nodeWidth - 16);
+      typePainter.paint(
+        canvas,
+        Offset(rect.left + (rect.width - typePainter.width) / 2,
+            rect.top + 9),
+      );
+
+      final labelPainter = _textPainter(
+        node.label,
+        (textTheme.bodySmall ?? const TextStyle()).copyWith(
+          color: colors.onSurface,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+        maxLines: 2,
+      );
+      labelPainter.layout(maxWidth: _nodeWidth - 18);
+      labelPainter.paint(
+        canvas,
+        Offset(rect.left + (rect.width - labelPainter.width) / 2,
+            rect.top + 30),
+      );
+
+      if (node.connectionCount > 1) {
+        final countPainter = _textPainter(
+          '${node.connectionCount} وصلات',
+          (textTheme.labelSmall ?? const TextStyle()).copyWith(
+            color: colors.onSurfaceVariant,
+            fontSize: 9,
+          ),
+        );
+        countPainter.layout(maxWidth: _nodeWidth - 12);
+        countPainter.paint(
+          canvas,
+          Offset(rect.left + (rect.width - countPainter.width) / 2,
+              rect.bottom - 15),
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _NetworkTopologyPainter oldDelegate) => true;
 }
