@@ -119,11 +119,52 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
   }
   Future<void> act(Map<String,Object?> p,String action) async {
     if(action=='replace') { await replacePart(p); return; }
-    final reason=TextEditingController(); String condition='سليم';
-    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
-      title:Text(action=='install'?'تركيب القطعة':action=='remove'?'فك القطعة':'استبدال القطعة'),
-      content:Column(mainAxisSize:MainAxisSize.min,children:[Text(p['name'].toString()),if(action!='install')DropdownButtonFormField<String>(value:condition,items:const ['سليم','يحتاج فحص','متضرر','تالف'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setLocal(()=>condition=v??condition)),TextField(controller:reason,decoration:InputDecoration(labelText: 'سبب العملية',hintText:assetFlowFieldHint('سبب العملية')))]))),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>reason.text.trim().isEmpty?null:Navigator.pop(ctx,true),child:const Text('تنفيذ'))])));
+    final reason=TextEditingController();
+    String condition='سليم';
+    final ok=await showDialog<bool>(
+      context:context,
+      builder:(ctx)=>StatefulBuilder(
+        builder:(ctx,setLocal)=>AlertDialog(
+          title:Text(action=='install'?'تركيب القطعة':action=='remove'?'فك القطعة':'استبدال القطعة'),
+          content:Column(
+            mainAxisSize:MainAxisSize.min,
+            children:[
+              Text(p['name'].toString()),
+              if(action!='install')
+                DropdownButtonFormField<String>(
+                  value:condition,
+                  decoration:const InputDecoration(
+                    labelText:'حالة القطعة',
+                    border:OutlineInputBorder(),
+                  ),
+                  items:const ['سليم','يحتاج فحص','متضرر','تالف']
+                      .map((v)=>DropdownMenuItem(value:v,child:Text(v)))
+                      .toList(),
+                  onChanged:(v)=>setLocal(()=>condition=v??condition),
+                ),
+              TextField(
+                controller:reason,
+                decoration:InputDecoration(
+                  labelText:'سبب العملية',
+                  hintText:assetFlowFieldHint('سبب العملية'),
+                  border:const OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions:[
+            TextButton(
+              onPressed:()=>Navigator.pop(ctx,false),
+              child:const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed:()=>reason.text.trim().isEmpty?null:Navigator.pop(ctx,true),
+              child:const Text('تنفيذ'),
+            ),
+          ],
+        ),
+      ),
+    );
     if(ok==true) {
       try {
         final api = widget.centralApi;
@@ -137,12 +178,25 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
           );
           await AssetFlowSyncService().synchronize(api);
         } else if(action=='install') {
-          await service.install(componentId:p['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text);
+          await service.install(
+            componentId:p['id'].toString(),
+            actorId:widget.user.id,
+            actorUsername:widget.user.username,
+            reason:reason.text,
+          );
         } else {
-          await service.remove(componentId:p['id'].toString(),actorId:widget.user.id,actorUsername:widget.user.username,reason:reason.text,condition:condition);
+          await service.remove(
+            componentId:p['id'].toString(),
+            actorId:widget.user.id,
+            actorUsername:widget.user.username,
+            reason:reason.text,
+            condition:condition,
+          );
         }
         await load();
-      } catch(e) { message('فشلت العملية: $e'); }
+      } catch(e) {
+        message('فشلت العملية: $e');
+      }
     }
     reason.dispose();
   }
