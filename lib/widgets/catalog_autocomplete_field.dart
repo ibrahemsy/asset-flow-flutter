@@ -18,7 +18,7 @@ class CatalogAutocompleteField extends StatefulWidget {
     this.validator,
     this.onChanged,
     this.enabled = true,
-    this.maxOptions = 14,
+    this.maxOptions = 100,
   });
 
   final TextEditingController controller;
@@ -122,7 +122,10 @@ class _CatalogAutocompleteFieldState extends State<CatalogAutocompleteField> {
                     icon: const Icon(Icons.arrow_drop_down_circle_outlined, size: 19),
                     onPressed: () {
                       setState(() => _showAllSuggestions = true);
-                      _focusNode.requestFocus();
+                      _focusNode.unfocus();
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) _focusNode.requestFocus();
+                      });
                     },
                   ))
                 : widget.decoration.suffixIcon,
