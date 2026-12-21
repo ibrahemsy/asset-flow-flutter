@@ -82,6 +82,18 @@ class AssetFlowFieldOptions {
     'Docking Station', 'وحدة تخزين', 'أخرى',
   ];
 
+  static const cableTypes = <String>[
+    'Cat5', 'Cat5e', 'Cat6', 'Cat6A', 'Cat7', 'Cat7A', 'Cat8',
+    'Single-Mode Fiber OS2', 'Multi-Mode Fiber OM1', 'Multi-Mode Fiber OM2',
+    'Multi-Mode Fiber OM3', 'Multi-Mode Fiber OM4', 'DAC', 'AOC',
+    'Coaxial', 'Telephone Cable', 'USB', 'HDMI',
+  ];
+  static const networkTypes = <String>[
+    'شبكة داخلية LAN', 'إنترنت WAN', 'شبكة خوادم', 'شبكة موظفين',
+    'شبكة ضيوف', 'شبكة كاميرات CCTV', 'شبكة هواتف IP',
+    'شبكة إدارة الأجهزة', 'شبكة لاسلكية Wi-Fi', 'شبكة خاصة', 'شبكة احتياطية', 'أخرى',
+  ];
+
   static const inventoryCategories = <String>[
     'مستهلكات', 'حبر', 'تونر', 'قطعة غيار', 'مكونات حاسوب',
     'معدات شبكات', 'كابلات', 'ملحقات حاسوب', 'ملحقات طابعات',
@@ -122,6 +134,8 @@ class AssetFlowFieldOptions {
     if (key == 'asset_type') return assetTypes;
     if (key == 'category') return assetCategories;
     if (key == 'component_type') return componentTypes;
+    if (key == 'cable_type') return cableTypes;
+    if (key == 'network_type') return networkTypes;
     if (key.contains('manufacturer')) return manufacturers;
     if (key == 'model') return modelsForAssetType(assetType);
     if (key == 'component_model' || key == 'model_component') {
@@ -168,6 +182,8 @@ class AssetFlowFieldOptions {
     if (key == 'asset_type') return 'asset_types';
     if (key == 'category') return 'asset_categories';
     if (key == 'component_type') return 'component_types';
+    if (key == 'cable_type') return 'cable_types';
+    if (key == 'network_type') return 'network_types';
     if (key == 'model') return 'models.asset.' + (assetType.trim().isEmpty ? 'general' : assetType.trim());
     if (key.contains('model')) return 'models.' + key;
     return 'values.' + key;
