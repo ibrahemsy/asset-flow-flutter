@@ -1,0 +1,60 @@
+name: Build Arabic Asset Flow User Guide PDF
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "USER_GUIDE_AR.md"
+      - "scripts/build_user_guide.py"
+      - ".github/workflows/build-user-guide-pdf.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Arabic fonts and PDF tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libreoffice-writer fonts-noto-core poppler-utils
+
+      - name: Install document builder
+        run: python -m pip install --upgrade pip python-docx
+
+      - name: Build editable Word source
+        run: python scripts/build_user_guide.py
+
+      - name: Convert Word document to PDF
+        run: |
+          mkdir -p build
+          libreoffice --headless --convert-to pdf --outdir build build/Asset_Flow_User_Guide_AR.docx
+          test -s build/Asset_Flow_User_Guide_AR.pdf
+          pdfinfo build/Asset_Flow_User_Guide_AR.pdf
+          pdftotext build/Asset_Flow_User_Guide_AR.pdf build/guide-extracted.txt
+          grep -q "الفصل الحادي والثلاثون" build/guide-extracted.txt
+
+      - name: Render first and last pages for quality control
+        run: |
+          mkdir -p build/rendered
+          pdfinfo build/Asset_Flow_User_Guide_AR.pdf | awk '/Pages:/ {print $2}' > build/page-count.txt
+          pdftoppm -f 1 -l 1 -png -r 100 build/Asset_Flow_User_Guide_AR.pdf build/rendered/first >/dev/null 2>&1
+          pages=$(cat build/page-count.txt)
+          pdftoppm -f "$pages" -l "$pages" -png -r 100 build/Asset_Flow_User_Guide_AR.pdf build/rendered/last >/dev/null 2>&1
+
+      - name: Upload final guide files
+        uses: actions/upload-artifact@v4
+        with:
+          name: asset-flow-user-guide-ar
+          path: |
+            build/Asset_Flow_User_Guide_AR.pdf
+            build/Asset_Flow_User_Guide_AR.docx
+            build/page-count.txt
+            build/rendered/*.png
+          if-no-files-found: error
+          retention-days: 30
