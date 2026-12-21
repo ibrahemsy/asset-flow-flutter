@@ -131,6 +131,24 @@ const Set<String> _assetNumericMetadataKeys = {
   'printer_page_counter','projector_lamp_hours','ups_battery_count',
 };
 bool isNumericAssetMetadataField(String key) => _assetNumericMetadataKeys.contains(key);
+String manufacturerFieldForAssetModel(String key) {
+  switch(key) {
+    case 'cpu_model':
+    case 'processor':
+      return 'cpu_manufacturer';
+    case 'gpu_model':
+      return 'gpu_manufacturer';
+    case 'monitor_model':
+      return 'monitor_manufacturer';
+    case 'keyboard_model':
+      return 'keyboard_manufacturer';
+    case 'mouse_model':
+      return 'mouse_manufacturer';
+    default:
+      return 'manufacturer';
+  }
+}
+
 Set<String> assetFieldsForType(String type) {
   const computerTypes={'حاسوب مكتبي','حاسوب محمول','Workstation','Mini PC'};
   const displayTypes={'شاشة حاسوب','شاشة عرض تفاعلية'};
@@ -1118,6 +1136,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     required TextEditingController controller,
     required String label,
     required String assetType,
+    required String manufacturer,
+    required VoidCallback onManufacturerChanged,
   }) {
     String? validate(String? value) {
       if(key=='name'&&(value?.trim().isEmpty??true)) return 'اسم الأصل مطلوب';
@@ -1127,14 +1147,19 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       }
       return null;
     }
-    final suggestions=AssetFlowFieldOptions.suggestionsForField(key,assetType:assetType);
+    final suggestions=AssetFlowFieldOptions.suggestionsForField(
+      key,
+      assetType:assetType,
+      manufacturer:manufacturer,
+    );
     final catalogKey=AssetFlowFieldOptions.catalogKeyForField(key,assetType:assetType);
     final decoration=InputDecoration(
       labelText:label,
       hintText:assetFlowFieldHint(label),
       border:const OutlineInputBorder(),
     );
-    if(suggestions.isNotEmpty){
+    final modelField=key=='model'||key=='processor'||key.endsWith('_model');
+    if(suggestions.isNotEmpty || modelField){
       return CatalogAutocompleteField(
         controller:controller,
         catalogKey:catalogKey,
@@ -1142,6 +1167,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         decoration:decoration,
         keyboardType:isNumericAssetMetadataField(key)?TextInputType.number:TextInputType.text,
         validator:validate,
+        onChanged:key.contains('manufacturer')?(_) => onManufacturerChanged():null,
       );
     }
     return TextFormField(
@@ -1152,8 +1178,6 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       validator:validate,
     );
   }
-
-  String? _nullIfEmpty(String s) => s.trim().isEmpty ? null : s.trim();
 
   Future<void> _editDevice([Map<String,Object?>? row]) async {
     if (!_canWrite) { _msg('لا تملك صلاحية تعديل بيانات الأصول.'); return; }
@@ -1311,6 +1335,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                   catalogKey:'asset_types',
                   suggestions:assetTypes,
                   decoration:InputDecoration(labelText:labels[key],hintText:'اختر نوع الأصل أو اكتب نوعاً جديداً غير موجود',border:const OutlineInputBorder()),
+                  validator:(value)=>(value?.trim().isEmpty??true)?'نوع الأصل مطلوب':null,
                   onChanged:(_)=>refreshForm((){}),
                 )
                 :key=='operational_status'
@@ -1325,6 +1350,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                     controller: fields[key]!,
                     label: labels[key]!,
                     assetType: selectedType,
+                    manufacturer: fields[manufacturerFieldForAssetModel(key)]?.text ?? '',
+                    onManufacturerChanged:()=>refreshForm((){}),
                   )
             ),
           Padding(padding:const EdgeInsets.only(bottom:10),child:TextFormField(controller:customSpecs,minLines:3,maxLines:6,decoration:InputDecoration(labelText:'مواصفات إضافية / بيانات جهاز آخر',hintText:'كل سطر: اسم الحقل: القيمة\\nمثال: نوع المنفذ: SFP+',border:OutlineInputBorder()))),
