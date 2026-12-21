@@ -18,6 +18,9 @@ void main() {
       expect(AssetFlowFieldOptions.modelsForAssetType('حاسوب محمول'), contains('Dell Latitude'));
       expect(AssetFlowFieldOptions.modelsForAssetType('طابعة'), contains('HP LaserJet'));
       expect(AssetFlowFieldOptions.modelsForAssetType('سويتش'), contains('Cisco Catalyst 9300'));
+      expect(AssetFlowFieldOptions.modelsForAssetType('راوتر'), contains('MikroTik CCR2004'));
+      expect(AssetFlowFieldOptions.modelsForAssetType('نقطة وصول لاسلكية'), contains('Ubiquiti UniFi U6-Pro'));
+      expect(AssetFlowFieldOptions.modelsForAssetType('مودم'), contains('Huawei EchoLife HG8245'));
       expect(AssetFlowFieldOptions.modelsForAssetType('جدار ناري Firewall'), contains('Fortinet FortiGate 60F'));
       expect(AssetFlowFieldOptions.modelsForAssetType('خزانة اتصالات Rack'), contains('APC NetShelter SX 42U'));
     });
