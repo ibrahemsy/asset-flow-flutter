@@ -44,7 +44,8 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
     final manufacturer = TextEditingController();
     final model = TextEditingController();
     final serial = TextEditingController();
-    final reason = TextEditingController(text: 'تسجيل مكوّن');
+    const reasons = ['مكوّن أصلي عند شراء الجهاز','إضافة مكوّن جديد','استبدال مكوّن تالف','ترقية الجهاز','نقل مكوّن من جهاز آخر','تسجيل مكوّن موجود سابقاً','صيانة وإعادة تركيب','أخرى'];
+    String reason = reasons.first;
     String type = LocalAssetComponentService.componentTypes.first;
     final form = GlobalKey<FormState>();
     final ok = await showDialog<bool>(
@@ -69,7 +70,7 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
             const SizedBox(height: 10),
             TextField(controller: serial, decoration: const InputDecoration(labelText: 'الرقم التسلسلي للقطعة (إن وجد)', border: OutlineInputBorder())),
             const SizedBox(height: 10),
-            TextFormField(controller: reason, decoration: const InputDecoration(labelText: 'سبب التسجيل *', border: OutlineInputBorder()), validator: (v) => v == null || v.trim().isEmpty ? 'سبب التسجيل مطلوب' : null),
+            DropdownButtonFormField<String>(value: reason, isExpanded: true, decoration: const InputDecoration(labelText: 'سبب التسجيل *', border: OutlineInputBorder()), items: reasons.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setLocal(() => reason = v ?? reason)),
             const SizedBox(height: 8),
             const Align(alignment: Alignment.centerRight, child: Text('ينشئ النظام رقم المكوّن الداخلي تلقائياً. لا يلزم إدخال رقم موديل أو رقم تسلسلي إذا لم تكن بياناتهما متوفرة.', style: TextStyle(fontSize: 12))),
           ]),
@@ -94,13 +95,13 @@ class _LocalAssetComponentsScreenState extends State<LocalAssetComponentsScreen>
           serialNumber: serial.text.trim().isEmpty ? null : serial.text.trim(),
           actorId: widget.user.id,
           actorUsername: widget.user.username,
-          reason: reason.text.trim(),
+          reason: reason,
         );
         await load();
         message('تم تسجيل المكوّن بالرقم الداخلي $internalNumber');
       } catch (e) { message('فشل التسجيل: $e'); }
     }
-    for (final x in [name, manufacturer, model, serial, reason]) { x.dispose(); }
+    for (final x in [name, manufacturer, model, serial]) { x.dispose(); }
   }
 
   Future<void> act(Map<String,Object?> p, String action) async {
