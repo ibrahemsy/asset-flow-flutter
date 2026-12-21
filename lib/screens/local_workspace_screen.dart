@@ -1152,7 +1152,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       assetType:assetType,
       manufacturer:manufacturer,
     );
-    final catalogKey=AssetFlowFieldOptions.catalogKeyForField(key,assetType:assetType);
+    final catalogKey=AssetFlowFieldOptions.catalogKeyForField(key,assetType:assetType,manufacturer:manufacturer);
     final decoration=InputDecoration(
       labelText:label,
       hintText:assetFlowFieldHint(label),
@@ -1399,8 +1399,19 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         };
         for(final entry in metadataFields.entries){
           final key=entry.key;
-          if(AssetFlowFieldOptions.suggestionsForField(key,assetType:selectedType).isNotEmpty){
-            catalogValues[AssetFlowFieldOptions.catalogKeyForField(key,assetType:selectedType)]=fields[key]!.text;
+          final maker=fields[manufacturerFieldForAssetModel(key)]?.text??'';
+          final choices=AssetFlowFieldOptions.suggestionsForField(
+            key,
+            assetType:selectedType,
+            manufacturer:maker,
+          );
+          final isModelField=key=='model'||key=='processor'||key.endsWith('_model');
+          if(choices.isNotEmpty||isModelField){
+            catalogValues[AssetFlowFieldOptions.catalogKeyForField(
+              key,
+              assetType:selectedType,
+              manufacturer:maker,
+            )]=fields[key]!.text;
           }
         }
         await LocalFieldCatalogService().rememberAll(catalogValues);
