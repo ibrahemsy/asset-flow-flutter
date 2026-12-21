@@ -37,7 +37,7 @@ jobs:
           test -s build/Asset_Flow_User_Guide_AR.pdf
           pdfinfo build/Asset_Flow_User_Guide_AR.pdf
           pdftotext build/Asset_Flow_User_Guide_AR.pdf build/guide-extracted.txt
-          grep -q "الفصل الحادي والثلاثون" build/guide-extracted.txt
+          grep -q "خريطة المصدر البرمجي" build/guide-extracted.txt
 
       - name: Render first and last pages for quality control
         run: |
