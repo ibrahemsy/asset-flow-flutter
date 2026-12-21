@@ -25,6 +25,33 @@ void main() {
     expect(networkConnectionRequiresHubDevice('switch_to_hub', 'switch_port'), isFalse);
   });
 
+  test('filters direct cable endpoint choices to types accepted by its service', () {
+    final labels = filterNetworkEndpointLabels(
+      labels: const {
+        'device': 'جهاز',
+        'outlet_jack': 'واجهة مقبس',
+        'outlet_back': 'الجهة الخلفية للمقبس',
+        'switch_port': 'منفذ سويتش',
+        'patch_panel_port': 'منفذ Patch Panel',
+      },
+      supportedTypes: const {
+        'device',
+        'outlet_jack',
+        'outlet_back',
+        'switch_port',
+      },
+    );
+
+    expect(labels.keys, containsAll([
+      'device',
+      'outlet_jack',
+      'outlet_back',
+      'switch_port',
+    ]));
+    expect(labels, isNot(contains('patch_panel_port')));
+    expect(() => labels['patch_panel_port'] = 'invalid', throwsUnsupportedError);
+  });
+
   test('recognizes common English and Arabic network hub categories', () {
     expect(isNetworkHubDeviceCategory('Hub'), isTrue);
     expect(isNetworkHubDeviceCategory('Network Hub'), isTrue);
@@ -33,3 +60,4 @@ void main() {
     expect(isNetworkHubDeviceCategory(null), isFalse);
   });
 }
+
