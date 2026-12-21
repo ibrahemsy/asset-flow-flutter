@@ -187,7 +187,7 @@ class LocalNetworkInfrastructureService {
     required String code, required String name, String? description, String usageType = 'lan',
     required String actorId, required String username,
   }) async {
-    if (!usageTypes.contains(usageType)) throw ArgumentError('نوع استخدام المسار غير معروف.');
+    if (usageType.trim().isEmpty) throw ArgumentError('نوع استخدام المسار مطلوب.');
     final id = _uuid.v4(), now = DateTime.now().toUtc().toIso8601String();
     final db = await _database.database;
     await db.transaction((txn) async {
@@ -510,7 +510,7 @@ class LocalNetworkInfrastructureService {
     required String username,
   }) async {
     if (jackNumber < 1) throw ArgumentError('رقم منفذ المقبس يجب أن يبدأ من 1.');
-    if (!usageTypes.contains(usageType)) throw ArgumentError('نوع استخدام نقطة الشبكة غير معروف.');
+    if (usageType.trim().isEmpty) throw ArgumentError('نوع استخدام نقطة الشبكة مطلوب.');
     if ((switchId == null) != (switchPortNumber == null)) {
       throw ArgumentError('يجب تحديد السويتش ورقم منفذه معاً أو تركهما فارغين.');
     }
@@ -624,7 +624,7 @@ class LocalNetworkInfrastructureService {
     }
     if (lengthMeters <= 0 || !lengthMeters.isFinite) throw ArgumentError('طول الكابل يجب أن يكون رقماً موجباً.');
     if (!{'actual', 'estimated'}.contains(lengthKind)) throw ArgumentError('حدد إن كان الطول فعلياً أم تقديرياً.');
-    if (!usageTypes.contains(usageType)) throw ArgumentError('نوع استخدام الكابل غير معروف.');
+    if (usageType.trim().isEmpty) throw ArgumentError('نوع استخدام الكابل مطلوب.');
     if (!cableStatuses.contains(status)) throw ArgumentError('حالة الكابل غير معروفة.');
     if ((stockItemId == null) != (stockWarehouseId == null)) {
       throw ArgumentError('يجب تحديد صنف الكابل والمستودع معاً عند الصرف.');
