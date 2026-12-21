@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../utils/field_hints.dart';
 import '../services/local_auth_service.dart';
 import '../services/local_network_service.dart';
 import '../services/local_repository.dart';
@@ -53,14 +54,14 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
       content:SizedBox(width:430,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         DropdownButtonFormField<String>(
           initialValue:networkId,
-          decoration:const InputDecoration(labelText:'شبكة الاتصال',border:OutlineInputBorder()),
+          decoration:InputDecoration(labelText: 'شبكة الاتصال', hintText: assetFlowFieldHint('شبكة الاتصال'),border:OutlineInputBorder()),
           items:_networks.map((n)=>DropdownMenuItem(value:n['id'].toString(),child:Text(n['name'].toString()+' — '+_networkLabel(n)))).toList(),
           onChanged:(v)=>setLocal(()=>networkId=v),
         ),
         const SizedBox(height:12),
-        TextField(controller:number,decoration:const InputDecoration(labelText:'رقم الشبكة / المعرّف',border:OutlineInputBorder())),
+        TextField(controller:number,decoration:InputDecoration(labelText: 'رقم الشبكة / المعرّف', hintText: assetFlowFieldHint('رقم الشبكة / المعرّف'),border:OutlineInputBorder())),
         const SizedBox(height:12),
-        TextField(controller:floor,decoration:const InputDecoration(labelText:'الطابق / الموقع',border:OutlineInputBorder())),
+        TextField(controller:floor,decoration:InputDecoration(labelText: 'الطابق / الموقع', hintText: assetFlowFieldHint('الطابق / الموقع'),border:OutlineInputBorder())),
       ]))),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حفظ الموقع'))],
     )));
@@ -124,14 +125,14 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
                 initialValue: selectedDevice, isExpanded: true,
-                decoration: const InputDecoration(labelText: 'الجهاز غير المرتبط', border: OutlineInputBorder()),
+                decoration: InputDecoration(labelText: 'الجهاز غير المرتبط', hintText: assetFlowFieldHint('الجهاز غير المرتبط'), border: OutlineInputBorder()),
                 items: devices.map((d) => DropdownMenuItem<String>(value: d['id'].toString(), child: Text('${d['name']} — ${d['asset_number'] ?? ''}', overflow: TextOverflow.ellipsis))).toList(),
                 onChanged: (v) => setDialogState(() => selectedDevice = v),
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<int>(
                 initialValue: selectedPort,
-                decoration: const InputDecoration(labelText: 'رقم المنفذ الشاغر', border: OutlineInputBorder()),
+                decoration: InputDecoration(labelText: 'رقم المنفذ الشاغر', hintText: assetFlowFieldHint('رقم المنفذ الشاغر'), border: OutlineInputBorder()),
                 items: freeNumbers.map((n) => DropdownMenuItem<int>(value: n, child: Text('منفذ $n'))).toList(),
                 onChanged: (v) => setDialogState(() => selectedPort = v),
               ),
