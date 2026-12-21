@@ -156,7 +156,7 @@ void main() {
     final upgraded = await activeDatabase.database;
 
     final version = await upgraded.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 22);
+    expect(version.single.values.single, 23);
 
     
     final assigned = (await upgraded.query('devices', where: "id = ?", whereArgs: ['legacy-device-1'])).single;
@@ -283,7 +283,7 @@ void main() {
     activeDatabase = LocalDatabase.forTesting(databasePath);
     final upgraded = await activeDatabase.database;
 
-    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 22);
+    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 23);
     final unique = (await upgraded.query(
       'movements',
       where: 'id = ?',
@@ -414,7 +414,7 @@ void main() {
     activeDatabase = LocalDatabase.forTesting(databasePath);
     final upgraded = await activeDatabase.database;
 
-    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 22);
+    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 23);
     final columns = await upgraded.rawQuery('PRAGMA table_info(stock_item_serials)');
     expect(columns.map((row) => row['name']), contains('assigned_employee_id'));
 
@@ -437,7 +437,92 @@ void main() {
     );
   });
 
-  test('encrypted local database uses the current schema version 22', () async {
+
+  test('version 22 network tables upgrade without losing cabling records or history', () async {
+    final oldDatabase = await activeDatabase.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+
+    await oldDatabase.insert('network_buildings', {
+      'id': 'v22-building', 'building_code': 'V22-BLD', 'name': 'Building',
+      'data_json': '{}', 'created_at': now, 'updated_at': now,
+    });
+    await oldDatabase.insert('network_floors', {
+      'id': 'v22-floor', 'building_id': 'v22-building', 'floor_number': '1',
+      'data_json': '{}', 'created_at': now, 'updated_at': now,
+    });
+    await oldDatabase.insert('network_rooms', {
+      'id': 'v22-room', 'floor_id': 'v22-floor', 'room_number': '101',
+      'data_json': '{}', 'created_at': now, 'updated_at': now,
+    });
+    await oldDatabase.insert('network_outlets', {
+      'id': 'v22-outlet', 'room_id': 'v22-room', 'outlet_number': 'A-01',
+      'status': 'active', 'data_json': '{}', 'created_at': now, 'updated_at': now,
+    });
+    await oldDatabase.insert('network_outlet_jacks', {
+      'id': 'v22-jack', 'outlet_id': 'v22-outlet', 'jack_number': 1,
+      'usage_type': 'lan', 'network_name': 'LAN', 'status': 'active',
+      'data_json': '{}', 'created_at': now, 'updated_at': now,
+    });
+    await oldDatabase.insert('network_cables', {
+      'id': 'v22-cable', 'cable_number': 'V22-CAB-01',
+      'connection_type': 'computer_to_outlet',
+      'endpoint_a_type': 'device', 'endpoint_a_id': 'device-v22',
+      'endpoint_a_port': 'NIC1', 'endpoint_b_type': 'outlet_jack',
+      'endpoint_b_id': 'v22-jack', 'cable_type': 'Cat6',
+      'length_m': 4, 'length_kind': 'actual', 'usage_type': 'lan',
+      'status': 'installed', 'data_json': '{}', 'created_at': now,
+      'updated_at': now,
+    });
+    await oldDatabase.insert('network_cable_history', {
+      'id': 'v22-cable-history', 'cable_id': 'v22-cable',
+      'action': 'created', 'old_data_json': '{}', 'new_data_json': '{}',
+      'actor_username': 'migration-test', 'created_at': now,
+    });
+    await oldDatabase.insert('network_cable_routes', {
+      'id': 'v22-route', 'route_code': 'V22-ROUTE', 'name': 'Route',
+      'usage_type': 'lan', 'status': 'planned', 'data_json': '{}',
+      'created_at': now, 'updated_at': now,
+    });
+    await oldDatabase.insert('network_cable_route_segments', {
+      'id': 'v22-segment', 'route_id': 'v22-route', 'sequence_number': 1,
+      'cable_number': 'V22-SEG-01', 'from_type': 'device',
+      'from_id': 'device-v22', 'to_type': 'switch_port',
+      'to_id': 'switch-v22-port-1', 'cable_type': 'Cat6',
+      'length_m': 4, 'length_kind': 'actual', 'status': 'installed',
+      'data_json': '{}', 'created_at': now,
+    });
+    await oldDatabase.insert('network_cable_route_segment_history', {
+      'id': 'v22-segment-history', 'segment_id': 'v22-segment',
+      'action': 'remove', 'old_data_json': '{}', 'new_data_json': '{}',
+      'reason': 'migration test', 'actor_username': 'migration-test',
+      'created_at': now,
+    });
+
+    // Reopen through the version 22 -> 23 migration path.
+    await oldDatabase.execute('PRAGMA user_version = 22');
+    await activeDatabase.close();
+    activeDatabase = LocalDatabase.forTesting(databasePath);
+    final upgraded = await activeDatabase.database;
+
+    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 23);
+    expect((await upgraded.query('network_outlet_jacks', where: 'id = ?', whereArgs: ['v22-jack'])).single['network_name'], 'LAN');
+    expect((await upgraded.query('network_cables', where: 'id = ?', whereArgs: ['v22-cable'])).single['cable_number'], 'V22-CAB-01');
+    expect((await upgraded.query('network_cable_history', where: 'id = ?', whereArgs: ['v22-cable-history'])), hasLength(1));
+    expect((await upgraded.query('network_cable_routes', where: 'id = ?', whereArgs: ['v22-route'])).single['route_code'], 'V22-ROUTE');
+    expect((await upgraded.query('network_cable_route_segments', where: 'id = ?', whereArgs: ['v22-segment'])), hasLength(1));
+    expect((await upgraded.query('network_cable_route_segment_history', where: 'id = ?', whereArgs: ['v22-segment-history'])), hasLength(1));
+
+    await upgraded.update('network_outlet_jacks', {'usage_type': 'شبكة أجهزة طبية'}, where: 'id = ?', whereArgs: ['v22-jack']);
+    await upgraded.update('network_cables', {'usage_type': 'شبكة أجهزة طبية'}, where: 'id = ?', whereArgs: ['v22-cable']);
+    await upgraded.update('network_cable_routes', {'usage_type': 'شبكة أجهزة طبية'}, where: 'id = ?', whereArgs: ['v22-route']);
+    expect((await upgraded.query('network_outlet_jacks', where: 'id = ?', whereArgs: ['v22-jack'])).single['usage_type'], 'شبكة أجهزة طبية');
+    expect((await upgraded.query('network_cables', where: 'id = ?', whereArgs: ['v22-cable'])).single['usage_type'], 'شبكة أجهزة طبية');
+    expect((await upgraded.query('network_cable_routes', where: 'id = ?', whereArgs: ['v22-route'])).single['usage_type'], 'شبكة أجهزة طبية');
+    expect(await upgraded.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    expect((await upgraded.rawQuery('PRAGMA integrity_check')).single.values.single, 'ok');
+  });
+
+  test('encrypted local database uses the current schema version 23', () async {
     activeDatabase = LocalDatabase.forTesting(
       databasePath,
       enableEncryption: true,
@@ -446,7 +531,7 @@ void main() {
 
     final encrypted = await activeDatabase.database;
     final version = await encrypted.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 22);
+    expect(version.single.values.single, 23);
 
     final deviceColumns = await encrypted.rawQuery('PRAGMA table_info(devices)');
     expect(
