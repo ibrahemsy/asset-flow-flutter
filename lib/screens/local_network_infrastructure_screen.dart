@@ -501,7 +501,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
                   hintText: assetFlowFieldHint('نوع الطرف الثاني'),
                   helperText: endpointDefaults == null ? 'تحديد يدوي' : 'يُحدد تلقائياً حسب نوع التوصيل',
                 ),
-                items: _endpointLabels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))).toList(),
+                items: _directCableEndpointLabels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))).toList(),
                 onChanged: endpointDefaults == null ? (v) => setDialog(() {
                   bType = v!;
                   bId = null;
