@@ -205,7 +205,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
         type: form['type']!, location: form['location'], managerName: form['manager'],
         actorId: widget.user.id, actorUsername: widget.user.username,
       );
-      await _fieldCatalog.remember('values.warehouse.type',form['type']);
+      await _fieldCatalog.remember('values.type',form['type']);
     });
   }
 
@@ -237,10 +237,10 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
         actorId: widget.user.id, actorUsername: widget.user.username,
       );
       await _fieldCatalog.rememberAll({
-        'values.inventory.category':form['category'],
-        'values.inventory.unit':form['unit'],
+        'values.category':form['category'],
+        'values.unit':form['unit'],
         'manufacturers':form['manufacturer'],
-        'models.inventory':form['model'],
+        'models.asset.general':form['model'],
       });
     });
   }
