@@ -236,7 +236,7 @@ def cover_and_toc(doc, lines):
     for line in lines:
         if line.startswith("# "):
             title = line[2:].strip()
-            if title.startswith(("الفصل ", "القسم ", "الملحق ")) and title not in found:
+            if (re.match(r"^\\d+\\.\\s", title) or title.startswith(("الفصل ", "القسم ", "الملحق "))) and title not in found:
                 found.add(title)
                 titles.append(title)
 
