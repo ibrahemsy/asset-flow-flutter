@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import '../utils/field_hints.dart';
+import '../utils/field_catalog_options.dart';
+import '../services/local_field_catalog_service.dart';
+import '../widgets/catalog_autocomplete_field.dart';
 import '../services/asset_flow_api_client.dart';
 import '../services/asset_flow_sync_service.dart';
 import 'package:uuid/uuid.dart';
@@ -20,6 +23,7 @@ class LocalInventoryScreen extends StatefulWidget {
 class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
   final _service = LocalInventoryService();
   final _uuid = const Uuid();
+  final _fieldCatalog = LocalFieldCatalogService();
   int _section = 0;
   bool _busy = false;
   List<Map<String, Object?>> _warehouses = [];
@@ -94,12 +98,11 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
 
   Future<Map<String, String>?> _formDialog(String title, List<({String key, String label, bool required})> fields, {bool includeSerialTracking = false, Map<String, List<String>> choices = const {}}) async {
     bool trackSerial = false;
-    final selectedChoices = <String, String>{
-      for (final entry in choices.entries)
-        if (entry.value.isNotEmpty) entry.key: entry.value.first,
-    };
     final controllers = <String, TextEditingController>{
-      for (final field in fields) field.key: TextEditingController(),
+      for (final field in fields)
+        field.key: TextEditingController(
+          text: choices[field.key]?.isNotEmpty == true ? choices[field.key]!.first : '',
+        ),
     };
     final formKey = GlobalKey<FormState>();
     final result = await showDialog<Map<String, String>>(
@@ -116,18 +119,24 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
                 children: [
                   for (final field in fields) ...[
                     if (choices.containsKey(field.key))
-                      StatefulBuilder(builder: (ctx, refresh) => DropdownButtonFormField<String>(
-                        initialValue: selectedChoices[field.key],
-                        isExpanded: true,
-                        decoration: InputDecoration(labelText: field.label, hintText: assetFlowFieldHint(field.label), border: const OutlineInputBorder()),
-                        items: choices[field.key]!.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
-                        onChanged: (value) => refresh(() {
-                          if (value == null) return;
-                          selectedChoices[field.key] = value;
-                          controllers[field.key]!.text = value;
-                        }),
-                        validator: (value) => field.required && (value == null || value.isEmpty) ? 'اختر قيمة لهذا الحقل' : null,
-                      ))
+                      CatalogAutocompleteField(
+                        controller:controllers[field.key]!,
+                        catalogKey:AssetFlowFieldOptions.catalogKeyForField(field.key),
+                        suggestions:choices[field.key]!,
+                        decoration:InputDecoration(labelText:field.label,hintText:'اختر قيمة مقترحة أو اكتب قيمة جديدة',border:const OutlineInputBorder()),
+                        validator:(value)=>field.required&&(value==null||value.trim().isEmpty)?'هذا الحقل مطلوب':null,
+                      )
+                    else if (AssetFlowFieldOptions.suggestionsForField(field.key).isNotEmpty)
+                      CatalogAutocompleteField(
+                        controller:controllers[field.key]!,
+                        catalogKey:AssetFlowFieldOptions.catalogKeyForField(field.key),
+                        suggestions:AssetFlowFieldOptions.suggestionsForField(field.key),
+                        decoration:InputDecoration(labelText:field.label,hintText:assetFlowFieldHint(field.label),border:const OutlineInputBorder()),
+                        validator:(value){
+                          if(field.required&&(value==null||value.trim().isEmpty))return 'هذا الحقل مطلوب';
+                          return null;
+                        },
+                      )
                     else
                       TextFormField(
                         controller: controllers[field.key],
@@ -190,11 +199,14 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
       'type': ['رئيسي', 'فرعي', 'صيانة', 'تالف', 'عزل', 'إخراج'],
     });
     if (form == null) return;
-    await _run(() => _service.saveWarehouse(
-      id: _uuid.v4(), code: form['code']!, name: form['name']!,
-      type: form['type']!, location: form['location'], managerName: form['manager'],
-      actorId: widget.user.id, actorUsername: widget.user.username,
-    ));
+    await _run(() async {
+      await _service.saveWarehouse(
+        id: _uuid.v4(), code: form['code']!, name: form['name']!,
+        type: form['type']!, location: form['location'], managerName: form['manager'],
+        actorId: widget.user.id, actorUsername: widget.user.username,
+      );
+      await _fieldCatalog.remember('values.warehouse.type',form['type']);
+    });
   }
 
   Future<void> _addItem() async {
@@ -207,8 +219,8 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
       (key: 'model', label: 'الموديل أو رقم القطعة', required: false),
       (key: 'minimum', label: 'حد التنبيه الأدنى (رقم)', required: true),
     ], includeSerialTracking: true, choices: const {
-      'category': ['مستهلكات', 'حبر', 'تونر', 'قطعة غيار', 'كابل', 'ملحقات', 'أدوات', 'أخرى'],
-      'unit': ['قطعة', 'عبوة', 'علبة', 'متر', 'لتر', 'كيلوغرام', 'مجموعة'],
+      'category': AssetFlowFieldOptions.inventoryCategories,
+      'unit': AssetFlowFieldOptions.units,
     });
     if (form == null) return;
     final minimum = double.tryParse(form['minimum']!);
@@ -216,13 +228,21 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أدخل حداً أدنى رقمياً صحيحاً.')));
       return;
     }
-    await _run(() => _service.saveItem(
-      id: _uuid.v4(), code: form['code']!, name: form['name']!,
-      category: form['category']!, unit: form['unit']!,
-      manufacturer: form['manufacturer'], model: form['model'],
-      minimumQuantity: minimum, trackSerial: form['_track_serial'] == '1',
-      actorId: widget.user.id, actorUsername: widget.user.username,
-    ));
+    await _run(() async {
+      await _service.saveItem(
+        id: _uuid.v4(), code: form['code']!, name: form['name']!,
+        category: form['category']!, unit: form['unit']!,
+        manufacturer: form['manufacturer'], model: form['model'],
+        minimumQuantity: minimum, trackSerial: form['_track_serial'] == '1',
+        actorId: widget.user.id, actorUsername: widget.user.username,
+      );
+      await _fieldCatalog.rememberAll({
+        'values.inventory.category':form['category'],
+        'values.inventory.unit':form['unit'],
+        'manufacturers':form['manufacturer'],
+        'models.inventory':form['model'],
+      });
+    });
   }
 
   Future<void> _movement({required bool receipt}) async {
@@ -354,9 +374,19 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
                 onChanged: (v) => refresh(() => itemId = v!),
               ),
               const SizedBox(height: 10),
-              TextFormField(controller: manufacturer, decoration: InputDecoration(labelText: 'الشركة المصنعة للجهاز', hintText: assetFlowFieldHint('الشركة المصنعة للجهاز')), validator: (v) => v == null || v.trim().isEmpty ? 'مطلوب' : null),
+              CatalogAutocompleteField(
+                controller:manufacturer,catalogKey:'manufacturers',
+                suggestions:AssetFlowFieldOptions.manufacturers,
+                decoration:InputDecoration(labelText:'الشركة المصنعة للجهاز',hintText:assetFlowFieldHint('الشركة المصنعة للجهاز')),
+                validator:(v)=>v==null||v.trim().isEmpty?'مطلوب':null,
+              ),
               const SizedBox(height: 10),
-              TextFormField(controller: model, decoration: InputDecoration(labelText: 'موديل الجهاز / الطابعة', hintText: assetFlowFieldHint('موديل الجهاز / الطابعة')), validator: (v) => v == null || v.trim().isEmpty ? 'مطلوب' : null),
+              CatalogAutocompleteField(
+                controller:model,catalogKey:'models.compatibility',
+                suggestions:AssetFlowFieldOptions.modelsForAssetType('طابعة'),
+                decoration:InputDecoration(labelText:'موديل الجهاز / الطابعة',hintText:assetFlowFieldHint('موديل الجهاز / الطابعة')),
+                validator:(v)=>v==null||v.trim().isEmpty?'مطلوب':null,
+              ),
               const SizedBox(height: 10),
               TextField(controller: notes, decoration: InputDecoration(labelText: 'ملاحظات أو مصدر التحقق', hintText: assetFlowFieldHint('ملاحظات أو مصدر التحقق'))),
             ]),
@@ -384,6 +414,7 @@ class _LocalInventoryScreenState extends State<LocalInventoryScreen> {
         notes: note, source: 'إدخال واعتماد يدوي',
         actorId: widget.user.id, actorUsername: widget.user.username,
       );
+      await _fieldCatalog.rememberAll({'manufacturers':maker,'models.compatibility':modelName});
     });
   }
 
