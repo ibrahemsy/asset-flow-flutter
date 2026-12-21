@@ -508,7 +508,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
                   textInputAction:TextInputAction.next,
                   decoration:InputDecoration(labelText:labelsFor(table)[e.key],border:const OutlineInputBorder()),
                   validator:(v){
-                    const requiredFields={'name','card_number','employee_name','reference_number','type','date','ticket_number','device_id','status','report_date','phone_number','employee_number','full_name'};
+                    const requiredFields={'name','card_number','employee_name','reference_number','type','date','ticket_number','device_id','status','report_date','phone_number','national_id','full_name'};
                     if(requiredFields.contains(e.key)&&(v?.trim().isEmpty??true))return 'هذا الحقل مطلوب';
                     return null;
                   },
@@ -527,6 +527,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
           for(final e in fields.entries)
             e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
           if(table=='devices')'status':'متاح',
+          if(table=='employees')'employee_number':'LEGACY-${_uuid.v4()}',
+          if(table=='employees')'phone':fields['mobile_phone']!.text.trim(),
           'data_json':jsonEncode({'origin':'viewer_approval_request'}),
         };
         await _approvals.submit(
@@ -600,7 +602,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
             keyboardType:e.key=='ports_count'?TextInputType.number:TextInputType.text,
             decoration:InputDecoration(labelText:labels[e.key],border:const OutlineInputBorder()),
             validator:(v){
-              const requiredFields={'name','card_number','employee_name','reference_number','type','date','ticket_number','status','report_date','phone_number','switch_number'};
+              const requiredFields={'name','card_number','employee_name','reference_number','type','date','ticket_number','status','report_date','phone_number','switch_number','national_id','full_name'};
               if(requiredFields.contains(e.key)&&(v?.trim().isEmpty??true))return 'هذا الحقل مطلوب';
               if(e.key=='ports_count'&&(int.tryParse(v?.trim()??'')??0)<1)return 'أدخل عدداً صحيحاً أكبر من صفر';
               return null;
@@ -765,7 +767,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       'warranty_end':'انتهاء الضمان',
       'notes':'ملاحظات فنية',
     };
-    const assetTypes=['حاسوب','شاشة','طابعة','بلوتر / راسم مخططات','ماسح ضوئي','راوتر','سويتش','خادم','UPS','كاميرا مراقبة','جهاز عرض','هاتف','جهاز علمي / قياس','معدات ورشة','أثاث','جهاز آخر'];
+    const assetTypes=['حاسوب مكتبي','حاسوب محمول','Workstation','Mini PC','شاشة حاسوب','شاشة عرض تفاعلية','Projector','طابعة','فاكس','ماسح ضوئي','طابعة متعددة الوظائف','راوتر','سويتش','مودم','نقطة وصول لاسلكية','هاتف مكتبي','DVR','NVR','كاميرا مراقبة','قرص HDD خارجي','قرص SSD خارجي','USB','NAS','ماوس','لوحة مفاتيح','سماعات','كاميرا ويب','ميكروفون','قارئ بطاقات','USB Hub','UPS','وحدة توزيع كهرباء','شاحن','محول طاقة','بطارية لابتوب','بطارية CMOS','قاعدة تبريد','Docking Station','حقيبة لابتوب','جهاز علمي / قياس','معدات ورشة','جهاز آخر'];
     final savedType=oldMetadata['asset_type']?.toString()??'';
     final knownType=assetTypes.contains(savedType)?savedType:'جهاز آخر';
     for(final entry in metadataFields.entries) {
@@ -1153,11 +1155,11 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
         crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,
         children:[
           for(final entry in <String,String>{
-            'الرقم الوظيفي':value(employee['employee_number']),
+            'الرقم الوطني':value(employee['national_id']),
             'القسم / الإدارة':value(employee['department']),
             'المسمى الوظيفي':value(employee['job_title']),
-            'الهاتف':value(employee['phone']),
-            'البريد الإلكتروني':value(employee['email']),
+            'رقم الجوال':value(employee['mobile_phone']??employee['phone']),
+            'هاتف المكتب':value(employee['office_phone']),
             'الحالة':value(employee['status']),
           }.entries)
             ListTile(dense:true,title:Text(entry.key),subtitle:SelectableText(entry.value)),
@@ -1344,6 +1346,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
               }
             : <String,Object?>{
                 for(final e in fields.entries)e.key:e.key=='ports_count'?(int.tryParse(e.value.text.trim())??0):e.value.text.trim(),
+                if(table=='employees')'employee_number':row?['employee_number']?.toString()??'LEGACY-${_uuid.v4()}',
+                if(table=='employees')'phone':fields['mobile_phone']!.text.trim(),
                 if(table=='employees' && row==null)'department_id':selectedDepartmentId,
                 'data_json':jsonEncode({'origin':'windows_local'}),
               };
@@ -1588,7 +1592,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
   }
   Map<String,String> _fieldsFor(String table){
     switch(table){
-      case 'employees':return {'employee_number':'الرقم الوظيفي','full_name':'اسم الموظف','department':'القسم / الإدارة','job_title':'المسمى الوظيفي','phone':'رقم الهاتف','email':'البريد الإلكتروني','status':'الحالة'};
+      case 'employees':return {'national_id':'الرقم الوطني','full_name':'الاسم الكامل','department':'القسم / الإدارة','job_title':'المسمى الوظيفي','mobile_phone':'رقم الجوال','office_phone':'هاتف المكتب','status':'الحالة'};
       case 'custody_cards':return {'card_number':'رقم بطاقة العهدة','employee_name':'اسم الموظف','status':'الحالة'};
       case 'movements':return {
         'reference_number':'رقم الحركة',
@@ -1702,8 +1706,8 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
       final List<Object?> fields;
       if (table == 'employees') {
         fields = [
-          row['employee_number'], row['full_name'], row['department'],
-          row['job_title'], row['phone'], row['email'], row['status'],
+          row['national_id'], row['full_name'], row['department'],
+          row['job_title'], row['mobile_phone'], row['office_phone'], row['status'],
         ];
       } else if (table == 'phone_directory') {
         Map<String,dynamic> metadata={};
@@ -1787,7 +1791,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     Expanded(child:visibleRows.isEmpty?Center(child:Text(query.isEmpty?'لا توجد سجلات بعد.':table=='devices'?'لا توجد أصول تطابق البحث أو الباركود.':'لا توجد سجلات تطابق البحث.')):ListView.separated(itemCount:visibleRows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
       final r=visibleRows[i];
       final name=table=='pending_requests'?'${r['request_type']??'طلب'} — ${r['entity_type']??'سجل'}':r['name']??r['employee_name']??r['reference_number']??r['ticket_number']??r['action']??'سجل';
-      final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:table=='employees'?[r['employee_number'],r['department'],r['job_title'],r['phone'],r['status']]:table=='movements'?[r['type'],_deviceDisplay(r['device_id']),r['date']]:table=='maintenance_tickets'?[r['ticket_number'],r['status'],_deviceDisplay(r['device_id']),r['report_date']]:table=='phone_directory'?[
+      final detail=(table=='audit_logs'?[r['username'],r['entity_type'],r['entity_id'],r['created_at']]:table=='pending_requests'?[r['status'],r['requested_by'],r['entity_id'],r['created_at']]:table=='employees'?[r['national_id'],r['department'],r['job_title'],r['mobile_phone']??r['phone'],r['office_phone'],r['status']]:table=='movements'?[r['type'],_deviceDisplay(r['device_id']),r['date']]:table=='maintenance_tickets'?[r['ticket_number'],r['status'],_deviceDisplay(r['device_id']),r['report_date']]:table=='phone_directory'?[
         r['phone_number'],
         (() {
           try {
