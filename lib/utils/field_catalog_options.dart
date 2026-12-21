@@ -7,7 +7,7 @@ class AssetFlowFieldOptions {
     'جهاز عرض (Projector)', 'جهاز عرض',
     'طابعة', 'طابعة متعددة الوظائف', 'فاكس', 'ماسح ضوئي', 'بلوتر / راسم مخططات',
     'راوتر', 'سويتش', 'مودم', 'نقطة وصول لاسلكية', 'هاتف مكتبي',
-    'DVR', 'NVR', 'كاميرا مراقبة',
+    'DVR', 'NVR', 'كاميرا مراقبة', 'جدار ناري Firewall', 'Hub', 'خزانة اتصالات Rack', 'لوحة توزيع Patch Panel',
     'وحدة تخزين خارجية HDD', 'وحدة تخزين خارجية SSD', 'USB Flash', 'NAS',
     'فأرة', 'لوحة مفاتيح', 'سماعات', 'كاميرا ويب', 'ميكروفون', 'قارئ بطاقات', 'USB Hub',
     'UPS', 'وحدة توزيع كهرباء (PDU)', 'شاحن', 'محول طاقة',
@@ -160,6 +160,26 @@ class AssetFlowFieldOptions {
     if (key == 'printer_connection') return <String>['USB', 'Ethernet', 'Wi-Fi', 'USB + Ethernet', 'Wi-Fi Direct'];
     if (key == 'printer_ink_system') return <String>['خراطيش حبر', 'خزان حبر', 'تونر', 'شريط حراري'];
     if (key == 'printer_color') return <String>['ملون', 'أبيض وأسود'];
+    if (key == 'printer_functions') return <String>['طباعة فقط', 'طباعة ونسخ', 'طباعة ومسح', 'طباعة ونسخ ومسح', 'طباعة ونسخ ومسح وفاكس'];
+    if (key == 'printer_paper_width') return <String>['A4', 'A3', 'A3+', 'A2', 'A1', 'A0', 'Letter', 'Legal', 'Roll 24 inch', 'Roll 36 inch'];
+    if (key == 'printer_capability' || key == 'scanner_capability' || key == 'switch_poe' || key == 'switch_vlan' || key == 'router_wireless' || key == 'projector_wireless') return <String>['نعم', 'لا'];
+    if (key == 'camera') return <String>['كاميرا مدمجة', 'كاميرا خارجية', 'لا يوجد'];
+    if (key == 'camera_resolution') return <String>['2 MP (1080p)', '4 MP', '5 MP', '8 MP (4K)', '12 MP'];
+    if (key == 'camera_storage') return <String>['NVR', 'DVR', 'NAS', 'بطاقة microSD', 'سحابي (إن توفر)'];
+    if (key == 'monitor_size') return <String>['19 inch', '21.5 inch', '22 inch', '23.8 inch', '24 inch', '27 inch', '32 inch', '43 inch', '55 inch'];
+    if (key == 'ups_capacity') return <String>['650 VA', '850 VA', '1000 VA', '1500 VA', '2000 VA', '3000 VA', '5 kVA', '10 kVA'];
+    if (key == 'ups_output_voltage') return <String>['110 V', '120 V', '220 V', '230 V', '240 V'];
+    if (key == 'ups_runtime') return <String>['5 دقائق', '10 دقائق', '15 دقيقة', '30 دقيقة', 'ساعة', 'حسب الحمل'];
+    if (key == 'phone_storage') return <String>['32 GB', '64 GB', '128 GB', '256 GB', '512 GB', '1 TB'];
+    if (key == 'equipment_condition') return <String>['جديد', 'ممتاز', 'جيد جداً', 'جيد', 'يحتاج صيانة', 'تالف'];
+    if (key == 'equipment_safety_check') return <String>['اجتاز الفحص', 'يحتاج فحصاً', 'غير آمن للتشغيل', 'غير مطلوب'];
+    if (key == 'projector_brightness') return <String>['2000 ANSI Lumens', '3000 ANSI Lumens', '4000 ANSI Lumens', '5000 ANSI Lumens', '6000 ANSI Lumens'];
+    if (key == 'measurement_unit') return <String>['V', 'A', 'W', 'kW', 'Ω', '°C', 'bar', 'mm', 'cm', 'm', 'kg', 'Hz'];
+    if (key == 'storage_location') return <String>['داخلي', 'خارجي'];
+    if (key == 'router_wan') return <String>['Ethernet RJ45', 'SFP', 'SFP+', 'Combo RJ45/SFP', 'DSL', 'Fiber WAN'];
+    if (key == 'measurement_type') return <String>['ملتيميتر', 'Clamp Meter', 'Oscilloscope', 'Power Meter', 'Temperature Meter', 'Pressure Gauge', 'Network Tester'];
+    if (key == 'printer_cartridge_models') return <String>['HP 12A', 'HP 85A', 'HP 05A', 'HP 26A', 'HP 26X', 'Canon 725', 'Canon 737', 'Brother TN-2410', 'Epson 103'];
+
     if (key == 'monitor_panel') return <String>['IPS', 'VA', 'TN', 'OLED', 'Mini-LED'];
     if (key == 'monitor_resolution') return <String>['1920×1080 (Full HD)', '2560×1440 (QHD)', '3840×2160 (4K)', '5120×2880 (5K)'];
     if (key == 'monitor_inputs' || key == 'projector_inputs') return <String>['HDMI', 'DisplayPort', 'USB-C', 'VGA', 'DVI', 'Composite'];
@@ -182,6 +202,8 @@ class AssetFlowFieldOptions {
     if (key == 'asset_type') return 'asset_types';
     if (key == 'category') return 'asset_categories';
     if (key == 'component_type') return 'component_types';
+    if (key == 'network_type') return 'network_types';
+    if (key == 'cable_type') return 'cable_types';
     if (key == 'cable_type') return 'cable_types';
     if (key == 'network_type') return 'network_types';
     if (key == 'model') return 'models.asset.' + (assetType.trim().isEmpty ? 'general' : assetType.trim());
