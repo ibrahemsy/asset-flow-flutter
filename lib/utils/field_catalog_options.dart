@@ -145,19 +145,23 @@ class AssetFlowFieldOptions {
         value.contains('شبكة') || value.contains('dvr') || value.contains('nvr')) return networkModels;
     if (value.contains('شاشة')) return monitorModels;
     if (value.contains('تخزين') || value.contains('ssd') || value.contains('hdd') || value.contains('nas')) return storageModels;
-    if (value.contains('كاميرا')) return <String>['Hikvision DS-2CD', 'Dahua IPC', 'Axis P Series', 'Ubiquiti UniFi Protect'];
+    if (value.contains('كاميرا ويب')) return <String>['Logitech C920', 'Logitech C922', 'Logitech Brio 4K', 'Poly Studio P5'];
+    if (value.contains('dvr') || value.contains('nvr')) return <String>['Hikvision DS-7600 Series', 'Hikvision DS-7700 Series', 'Dahua XVR Series', 'Dahua NVR 5xxx Series'];
     if (value.contains('firewall') || value.contains('جدار ناري')) return <String>['Fortinet FortiGate 40F', 'Fortinet FortiGate 60F', 'Fortinet FortiGate 100F', 'Cisco Firepower 1000', 'Sophos XGS Series'];
     if (value == 'hub' || value.contains('سويتش') || value.contains('راوتر') || value.contains('مودم') || value.contains('نقطة وصول') || value.contains('شبكة')) return networkModels;
     if (value.contains('rack') || value.contains('راك')) return <String>['APC NetShelter SX 42U', 'APC NetShelter WX 12U', 'Rittal TS IT 42U', 'Schneider Easy Rack 42U'];
     if (value.contains('patch panel') || value.contains('لوحة توزيع')) return <String>['Legrand 24-Port Cat6', 'Panduit 48-Port Cat6A', 'Nexans 24-Port Fiber', 'StarTech 24-Port Cat6'];
-    if (value.contains('ups') || value.contains('كهرباء')) return <String>['APC Smart-UPS', 'APC Back-UPS', 'Eaton 5PX', 'Eaton 9PX'];
     if (value.contains('pdu') || value.contains('توزيع كهرباء')) return <String>['APC Metered Rack PDU', 'Eaton ePDU', 'Vertiv Geist PDU', 'Raritan PX'];
+    if (value.contains('ups')) return <String>['APC Smart-UPS', 'APC Back-UPS', 'Eaton 5PX', 'Eaton 9PX'];
+    if (value.contains('كاميرا')) return <String>['Hikvision DS-2CD', 'Dahua IPC', 'Axis P Series', 'Ubiquiti UniFi Protect'];
     if (value.contains('هاتف')) return <String>['Cisco IP Phone 7800', 'Cisco IP Phone 8800', 'Yealink T Series', 'Poly VVX'];
     if (value.contains('جهاز عرض')) return <String>['Epson EB Series', 'Epson EB-2250U', 'BenQ Business Projector', 'BenQ MH733', 'Sony VPL Series'];
     if (value.contains('بطارية')) return <String>['Dell 3-Cell Battery', 'Dell 4-Cell Battery', 'HP Long Life Battery', 'Lenovo ThinkPad Battery', 'CR2032 CMOS'];
     if (value.contains('شاحن') || value.contains('محول طاقة')) return <String>['Dell 65W USB-C', 'Dell 90W AC Adapter', 'HP 65W USB-C', 'Lenovo 65W USB-C', 'Apple 67W USB-C'];
     if (value.contains('سماعات') || value.contains('ميكروفون')) return <String>['Logitech H390', 'Logitech Zone Wired', 'Poly Blackwire 3325', 'Jabra Evolve2'];
     if (value.contains('كاميرا ويب')) return <String>['Logitech C920', 'Logitech C922', 'Logitech Brio 4K', 'Poly Studio P5'];
+    if (value.contains('dock')) return <String>['Dell WD19', 'Dell WD22TB4', 'HP Thunderbolt Dock G4', 'Lenovo ThinkPad Universal USB-C Dock'];
+    if (value.contains('قاعدة تبريد')) return <String>['Cooler Master NotePal', 'DeepCool Multi Core X6', 'Thermaltake Massive 20'];
     if (value.contains('فأرة')) return <String>['Logitech B100', 'Logitech M185', 'Logitech M720', 'Logitech MX Master 3S', 'Dell MS116'];
     if (value.contains('لوحة مفاتيح')) return <String>['Logitech K120', 'Logitech K380', 'Logitech MX Keys', 'Dell KB216'];
     if (value.contains('usb hub')) return <String>['Anker 4-Port USB 3.0 Hub', 'TP-Link UH720', 'StarTech 7-Port USB Hub'];
@@ -220,6 +224,16 @@ class AssetFlowFieldOptions {
       if(component.contains('كرت صوت')) return <String>[
         'Creative Sound Blaster Audigy', 'Creative Sound Blaster AE',
         'ASUS Xonar',
+      ];
+      if(component.contains('wi-fi')) return <String>[
+        'Intel AX210', 'Intel AX211', 'TP-Link Archer TX3000E', 'ASUS PCE-AXE59BT',
+      ];
+      if(component.contains('شاحن') || component.contains('محول')) return <String>[
+        'Dell 65W USB-C', 'Dell 90W AC Adapter', 'HP 65W USB-C',
+        'Lenovo 65W USB-C', 'Apple 67W USB-C',
+      ];
+      if(component.contains('قاعدة تبريد')) return <String>[
+        'Cooler Master NotePal', 'DeepCool Multi Core X6', 'Thermaltake Massive 20',
       ];
       return storageModels;
     }
