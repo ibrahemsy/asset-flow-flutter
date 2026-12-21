@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:path_provider/path_provider.dart';
@@ -50,6 +51,7 @@ class AssetFlowApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'نظام إدارة الأصول والعهدة',
     debugShowCheckedModeBanner: false,
+    scrollBehavior: const AssetFlowScrollBehavior(),
     theme: AppTheme.lightTheme,
     locale: const Locale('ar'),
     supportedLocales: const [Locale('ar'), Locale('en')],
@@ -95,6 +97,20 @@ class AssetFlowApp extends StatelessWidget {
           ),
   );
 }
+/// Desktop scroll behavior explicitly supports mouse-wheel and trackpad use,
+/// including scrollable dialogs and nested lists throughout the application.
+class AssetFlowScrollBehavior extends MaterialScrollBehavior {
+  const AssetFlowScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+    ...super.dragDevices,
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.trackpad,
+    PointerDeviceKind.stylus,
+  };
+}
+
 class LocalOnlyRoot extends StatefulWidget {
   const LocalOnlyRoot({super.key});
   @override
