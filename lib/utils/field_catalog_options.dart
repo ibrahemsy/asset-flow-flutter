@@ -101,7 +101,7 @@ class AssetFlowFieldOptions {
     'RAM', 'HDD', 'SSD', 'NVMe', 'CPU', 'GPU', 'كرت صوت', 'كرت شبكة',
     'كرت Wi-Fi', 'اللوحة الأم', 'مروحة', 'مشتت حراري', 'مزود طاقة',
     'بطارية لابتوب', 'بطارية CMOS', 'شاحن', 'محول طاقة', 'قاعدة تبريد',
-    'Docking Station', 'وحدة تخزين', 'أخرى',
+    'Docking Station', 'BIOS/UEFI', 'وحدة تخزين', 'أخرى',
   ];
 
   static const cableTypes = <String>[
