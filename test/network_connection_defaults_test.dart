@@ -48,7 +48,7 @@ void main() {
       'outlet_back',
       'switch_port',
     ]));
-    expect(labels, isNot(contains('patch_panel_port')));
+    expect(labels.containsKey('patch_panel_port'), isFalse);
     expect(() => labels['patch_panel_port'] = 'invalid', throwsUnsupportedError);
   });
 
