@@ -97,6 +97,36 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   }
 
+  String _usageCodeFromInput(String value) {
+    final input=value.trim();
+    for(final entry in _usageLabels.entries) {
+      if(entry.value==input) return entry.key;
+    }
+    return input;
+  }
+
+  Future<void> _rememberCustomUsage(String value) async {
+    final input=value.trim();
+    if(input.isNotEmpty && !_usageLabels.values.contains(input)) {
+      await _fieldCatalog.remember('network_usage_types',input);
+    }
+  }
+
+  Widget _usageInput({
+    required TextEditingController controller,
+    required ValueChanged<String> onChanged,
+  }) => CatalogAutocompleteField(
+    controller:controller,
+    catalogKey:'network_usage_types',
+    suggestions:AssetFlowFieldOptions.networkUsageTypes,
+    decoration:InputDecoration(
+      labelText:'نوع الاستخدام',
+      hintText:'اختر نوع استخدام مقترحاً أو اكتب نوعاً جديداً',
+      border:const OutlineInputBorder(),
+    ),
+    onChanged:onChanged,
+  );
+
   Future<void> _load() async {
     if (mounted) setState(() => _loading = true);
     try {
@@ -307,6 +337,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     String selectedOutlet = uniqueOutlets.keys.first;
     final number = TextEditingController(text: '1');
     final network = TextEditingController();
+    final usageInput = TextEditingController(text:_usageLabels[selectedUsage]!);
     final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialog) => AlertDialog(
         title: const Text('إضافة منفذ RJ45 إلى نقطة الشبكة'),
@@ -323,11 +354,9 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
           TextField(controller: number, keyboardType: TextInputType.number,
             decoration: InputDecoration(labelText: 'رقم منفذ RJ45', hintText: assetFlowFieldHint('رقم منفذ RJ45'), border: OutlineInputBorder())),
           const SizedBox(height: 10),
-          DropdownButtonFormField<String>(
-            initialValue: selectedUsage,
-            decoration: InputDecoration(labelText: 'نوع الاستخدام', hintText: assetFlowFieldHint('نوع الاستخدام'), border: OutlineInputBorder()),
-            items: _usageLabels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
-            onChanged: (v) => setDialog(() => selectedUsage = v!),
+          _usageInput(
+            controller:usageInput,
+            onChanged:(value)=>setDialog(()=>selectedUsage=_usageCodeFromInput(value)),
           ),
           const SizedBox(height: 10),
           TextField(controller: network, decoration: InputDecoration(labelText: 'اسم الشبكة أو VLAN (اختياري)', hintText: assetFlowFieldHint('اسم الشبكة أو VLAN (اختياري)'), border: OutlineInputBorder())),
@@ -343,9 +372,10 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
         await _service.createJack(outletId: selectedOutlet,
           jackNumber: int.parse(number.text.trim()), usageType: selectedUsage,
           networkName: network.text, actorId: widget.user.id, username: widget.user.username);
+        await _rememberCustomUsage(usageInput.text);
       }, 'تمت إضافة منفذ RJ45.');
     }
-    number.dispose(); network.dispose();
+    number.dispose(); network.dispose(); usageInput.dispose();
   }
 
   List<Map<String, Object?>> _endpointRows(String type) {
@@ -384,6 +414,7 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
     String aType = 'device', bType = 'outlet_jack';
     String? aId, bId;
     String usage = 'lan', lengthKind = 'estimated';
+    final usageInput=TextEditingController(text:_usageLabels[usage]!);
     bool issueFromStock = false;
     String? selectedStockItemId = _stockItems.isEmpty ? null : _stockItems.first['id']?.toString();
     String? selectedWarehouseId = _warehouses.isEmpty ? null : _warehouses.first['id']?.toString();
@@ -442,10 +473,9 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
               onChanged: (v) => setDialog(() => lengthKind = v!),
             ),
             const SizedBox(height: 10),
-            DropdownButtonFormField<String>(
-              initialValue: usage, decoration: InputDecoration(labelText: 'الاستخدام', hintText: assetFlowFieldHint('الاستخدام')),
-              items: _usageLabels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
-              onChanged: (v) => setDialog(() => usage = v!),
+            _usageInput(
+              controller:usageInput,
+              onChanged:(value)=>setDialog(()=>usage=_usageCodeFromInput(value)),
             ),
             const Divider(height: 24),
             CheckboxListTile(
@@ -520,8 +550,10 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
           );
         }
         await _fieldCatalog.remember('cable_types',_cableType.text);
+        await _rememberCustomUsage(usageInput.text);
       }, 'تم تسجيل الكابل وحفظ أطرافه وطوله.');
     }
+    usageInput.dispose();
   }
 
   Future<void> _changeCableStatus(Map<String, Object?> cable, String status) async {
@@ -801,15 +833,17 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
   Future<void> _addRoute() async {
     final code = TextEditingController(), name = TextEditingController(), description = TextEditingController();
     String usage = 'lan';
+    final usageInput=TextEditingController(text:_usageLabels[usage]!);
     final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
       title: const Text('إنشاء مسار تمديد شبكي'),
       content: SizedBox(width: 420, child: Column(mainAxisSize: MainAxisSize.min, children: [
         TextField(controller: code, decoration: InputDecoration(labelText: 'رقم المسار', hintText: assetFlowFieldHint('رقم المسار'))),
         TextField(controller: name, decoration: InputDecoration(labelText: 'اسم المسار', hintText: assetFlowFieldHint('اسم المسار'))),
         TextField(controller: description, decoration: InputDecoration(labelText: 'الوصف / من أين إلى أين', hintText: assetFlowFieldHint('الوصف / من أين إلى أين'))),
-        DropdownButtonFormField<String>(value: usage, decoration: InputDecoration(labelText: 'الاستخدام', hintText: assetFlowFieldHint('الاستخدام')),
-          items: _usageLabels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
-          onChanged: (v) => setDialog(() => usage = v ?? 'lan')),
+        _usageInput(
+          controller:usageInput,
+          onChanged:(value)=>setDialog(()=>usage=_usageCodeFromInput(value)),
+        ),
       ])),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
@@ -817,11 +851,14 @@ class _LocalNetworkInfrastructureScreenState extends State<LocalNetworkInfrastru
       ],
     )));
     if (accepted == true) {
-      await _runSave(() => _service.createCableRoute(code: code.text, name: name.text,
-        description: description.text, usageType: usage,
-        actorId: widget.user.id, username: widget.user.username), 'تم إنشاء المسار. أضف مقاطعه بالترتيب من واجهة إدارة المسارات.');
+      await _runSave(() async {
+        await _service.createCableRoute(code: code.text, name: name.text,
+          description: description.text, usageType: usage,
+          actorId: widget.user.id, username: widget.user.username);
+        await _rememberCustomUsage(usageInput.text);
+      }, 'تم إنشاء المسار. أضف مقاطعه بالترتيب من واجهة إدارة المسارات.');
     }
-    for (final x in [code,name,description]) { x.dispose(); }
+    for (final x in [code,name,description,usageInput]) { x.dispose(); }
   }
 
   Future<void> _addRackAndPanel() async {
