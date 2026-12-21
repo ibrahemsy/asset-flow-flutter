@@ -236,11 +236,28 @@ class _LocalNetworkMapScreenState extends State<LocalNetworkMapScreen>{
       const Text('تُعرض الوصلات المسجلة بين الغرف ومخارج الشبكة ومنافذ السويتشات والأجهزة. تتحدث هذه القائمة من سجلات الكابلات المحلية عند فتح الخريطة أو تحديثها.'),
       const Divider(),
       if(_cables.isEmpty)const Text('لا توجد وصلات كابلات مسجلة بعد.'),
-      for(final cable in _cables) ListTile(
-        dense:true,
-        leading:Icon(cable['status']=='installed'?Icons.link:Icons.link_off,color:cable['status']=='installed'?Colors.green:Colors.orange),
-        title:Text('${cable['endpoint_a_label']??'طرف غير محدد'}  ↔  ${cable['endpoint_b_label']??'طرف غير محدد'}'),
-        subtitle:Text('${cable['cable_number']??'—'} • ${cable['cable_type']??'—'} • ${cable['length_m']??'—'} م • ${cable['status']??'غير محدد'}'),
+      for(final cable in _cables) Card(
+        margin:const EdgeInsets.only(bottom:8),
+        child:Padding(padding:const EdgeInsets.all(10),child:Column(children:[
+          Row(children:[
+            Expanded(child:Container(
+              padding:const EdgeInsets.all(10),
+              decoration:BoxDecoration(color:Theme.of(context).colorScheme.surfaceContainerHighest,borderRadius:BorderRadius.circular(10),border:Border.all(color:Theme.of(context).dividerColor)),
+              child:Column(children:[const Icon(Icons.device_hub_outlined),const SizedBox(height:4),Text(cable['endpoint_a_label']?.toString()??'طرف غير محدد',textAlign:TextAlign.center,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600))]),
+            )),
+            Padding(padding:const EdgeInsets.symmetric(horizontal:8),child:Column(children:[
+              Icon(cable['status']=='installed'?Icons.arrow_forward_rounded:Icons.link_off,color:cable['status']=='installed'?Colors.green:Colors.orange),
+              Text(cable['cable_type']?.toString()??'كابل',style:const TextStyle(fontSize:10)),
+            ])),
+            Expanded(child:Container(
+              padding:const EdgeInsets.all(10),
+              decoration:BoxDecoration(color:Theme.of(context).colorScheme.surfaceContainerHighest,borderRadius:BorderRadius.circular(10),border:Border.all(color:Theme.of(context).dividerColor)),
+              child:Column(children:[const Icon(Icons.settings_ethernet),const SizedBox(height:4),Text(cable['endpoint_b_label']?.toString()??'طرف غير محدد',textAlign:TextAlign.center,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600))]),
+            )),
+          ]),
+          const SizedBox(height:6),
+          Align(alignment:Alignment.centerRight,child:Text('${cable['cable_number']??'—'} • ${cable['length_m']??'—'} م • ${cable['status']??'غير محدد'}',style:Theme.of(context).textTheme.bodySmall)),
+        ])),
       ),
     ]))),
     if(_unlinked().isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
