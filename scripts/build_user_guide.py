@@ -205,7 +205,7 @@ def cover_and_toc(doc, lines):
     p = doc.add_paragraph()
     rtl(p, WD_ALIGN_PARAGRAPH.CENTER)
     p.paragraph_format.space_before = Pt(86)
-    font(p.add_run("دليل المستخدم التشغيلي"), 27, bold=True, color=NAVY)
+    font(p.add_run("دليل المستخدم الفعلي"), 27, bold=True, color=NAVY)
     p = doc.add_paragraph()
     rtl(p, WD_ALIGN_PARAGRAPH.CENTER)
     p.paragraph_format.space_before = Pt(8)
