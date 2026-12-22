@@ -95,6 +95,58 @@ void main() {
       'outlet': outlet, 'jack': jack, 'jack2': jack2};
   }
 
+  test('accepts locally defined network usage types for jacks and routes', () async {
+    final location = await createLocation();
+    final customJack = await infrastructure.createJack(
+      outletId: location['outlet']!,
+      jackNumber: 3,
+      usageType: 'شبكة أجهزة طبية',
+      networkName: 'Medical-IoT',
+      actorId: admin.id,
+      username: admin.username,
+    );
+    final routeId = await infrastructure.createCableRoute(
+      code: 'ROUTE-CUSTOM',
+      name: 'Medical network route',
+      usageType: 'شبكة أجهزة طبية',
+      actorId: admin.id,
+      username: admin.username,
+    );
+    final customCableId = await infrastructure.createCable(
+      cableNumber: 'CAB-CUSTOM-01',
+      connectionType: 'computer_to_outlet',
+      endpointAType: 'device',
+      endpointAId: 'computer-1',
+      endpointAPort: 'NIC2',
+      endpointBType: 'outlet_jack',
+      endpointBId: location['jack2']!,
+      cableType: 'Cat6',
+      lengthMeters: 3,
+      lengthKind: 'actual',
+      usageType: 'شبكة أجهزة طبية',
+      actorId: admin.id,
+      username: admin.username,
+    );
+    final db = await database.database;
+    final jackRows = await db.query(
+      'network_outlet_jacks',
+      where: 'id = ?',
+      whereArgs: [customJack],
+    );
+    final routeRows = await db.query(
+      'network_cable_routes',
+      where: 'id = ?',
+      whereArgs: [routeId],
+    );
+    expect(jackRows.single['usage_type'], 'شبكة أجهزة طبية');
+    expect(routeRows.single['usage_type'], 'شبكة أجهزة طبية');
+    final cableRows = await infrastructure.cables(
+      actorId: admin.id,
+      username: admin.username,
+    );
+    expect(cableRows.singleWhere((row) => row['id'] == customCableId)['usage_type'], 'شبكة أجهزة طبية');
+  });
+
   test('records building, floor, room, outlet and individually classified jacks', () async {
     final location = await createLocation();
     final rows = await infrastructure.outlets(actorId: admin.id, username: admin.username);

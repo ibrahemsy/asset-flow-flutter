@@ -14,9 +14,11 @@ class LocalAssetComponentService {
   static const _uuid = Uuid();
 
   static const componentTypes = <String>[
-    'RAM', 'HDD', 'SSD', 'NVMe', 'CPU', 'GPU', 'كرت صوت',
-    'كرت شبكة', 'كرت Wi-Fi', 'اللوحة الأم', 'مروحة', 'مشتت حراري',
-    'مزود طاقة', 'بطارية', 'BIOS/UEFI', 'وحدة تخزين', 'أخرى',
+    'RAM', 'HDD', 'SSD', 'NVMe', 'CPU', 'GPU',
+    'كرت صوت', 'كرت شبكة', 'كرت Wi-Fi', 'اللوحة الأم',
+    'مروحة', 'مشتت حراري', 'مزود طاقة', 'بطارية لابتوب',
+    'بطارية CMOS', 'شاحن', 'محول طاقة', 'قاعدة تبريد',
+    'Docking Station', 'BIOS/UEFI', 'وحدة تخزين', 'أخرى',
   ];
 
   Future<List<Map<String, Object?>>> components({

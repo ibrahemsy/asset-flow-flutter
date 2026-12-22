@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import '../utils/field_hints.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
@@ -139,7 +140,7 @@ class _LocalSettingsScreenState extends State<LocalSettingsScreen> {
               ? TextInputType.phone
               : TextInputType.text,
       decoration: InputDecoration(
-        labelText: label,
+        labelText: label, hintText: assetFlowFieldHint(label),
         border: const OutlineInputBorder(),
       ),
     ),
